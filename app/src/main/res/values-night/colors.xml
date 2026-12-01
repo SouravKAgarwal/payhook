@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material 3 Dark Theme Tokens -->
+    <color name="md_theme_primary">#FFB1C8</color>
+    <color name="md_theme_onPrimary">#65002E</color>
+    <color name="md_theme_primaryContainer">#8E0042</color>
+    <color name="md_theme_onPrimaryContainer">#FFD9E2</color>
+
+    <color name="md_theme_secondary">#B4C8D4</color>
+    <color name="md_theme_onSecondary">#1E2E38</color>
+    <color name="md_theme_secondaryContainer">#33434D</color>
+    <color name="md_theme_onSecondaryContainer">#DCE4EA</color>
+
+    <color name="md_theme_tertiary">#C8B8F0</color>
+    <color name="md_theme_onTertiary">#30224F</color>
+    <color name="md_theme_tertiaryContainer">#463866</color>
+    <color name="md_theme_onTertiaryContainer">#E3D8FF</color>
+
+    <color name="md_theme_surface">#141214</color>
+    <color name="md_theme_surfaceContainerLowest">#0F0D0F</color>
+    <color name="md_theme_surfaceContainerLow">#1D191C</color>
+    <color name="md_theme_surfaceContainer">#231E21</color>
+    <color name="md_theme_surfaceContainerHigh">#2D272B</color>
+    <color name="md_theme_onSurface">#EAE0E3</color>
+    <color name="md_theme_onSurfaceVariant">#D4C2C6</color>
+    <color name="md_theme_outline">#9D8D91</color>
+    <color name="md_theme_outlineVariant">#4C4145</color>
+
+    <color name="md_theme_error">#FFB4AB</color>
+    <color name="md_theme_onError">#690005</color>
+    <color name="md_theme_errorContainer">#93000A</color>
+    <color name="md_theme_onErrorContainer">#FFDAD6</color>
+
+    <!-- Semantic Status Tokens (Dark) -->
+    <color name="status_sent_bg">#123822</color>
+    <color name="status_sent_text">#81C995</color>
+
+    <color name="status_pending_bg">#3E2800</color>
+    <color name="status_pending_text">#FDD663</color>
+
+    <color name="status_failed_bg">#411414</color>
+    <color name="status_failed_text">#F28B82</color>
+
+    <color name="status_ok">#81C995</color>
+    <color name="status_ok_bg">#123822</color>
+    <color name="status_warn">#FDD663</color>
+    <color name="status_warn_bg">#3E2800</color>
+</resources>

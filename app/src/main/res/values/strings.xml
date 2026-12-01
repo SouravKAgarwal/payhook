@@ -1,0 +1,53 @@
+<resources>
+    <string name="app_name">Paytm Webhook Bridge</string>
+    <string name="app_subtitle">UPI &amp; SMS Payment Relay</string>
+
+    <string name="section_system_health">SYSTEM STATUS</string>
+    <string name="section_webhook_config">WEBHOOK ENDPOINT</string>
+    <string name="section_transactions">RECENT TRANSACTIONS</string>
+
+    <string name="hint_webhook_url">Webhook URL (HTTPS)</string>
+    <string name="helper_webhook_url">e.g. https://yourdomain.com/api/webhooks/paytm</string>
+    <string name="hint_secret_key">PAYTM_WEBHOOK_SECRET</string>
+    <string name="helper_secret_key">Must match PAYTM_WEBHOOK_SECRET in your server .env</string>
+
+    <string name="btn_save">Save &amp; Activate</string>
+    <string name="btn_test">Test</string>
+    <string name="btn_grant">Grant</string>
+    <string name="btn_fix">Fix</string>
+
+    <string name="empty_logs">No transactions captured yet.\nSend a test webhook or wait for a Paytm/SMS payment alert.</string>
+
+    <string name="status_active">Active</string>
+    <string name="status_setup_needed">Setup Needed</string>
+
+    <string name="perm_notif_title">Notification Access</string>
+    <string name="perm_notif_subtitle_ok">Listening for Paytm &amp; Business alerts</string>
+    <string name="perm_notif_subtitle_warn">Required to capture Paytm payment alerts</string>
+
+    <string name="perm_sms_title">SMS UTR Merge</string>
+    <string name="perm_sms_subtitle_ok">Merging UTR &amp; sender from bank SMS</string>
+    <string name="perm_sms_subtitle_warn">Needed to extract UTR &amp; fallback SMS</string>
+
+    <string name="perm_battery_title">Background Power</string>
+    <string name="perm_battery_subtitle_ok">Unrestricted battery usage enabled</string>
+    <string name="perm_battery_subtitle_warn">Disable battery saver for reliable relay</string>
+
+    <string name="stat_total">Total</string>
+    <string name="stat_sent">Sent</string>
+    <string name="stat_pending">Pending</string>
+    <string name="stat_failed">Failed</string>
+
+    <string name="notif_channel_name">Webhook Background Service</string>
+    <string name="notif_service_title">Paytm Webhook Active</string>
+    <string name="notif_service_text">Listening for Paytm &amp; SMS transactions (offline queue enabled)</string>
+
+    <string name="cd_app_logo">Webhook Bridge Logo</string>
+    <string name="cd_status_indicator">Service status indicator</string>
+    <string name="cd_notif_permission">Notification access status</string>
+    <string name="cd_sms_permission">SMS UTR access status</string>
+    <string name="cd_battery_status">Battery optimization status</string>
+    <string name="cd_retry_failed">Retry pending or failed webhooks</string>
+    <string name="cd_refresh">Refresh transaction logs</string>
+    <string name="cd_clear_logs">Clear all transaction logs</string>
+</resources>
