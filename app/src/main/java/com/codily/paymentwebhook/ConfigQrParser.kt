@@ -6,7 +6,7 @@ import java.net.URLDecoder
 data class ImportedWebhookConfig(
     val url: String,
     val secret: String?,
-    val heartbeatUrl: String? = null
+    val heartbeatUrl: String? = null,
 )
 
 object ConfigQrParser {
@@ -108,7 +108,7 @@ object ConfigQrParser {
         var i = 0
         while (i < raw.length) {
             val ch = raw[i]
-            if (ch == '\\' && i + 1 < raw.length) {
+            if ((ch == '\\') && (i + 1 < raw.length)) {
                 when (val next = raw[i + 1]) {
                     '"', '\\', '/' -> sb.append(next)
                     'n' -> sb.append('\n')

@@ -23,7 +23,7 @@ class ExampleInstrumentedTest {
             packageName = "com.paytm.business",
             title = "Payment Received",
             text = "Received Rs. 1850.00 from Ananya Sen via UPI | UPI Ref No: 412345678901",
-            postTimeMillis = 1_796_072_400_000L
+            postTimeMillis = 1_796_072_400_000L,
         )!!
 
         val json = JSONObject(tx.toJson())
@@ -185,7 +185,7 @@ class ExampleInstrumentedTest {
         val deleted = db.pruneOldSentTransactions(retentionDays = 14, nowMillis = now)
         assertEquals(1, deleted)
 
-        val remainingIds = db.getAllTransactions().map { it.upiRefNumber }.toSet()
+        val remainingIds = db.getAllTransactions().asSequence().map { (_, _, _, _, upiRefNumber) -> upiRefNumber }.toSet()
         assertEquals(setOf("222222222222", "333333333333", "444444444444"), remainingIds)
         db.clearAll()
     }

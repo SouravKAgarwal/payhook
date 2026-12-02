@@ -18,7 +18,7 @@ object TransactionLogExporter {
     fun writeExportFile(
         context: Context,
         transactions: List<TransactionRecord>,
-        asCsv: Boolean
+        asCsv: Boolean,
     ): Uri {
         val exportsDir = File(context.cacheDir, EXPORTS_DIR).apply { mkdirs() }
         pruneOldExportFiles(exportsDir)
@@ -41,23 +41,23 @@ object TransactionLogExporter {
         sb.appendLine(
             "id,created_at_iso,source_app,amount,currency,sender_name,upi_ref_number,status,matched_order,retry_count,last_error"
         )
-        for (tx in transactions) {
-            val createdIso = Instant.ofEpochMilli(tx.createdAt)
+        for ((id, sourceApp, amount, senderName, upiRefNumber, status, createdAt, _, retryCount, lastError, matchedOrder) in transactions) {
+            val createdIso = Instant.ofEpochMilli(createdAt)
                 .truncatedTo(ChronoUnit.SECONDS)
                 .toString()
-            val amountStr = tx.amount?.let { "%.2f".format(Locale.US, it) } ?: ""
+            val amountStr = amount?.let { "%.2f".format(Locale.US, it) } ?: ""
             val cells = listOf(
-                tx.id.toString(),
+                id.toString(),
                 createdIso,
-                csvCell(tx.sourceApp),
+                csvCell(sourceApp),
                 amountStr,
                 "INR",
-                csvCell(tx.senderName.orEmpty()),
-                csvCell(tx.upiRefNumber.orEmpty()),
-                csvCell(tx.status),
-                csvCell(tx.matchedOrder.orEmpty()),
-                tx.retryCount.toString(),
-                csvCell(tx.lastError.orEmpty())
+                csvCell(senderName.orEmpty()),
+                csvCell(upiRefNumber.orEmpty()),
+                csvCell(status),
+                csvCell(matchedOrder.orEmpty()),
+                retryCount.toString(),
+                csvCell(lastError.orEmpty())
             )
             sb.appendLine(cells.joinToString(","))
         }
@@ -68,22 +68,22 @@ object TransactionLogExporter {
         val sb = StringBuilder()
         sb.append("[\n")
         for (i in transactions.indices) {
-            val tx = transactions[i]
-            val createdIso = Instant.ofEpochMilli(tx.createdAt)
+            val (id, sourceApp, amount, senderName, upiRefNumber, status, createdAt, _, retryCount, lastError, matchedOrder) = transactions[i]
+            val createdIso = Instant.ofEpochMilli(createdAt)
                 .truncatedTo(ChronoUnit.SECONDS)
                 .toString()
             sb.append("  {")
-            sb.append("\"id\":").append(tx.id).append(',')
+            sb.append("\"id\":").append(id).append(',')
             sb.append("\"created_at\":").append(jsonString(createdIso)).append(',')
-            sb.append("\"source_app\":").append(jsonString(tx.sourceApp)).append(',')
-            sb.append("\"amount\":").append(tx.amount?.let { "%.2f".format(Locale.US, it) } ?: "null").append(',')
+            sb.append("\"source_app\":").append(jsonString(sourceApp)).append(',')
+            sb.append("\"amount\":").append(amount?.let { "%.2f".format(Locale.US, it) } ?: "null").append(',')
             sb.append("\"currency\":\"INR\",")
-            sb.append("\"sender_name\":").append(tx.senderName?.let(::jsonString) ?: "null").append(',')
-            sb.append("\"upi_ref_number\":").append(tx.upiRefNumber?.let(::jsonString) ?: "null").append(',')
-            sb.append("\"status\":").append(jsonString(tx.status)).append(',')
-            sb.append("\"matched_order\":").append(tx.matchedOrder?.let(::jsonString) ?: "null").append(',')
-            sb.append("\"retry_count\":").append(tx.retryCount).append(',')
-            sb.append("\"last_error\":").append(tx.lastError?.let(::jsonString) ?: "null")
+            sb.append("\"sender_name\":").append(senderName?.let(::jsonString) ?: "null").append(',')
+            sb.append("\"upi_ref_number\":").append(upiRefNumber?.let(::jsonString) ?: "null").append(',')
+            sb.append("\"status\":").append(jsonString(status)).append(',')
+            sb.append("\"matched_order\":").append(matchedOrder?.let(::jsonString) ?: "null").append(',')
+            sb.append("\"retry_count\":").append(retryCount).append(',')
+            sb.append("\"last_error\":").append(lastError?.let(::jsonString) ?: "null")
             sb.append("}")
             if (i < transactions.lastIndex) sb.append(',')
             sb.append('\n')
@@ -94,7 +94,7 @@ object TransactionLogExporter {
 
     private fun csvCell(raw: String): String {
         val sanitized = neutralizeFormulaInjection(raw)
-        val needsQuoting = sanitized.any { it == ',' || it == '"' || it == '\n' || it == '\r' }
+        val needsQuoting = sanitized.any { it in charArrayOf(',', '"', '\n', '\r') }
         return if (needsQuoting) {
             "\"${sanitized.replace("\"", "\"\"")}\""
         } else {

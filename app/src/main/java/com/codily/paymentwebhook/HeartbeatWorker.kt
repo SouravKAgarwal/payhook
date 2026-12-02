@@ -29,7 +29,7 @@ import java.util.concurrent.TimeUnit
 
 class HeartbeatWorker(
     appContext: Context,
-    params: WorkerParameters
+    params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
@@ -42,8 +42,8 @@ class HeartbeatWorker(
             .writeTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
-            .followRedirects(false)
-            .followSslRedirects(false)
+            .followRedirects(followRedirects = false)
+            .followSslRedirects(followProtocolRedirects = false)
             .build()
 
         fun syncSchedule(context: Context) {
@@ -106,7 +106,7 @@ class HeartbeatWorker(
                         Log.d(TAG, "Heartbeat delivered (HTTP ${response.code})")
                         Result.success()
                     }
-                    response.code == 408 || response.code == 429 || response.code in 500..599 -> {
+                    (response.code == 408) || (response.code == 429) || (response.code in 500..599) -> {
                         Log.w(TAG, "Transient heartbeat error HTTP ${response.code}")
                         Result.retry()
                     }
@@ -143,7 +143,7 @@ class HeartbeatWorker(
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
 
-        val stats = TransactionQueueDb.getInstance(context).getStats()
+        val (total, pending, sent, failed) = TransactionQueueDb.getInstance(context).getStats()
 
         return JSONObject().apply {
             put("event", "heartbeat")
@@ -157,10 +157,10 @@ class HeartbeatWorker(
             put(
                 "queue",
                 JSONObject().apply {
-                    put("total", stats.total)
-                    put("pending", stats.pending)
-                    put("sent", stats.sent)
-                    put("failed", stats.failed)
+                    put("total", total)
+                    put("pending", pending)
+                    put("sent", sent)
+                    put("failed", failed)
                 }
             )
         }.toString()

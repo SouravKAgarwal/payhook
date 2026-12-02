@@ -15,7 +15,7 @@ class TransactionParserAndWebhookTest {
             packageName = "com.paytm.business",
             title = "Payment Received",
             text = "Received Rs. 1850.00 from Ananya Sen via UPI | UPI Ref No: 412345678901",
-            postTimeMillis = 1_796_072_400_500L
+            postTimeMillis = 1_796_072_400_500L,
         )
 
         assertNotNull(tx)
@@ -95,13 +95,13 @@ class TransactionParserAndWebhookTest {
         )
         assertNotNull(smsDetails)
 
-        val merged = SmsUtrMatcher.mergePaytmWithSms(paytmNotif, smsDetails!!)
-        assertEquals("Paytm for Business", merged.sourceApp)
-        assertEquals(900.0, merged.amount!!, 0.001)
-        assertEquals("SUBASH DAS", merged.senderName)
-        assertEquals("629717080596", merged.upiRefNumber)
-        assertEquals("Payment Received", merged.title)
-        assertEquals("You have received Rs. 900.00", merged.rawMessage)
+        val (sourceApp, amount, senderName, upiRefNumber, _, title, rawMessage) = SmsUtrMatcher.mergePaytmWithSms(paytmNotif, smsDetails!!)
+        assertEquals("Paytm for Business", sourceApp)
+        assertEquals(900.0, amount!!, 0.001)
+        assertEquals("SUBASH DAS", senderName)
+        assertEquals("629717080596", upiRefNumber)
+        assertEquals("Payment Received", title)
+        assertEquals("You have received Rs. 900.00", rawMessage)
     }
 
     @Test

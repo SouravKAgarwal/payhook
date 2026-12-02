@@ -1,6 +1,7 @@
 package com.codily.paymentwebhook
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,6 +30,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
@@ -127,11 +129,11 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (!granted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (!granted && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)) {
                 Toast.makeText(
                     this,
                     "Notification permission helps keep the background relay service visible",
-                    Toast.LENGTH_SHORT
+                    Toast.LENGTH_SHORT,
                 ).show()
             }
         }
@@ -150,7 +152,7 @@ class MainActivity : AppCompatActivity() {
                         try {
                             ContextCompat.startForegroundService(
                                 this@MainActivity,
-                                Intent(this@MainActivity, KeepAliveService::class.java)
+                                Intent(this@MainActivity, KeepAliveService::class.java),
                             )
                         } catch (_: Exception) {}
                     }
@@ -332,7 +334,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadPreferences() {
         lifecycleScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
+            val (url, secret, smsAntiSpoof, heartbeatEnabled, heartbeatUrl, biometricLock) = withContext(Dispatchers.IO) {
                 TransactionQueueDb.getInstance(this@MainActivity).pruneOldSentTransactions()
                 LoadedPrefs(
                     url = SecurePrefs.getWebhookUrl(this@MainActivity),
@@ -343,15 +345,15 @@ class MainActivity : AppCompatActivity() {
                     biometricLock = SecurePrefs.isBiometricLockEnabled(this@MainActivity)
                 )
             }
-            etUrl.setText(loaded.url)
-            etSecret.setText(loaded.secret)
-            etHeartbeatUrl.setText(loaded.heartbeatUrl)
+            etUrl.setText(url)
+            etSecret.setText(secret)
+            etHeartbeatUrl.setText(heartbeatUrl)
 
             isBindingSwitches = true
-            switchSmsAntiSpoof.isChecked = loaded.smsAntiSpoof
-            switchHeartbeat.isChecked = loaded.heartbeatEnabled
-            tilHeartbeatUrl.visibility = if (loaded.heartbeatEnabled) View.VISIBLE else View.GONE
-            switchBiometricLock.isChecked = loaded.biometricLock
+            switchSmsAntiSpoof.isChecked = smsAntiSpoof
+            switchHeartbeat.isChecked = heartbeatEnabled
+            tilHeartbeatUrl.visibility = if (heartbeatEnabled) View.VISIBLE else View.GONE
+            switchBiometricLock.isChecked = biometricLock
             isBindingSwitches = false
 
             prefsLoaded = true
@@ -379,6 +381,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @SuppressLint("BatteryLife")
     private fun setupListeners() {
         rowSettingsHeader.setOnClickListener {
             setSettingsExpanded(!isSettingsExpanded, animate = true)
@@ -456,7 +459,7 @@ class MainActivity : AppCompatActivity() {
                 SecurePrefs.setHeartbeatUrl(this, hbUrl)
                 HeartbeatWorker.syncSchedule(this)
             } else {
-                SecurePrefs.setHeartbeatEnabled(this, false)
+                SecurePrefs.setHeartbeatEnabled(this, enabled = false)
             }
         }
 
@@ -494,7 +497,7 @@ class MainActivity : AppCompatActivity() {
 
         rowBatteryPermission.setOnClickListener {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                data = Uri.parse("package:$packageName")
+                data = "package:$packageName".toUri()
             }
             try {
                 suppressNextBackgroundLock = true
@@ -565,7 +568,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun deriveDefaultHeartbeatUrl(webhookUrl: String): String {
         return try {
-            val uri = Uri.parse(webhookUrl)
+            val uri = webhookUrl.toUri()
             "${uri.scheme}://${uri.authority}/api/webhooks/health"
         } catch (_: Exception) {
             ""
@@ -700,7 +703,7 @@ class MainActivity : AppCompatActivity() {
         if (isAuthPromptShowing) return
         if (!canDeviceAuthenticate()) {
             // Device removed all screen locks; avoid soft-locking user permanently
-            SecurePrefs.setBiometricLockEnabled(this, false)
+            SecurePrefs.setBiometricLockEnabled(this, enabled = false)
             isBindingSwitches = true
             switchBiometricLock.isChecked = false
             isBindingSwitches = false
@@ -789,7 +792,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkPermissionsAndServiceStatus() {
         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
-        val notifGranted = flat != null && flat.contains(packageName)
+        val notifGranted = (flat != null) && flat.contains(packageName)
         applyPermissionRowState(
             granted = notifGranted,
             icon = ivNotifIcon,
@@ -1004,7 +1007,7 @@ class MainActivity : AppCompatActivity() {
             tvAmount.text = tx.amount?.let { "₹%.2f".format(Locale.getDefault(), it) } ?: "N/A"
 
             val utrLabel = tx.upiRefNumber?.takeIf { it.isNotBlank() }?.let { "UTR $it" } ?: "No UTR"
-            tvMeta.text = "$utrLabel • ${timeFormat.format(Date(tx.createdAt))}"
+            tvMeta.text = getString(R.string.tx_meta_fmt, utrLabel, timeFormat.format(Date(tx.createdAt)))
 
             if (!tx.matchedOrder.isNullOrBlank()) {
                 tvOrder.visibility = View.VISIBLE

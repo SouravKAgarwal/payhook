@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 object SmsUtrMatcher {
     private const val TAG = "SmsUtrMatcher"
@@ -48,7 +49,7 @@ object SmsUtrMatcher {
         "merchant",
         "bank",
         "a c",
-        "ac"
+        "ac",
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -100,7 +101,7 @@ object SmsUtrMatcher {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return
 
-        if (senderAddress != null &&
+        if ((senderAddress != null) &&
             SecurePrefs.isSmsAntiSpoofEnabled(context) &&
             !isAllowedSmsSender(senderAddress)
         ) {
@@ -192,7 +193,7 @@ object SmsUtrMatcher {
 
             // Wait briefly in case a Paytm notification arrives right after the SMS
             val job = scope.launch {
-                delay(STANDALONE_SMS_DELAY_MS)
+                delay(STANDALONE_SMS_DELAY_MS.milliseconds)
                 val shouldFlush = synchronized(bufferLock) {
                     if (entry.consumedByNotification) {
                         false
@@ -328,7 +329,7 @@ object SmsUtrMatcher {
             } ?: return@launch
 
             val timerJob = scope.launch {
-                delay(PAYTM_MERGE_BUFFER_MS)
+                delay(PAYTM_MERGE_BUFFER_MS.milliseconds)
                 val flushedTx = synchronized(bufferLock) {
                     if (pendingEntry.consumed) {
                         null
@@ -394,9 +395,7 @@ object SmsUtrMatcher {
 
     internal fun isGenericSender(raw: String?): Boolean {
         val norm = normalizeForMatch(raw ?: return true)
-        if (norm.isEmpty()) return true
-        if (norm in GENERIC_SENDERS) return true
-        return norm.all { it.isDigit() }
+        return norm.isEmpty() || (norm in GENERIC_SENDERS) || norm.all { it.isDigit() }
     }
 
     /**
@@ -567,8 +566,8 @@ object SmsUtrMatcher {
         val normA = normalizeForMatch(cleanedA)
         val normB = normalizeForMatch(cleanedB)
         if (normA.contains(normB) || normB.contains(normA)) return true
-        val tokensA = normA.split(' ').filter { it.length >= 2 }.toSet()
-        val tokensB = normB.split(' ').filter { it.length >= 2 }.toSet()
+        val tokensA = normA.split(' ').asSequence().filter { it.length >= 2 }.toSet()
+        val tokensB = normB.split(' ').asSequence().filter { it.length >= 2 }.toSet()
         if (tokensA.isEmpty() || tokensB.isEmpty()) return true
         if (tokensA.all { it in tokensB } || tokensB.all { it in tokensA }) return true
 

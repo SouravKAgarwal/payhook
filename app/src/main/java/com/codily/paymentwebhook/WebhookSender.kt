@@ -46,8 +46,8 @@ object WebhookSender {
         .readTimeout(15, TimeUnit.SECONDS)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
         .followRedirects(followRedirects = false)
-        .followSslRedirects(followSslRedirects = false)
-        .retryOnConnectionFailure(true)
+        .followSslRedirects(followProtocolRedirects = false)
+        .retryOnConnectionFailure(retryOnConnectionFailure = true)
         .build()
 
     fun isValidWebhookUrl(rawUrl: String): Boolean {
@@ -164,8 +164,8 @@ object WebhookSender {
             if (!isValidWebhookUrl(url)) {
                 Log.w(TAG, "Invalid or non-HTTPS webhook URL configured.")
                 val batch = db.getPendingBatch(limit = 50)
-                for (item in batch) {
-                    db.markFailed(item.id, "Invalid HTTPS webhook URL")
+                for ((id) in batch) {
+                    db.markFailed(id, "Invalid HTTPS webhook URL")
                 }
                 if (batch.isNotEmpty()) notifyDataChanged()
                 return

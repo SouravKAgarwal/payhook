@@ -74,18 +74,18 @@ object SecurePrefs {
         securePrefs(context.applicationContext).getBoolean(KEY_SMS_ANTI_SPOOF, true)
 
     fun setSmsAntiSpoofEnabled(context: Context, enabled: Boolean) {
-        securePrefs(context.applicationContext).edit()
-            .putBoolean(KEY_SMS_ANTI_SPOOF, enabled)
-            .apply()
+        securePrefs(context.applicationContext).edit {
+            putBoolean(KEY_SMS_ANTI_SPOOF, enabled)
+        }
     }
 
     fun isHeartbeatEnabled(context: Context): Boolean =
         securePrefs(context.applicationContext).getBoolean(KEY_HEARTBEAT_ENABLED, false)
 
     fun setHeartbeatEnabled(context: Context, enabled: Boolean) {
-        securePrefs(context.applicationContext).edit()
-            .putBoolean(KEY_HEARTBEAT_ENABLED, enabled)
-            .apply()
+        securePrefs(context.applicationContext).edit {
+            putBoolean(KEY_HEARTBEAT_ENABLED, enabled)
+        }
     }
 
     fun getHeartbeatUrl(context: Context): String {
