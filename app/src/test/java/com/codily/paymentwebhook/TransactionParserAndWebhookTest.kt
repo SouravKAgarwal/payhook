@@ -153,4 +153,311 @@ class TransactionParserAndWebhookTest {
         assertEquals(64, sig1.length)
         assertEquals(sig1, sig2)
     }
+
+    @Test
+    fun `cleanSenderName trims collapses spaces and strips trailing stop words and punctuation`() {
+        assertEquals("NABAJIT SARMA", cleanSenderName("NABAJIT SARMA thru"))
+        assertEquals("Mr Md Inamuddni", cleanSenderName("Mr Md Inamuddni thru"))
+        assertEquals("NABAJIT SARMA", cleanSenderName("  NABAJIT   SARMA   THRU  UPI  - : . , / | "))
+        assertEquals("Ananya Sen", cleanSenderName("Ananya Sen - via. thru/"))
+        assertEquals("Rahul Sharma", cleanSenderName("Rahul Sharma through by from on to for upi ref utr"))
+        assertEquals("Mr. A. K. Verma", cleanSenderName("Mr. A. K. Verma"))
+        assertEquals("", cleanSenderName(null))
+        assertEquals("", cleanSenderName("   "))
+    }
+
+    @Test
+    fun `paytm and bank sms extraction stops before trailing connector keywords`() {
+        val paytmThru = TransactionParser.parse(
+            packageName = "com.paytm.business",
+            title = "Payment Received",
+            text = "Received Rs. 500.00 from NABAJIT SARMA thru UPI Ref 412345678901",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertEquals("NABAJIT SARMA", paytmThru?.senderName)
+
+        val paytmThruEnd = TransactionParser.parse(
+            packageName = "net.one97.paytm",
+            title = "Payment Received",
+            text = "Received ₹750 from Mr Md Inamuddni thru",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertEquals("Mr Md Inamuddni", paytmThruEnd?.senderName)
+
+        val paytmPaidThru = TransactionParser.parse(
+            packageName = "com.paytm.business",
+            title = "Payment Received",
+            text = "NABAJIT SARMA thru UPI paid ₹900.00",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertEquals("NABAJIT SARMA", paytmPaidThru?.senderName)
+
+        val smsCases = listOf(
+            "Your A/c *9070 is credited with Rs.900.00 on 24-10-26 by Mr Md Inamuddni thru IMPS. RRN 629717080596." to "Mr Md Inamuddni",
+            "Your A/c *9070 is credited by Rs.500.00 on 24-10-26 from NABAJIT SARMA through NEFT Ref 629717080596." to "NABAJIT SARMA",
+            "Rs.600.00 credited to A/c X1234 via UPI by Priya Nair AT 10:30 AM UTR 629717080596" to "Priya Nair",
+            "Rs.700.00 credited to A/c X1234 from Amit Roy ON 01-12-26 IMPS 629717080596" to "Amit Roy",
+            "Rs.800.00 credited to A/c X1234 by Suman Paul BY NEFT Ref 629717080596" to "Suman Paul",
+            "Rs.850.00 credited to A/c X1234 by Kiran Das FROM SBI UTR 629717080596" to "Kiran Das",
+            "Rs.950.00 credited to A/c X1234 by Neha Gupta Ref 629717080596" to "Neha Gupta",
+            "Rs.990.00 credited to A/c X1234 by Ravi Kumar UTR 629717080596" to "Ravi Kumar",
+            "Rs.450.00 credited to A/c X1234 by Deepa Joshi imps 629717080596" to "Deepa Joshi",
+            "Rs.460.00 credited to A/c X1234 by Vivek Singh neft 629717080596" to "Vivek Singh"
+        )
+
+        for ((sms, expectedSender) in smsCases) {
+            val parsed = TransactionParser.parseCreditSms(sms, 1_796_072_400_000L)
+            assertNotNull("Expected SMS to parse: $sms", parsed)
+            assertEquals("Unexpected sender for: $sms", expectedSender, parsed!!.senderName)
+        }
+    }
+
+    @Test
+    fun `mergePaytmWithSms cleans trailing stop words from sender`() {
+        val paytmTx = TransactionData(
+            sourceApp = "Paytm for Business",
+            amount = 900.0,
+            senderName = "NABAJIT SARMA thru",
+            upiRefNumber = null,
+            transactionDateIso = "2026-12-02T15:00:00Z",
+            title = "Payment Received",
+            rawMessage = "Received Rs. 900.00 from NABAJIT SARMA thru"
+        )
+        val smsDetails = SmsUtrMatcher.SmsMatchDetails(
+            utr = "629717080596",
+            senderName = "NABAJIT SARMA thru"
+        )
+
+        val merged = SmsUtrMatcher.mergePaytmWithSms(paytmTx, smsDetails)
+        assertEquals("NABAJIT SARMA", merged.senderName)
+        assertEquals("629717080596", merged.upiRefNumber)
+        assertTrue(SmsUtrMatcher.areSendersCompatible("NABAJIT SARMA thru", "NABAJIT SARMA"))
+    }
+
+    @Test
+    fun `chooseCleanerSenderName prefers fuller real name over generic or vpa`() {
+        assertEquals("Ananya Sen", SmsUtrMatcher.chooseCleanerSenderName("Unknown", "Ananya Sen"))
+        assertEquals("Ananya Sen", SmsUtrMatcher.chooseCleanerSenderName("Paytm User", "Ananya Sen"))
+        assertEquals("Ananya Sen", SmsUtrMatcher.chooseCleanerSenderName("Ananya S", "Ananya Sen"))
+        assertEquals("Ananya Sen", SmsUtrMatcher.chooseCleanerSenderName("ananya@okaxis", "Ananya Sen"))
+        assertTrue(SmsUtrMatcher.areSendersCompatible("Ananya S", "Ananya Sen"))
+        assertTrue(SmsUtrMatcher.areSendersCompatible("Paytm User", "SUBASH DAS"))
+        assertFalse(SmsUtrMatcher.areSendersCompatible("Ananya Sen", "Rohan Verma"))
+    }
+
+    @Test
+    fun `parses multi-upi app incoming notifications and rejects outgoing payments`() {
+        val phonePeBiz = TransactionParser.parse(
+            packageName = TransactionParser.PKG_PHONEPE_BUSINESS,
+            title = "Payment Received",
+            text = "Payment of ₹500.00 received from Rahul Sharma",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertNotNull(phonePeBiz)
+        assertEquals("PhonePe Business", phonePeBiz!!.sourceApp)
+        assertEquals(500.0, phonePeBiz.amount!!, 0.001)
+        assertEquals("Rahul Sharma", phonePeBiz.senderName)
+
+        val gpay = TransactionParser.parse(
+            packageName = TransactionParser.PKG_GPAY,
+            title = "Google Pay",
+            text = "Ananya Sen paid you ₹1,850.00",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertNotNull(gpay)
+        assertEquals("Google Pay", gpay!!.sourceApp)
+        assertEquals(1850.0, gpay.amount!!, 0.001)
+        assertEquals("Ananya Sen", gpay.senderName)
+
+        val gpayBiz = TransactionParser.parse(
+            packageName = TransactionParser.PKG_GPAY_BUSINESS,
+            title = "Payment received",
+            text = "Received ₹450.00 from Priya Nair",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertNotNull(gpayBiz)
+        assertEquals("Google Pay for Business", gpayBiz!!.sourceApp)
+        assertEquals(450.0, gpayBiz.amount!!, 0.001)
+        assertEquals("Priya Nair", gpayBiz.senderName)
+
+        val bharatPe = TransactionParser.parse(
+            packageName = TransactionParser.PKG_BHARATPE,
+            title = "BharatPe Payment",
+            text = "Received ₹200 from Amit Kumar via BharatPe",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertNotNull(bharatPe)
+        assertEquals("BharatPe", bharatPe!!.sourceApp)
+        assertEquals(200.0, bharatPe.amount!!, 0.001)
+        assertEquals("Amit Kumar", bharatPe.senderName)
+
+        val bhim = TransactionParser.parse(
+            packageName = TransactionParser.PKG_BHIM,
+            title = "BHIM",
+            text = "Received Rs. 1000.00 from Ravi Kumar | UPI Ref No: 412345678901",
+            postTimeMillis = 1_796_072_400_000L
+        )
+        assertNotNull(bhim)
+        assertEquals("BHIM", bhim!!.sourceApp)
+        assertEquals(1000.0, bhim.amount!!, 0.001)
+        assertEquals("412345678901", bhim.upiRefNumber)
+
+        // Outgoing payments must be ignored
+        assertNull(
+            TransactionParser.parse(
+                packageName = TransactionParser.PKG_GPAY,
+                title = "Payment Sent",
+                text = "You paid ₹500 to Zomato",
+                postTimeMillis = 1_796_072_400_000L
+            )
+        )
+        assertNull(
+            TransactionParser.parse(
+                packageName = TransactionParser.PKG_PHONEPE,
+                title = "Money Sent",
+                text = "Paid ₹500 to Swiggy",
+                postTimeMillis = 1_796_072_400_000L
+            )
+        )
+        assertNull(
+            TransactionParser.parse(
+                packageName = TransactionParser.PKG_PAYTM,
+                title = "Payment",
+                text = "Paid to Zomato ₹250.00",
+                postTimeMillis = 1_796_072_400_000L
+            )
+        )
+    }
+
+    @Test
+    fun `sms anti-spoof allows dlt bank headers and rejects personal numbers`() {
+        assertTrue(SmsUtrMatcher.isAllowedSmsSender("AD-HDFCBK"))
+        assertTrue(SmsUtrMatcher.isAllowedSmsSender("VK-SBIUPI"))
+        assertTrue(SmsUtrMatcher.isAllowedSmsSender("AX-AXISBK-S"))
+        assertTrue(SmsUtrMatcher.isAllowedSmsSender("HDFCBK"))
+
+        assertFalse(SmsUtrMatcher.isAllowedSmsSender("+919876543210"))
+        assertFalse(SmsUtrMatcher.isAllowedSmsSender("9876543210"))
+        assertFalse(SmsUtrMatcher.isAllowedSmsSender("09876543210"))
+        assertFalse(SmsUtrMatcher.isAllowedSmsSender(""))
+        assertFalse(SmsUtrMatcher.isAllowedSmsSender(null))
+    }
+
+    @Test
+    fun `config qr parser supports json deep link and bare https url`() {
+        val jsonCfg = ConfigQrParser.parse(
+            """{"url":"https://shop.example.com/api/webhooks/paytm","secret":"sec_123","heartbeat_url":"https://shop.example.com/api/webhooks/health"}"""
+        )
+        assertNotNull(jsonCfg)
+        assertEquals("https://shop.example.com/api/webhooks/paytm", jsonCfg!!.url)
+        assertEquals("sec_123", jsonCfg.secret)
+        assertEquals("https://shop.example.com/api/webhooks/health", jsonCfg.heartbeatUrl)
+
+        val altJsonCfg = ConfigQrParser.parse(
+            """{"webhook_url":"https://api.example.com/hook","webhook_secret":"top-secret"}"""
+        )
+        assertNotNull(altJsonCfg)
+        assertEquals("https://api.example.com/hook", altJsonCfg!!.url)
+        assertEquals("top-secret", altJsonCfg.secret)
+
+        val uriCfg = ConfigQrParser.parse(
+            "payhook://config?url=https%3A%2F%2Fpay.example.com%2Fhook&secret=abc%2B123&heartbeat_url=https%3A%2F%2Fpay.example.com%2Fhealth"
+        )
+        assertNotNull(uriCfg)
+        assertEquals("https://pay.example.com/hook", uriCfg!!.url)
+        assertEquals("abc+123", uriCfg.secret)
+        assertEquals("https://pay.example.com/health", uriCfg.heartbeatUrl)
+
+        val bareCfg = ConfigQrParser.parse("https://example.com/api/webhooks/paytm")
+        assertNotNull(bareCfg)
+        assertEquals("https://example.com/api/webhooks/paytm", bareCfg!!.url)
+        assertNull(bareCfg.secret)
+
+        assertNull(ConfigQrParser.parse("http://insecure.example.com/webhook"))
+        assertNull(ConfigQrParser.parse("""{"url":"http://insecure.example.com"}"""))
+        assertNull(ConfigQrParser.parse("not a config"))
+        assertNull(ConfigQrParser.parse(null))
+    }
+
+    @Test
+    fun `transaction filter supports all modes and search queries`() {
+        val records = listOf(
+            TransactionRecord(
+                id = 1,
+                sourceApp = "Paytm for Business",
+                amount = 1850.0,
+                senderName = "Ananya Sen",
+                upiRefNumber = "412345678901",
+                status = TransactionQueueDb.STATUS_SENT,
+                createdAt = 1_700_000_000_000L,
+                payloadJson = "{}",
+                matchedOrder = "AUR-1042"
+            ),
+            TransactionRecord(
+                id = 2,
+                sourceApp = TransactionParser.SOURCE_SMS,
+                amount = 900.0,
+                senderName = "SUBASH DAS",
+                upiRefNumber = "629717080596",
+                status = TransactionQueueDb.STATUS_PENDING,
+                createdAt = 1_700_000_010_000L,
+                payloadJson = "{}"
+            ),
+            TransactionRecord(
+                id = 3,
+                sourceApp = "Google Pay",
+                amount = 450.0,
+                senderName = "Priya Nair",
+                upiRefNumber = null,
+                status = TransactionQueueDb.STATUS_FAILED,
+                createdAt = 1_700_000_020_000L,
+                payloadJson = "{}"
+            )
+        )
+
+        assertEquals(3, TransactionFilter.apply(records, TransactionFilterMode.ALL, "").size)
+        assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.SENT, "").map { it.id })
+        assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.MATCHED, "").map { it.id })
+        assertEquals(listOf(2L), TransactionFilter.apply(records, TransactionFilterMode.PENDING, "").map { it.id })
+        assertEquals(listOf(3L), TransactionFilter.apply(records, TransactionFilterMode.FAILED, "").map { it.id })
+        assertEquals(listOf(2L), TransactionFilter.apply(records, TransactionFilterMode.SMS, "").map { it.id })
+
+        assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.ALL, "AUR-1042").map { it.id })
+        assertEquals(listOf(2L), TransactionFilter.apply(records, TransactionFilterMode.ALL, "629717080596").map { it.id })
+        assertEquals(listOf(3L), TransactionFilter.apply(records, TransactionFilterMode.ALL, "450").map { it.id })
+        assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.ALL, "ananya").map { it.id })
+    }
+
+    @Test
+    fun `transaction log exporter formats csv json and neutralizes formula injection`() {
+        val records = listOf(
+            TransactionRecord(
+                id = 7,
+                sourceApp = "Paytm for Business",
+                amount = 1850.0,
+                senderName = "=CMD|'/C calc'!A0",
+                upiRefNumber = "412345678901",
+                status = TransactionQueueDb.STATUS_SENT,
+                createdAt = 1_700_000_000_000L,
+                payloadJson = "{}",
+                matchedOrder = "AUR-1042",
+                retryCount = 1,
+                lastError = "Timeout, retried \"once\""
+            )
+        )
+
+        val csv = TransactionLogExporter.toCsv(records)
+        assertTrue(csv.startsWith("id,created_at_iso,source_app,amount,currency,sender_name,upi_ref_number,status,matched_order,retry_count,last_error"))
+        assertTrue(csv.contains("'=CMD|'/C calc'!A0"))
+        assertTrue(csv.contains("\"Timeout, retried \"\"once\"\"\""))
+        assertTrue(csv.contains("1850.00"))
+
+        val json = TransactionLogExporter.toJsonArrayString(records)
+        assertTrue(json.startsWith("["))
+        assertTrue(json.endsWith("]"))
+        assertTrue(json.contains("\"id\":7"))
+        assertTrue(json.contains("\"upi_ref_number\":\"412345678901\""))
+        assertTrue(json.contains("\"matched_order\":\"AUR-1042\""))
+        assertTrue(json.contains("\"last_error\":\"Timeout, retried \\\"once\\\"\""))
+    }
 }

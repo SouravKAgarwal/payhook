@@ -23,7 +23,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.PaytmWebhookBridge">
+        android:theme="@style/Theme.PaytmWebhookBridge"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
@@ -38,7 +39,7 @@
         <service
             android:name=".PaytmNotificationListener"
             android:exported="true"
-            android:label="Paytm Transaction Listener"
+            android:label="PayHook Payment Listener"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -62,7 +63,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Real-time payment notification webhook relay" />
+                android:value="Real-time UPI payment notification webhook relay" />
         </service>
 
         <!-- Auto-start after phone restart -->
@@ -73,6 +74,17 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Scoped FileProvider for exporting CSV/JSON logs -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>

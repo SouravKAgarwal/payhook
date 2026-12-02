@@ -23,17 +23,21 @@ class SmsReceiver : BroadcastReceiver() {
             val groupedBodies = LinkedHashMap<String, StringBuilder>()
             var timestamp = System.currentTimeMillis()
             for (sms in messages) {
-                val address = sms.originatingAddress ?: "unknown"
+                val address = sms.originatingAddress?.trim().orEmpty()
                 val body = sms.messageBody ?: continue
                 timestamp = sms.timestampMillis.takeIf { it > 0L } ?: timestamp
                 groupedBodies.getOrPut(address) { StringBuilder() }.append(body)
             }
 
-            for ((_, bodyBuilder) in groupedBodies) {
+            val antiSpoofEnabled = SecurePrefs.isSmsAntiSpoofEnabled(context)
+            for ((address, bodyBuilder) in groupedBodies) {
                 val fullBody = bodyBuilder.toString().trim()
-                if (fullBody.isNotEmpty()) {
-                    SmsUtrMatcher.onSmsReceived(context, fullBody, timestamp)
+                if (fullBody.isEmpty()) continue
+                if (antiSpoofEnabled && !SmsUtrMatcher.isAllowedSmsSender(address)) {
+                    Log.d(TAG, "Ignored non-transactional SMS sender")
+                    continue
                 }
+                SmsUtrMatcher.onSmsReceived(context, fullBody, timestamp, address.ifEmpty { null })
             }
         } catch (e: SecurityException) {
             Log.w(TAG, "Missing SMS permission while reading incoming SMS", e)

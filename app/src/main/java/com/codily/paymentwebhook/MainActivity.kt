@@ -2,18 +2,19 @@ package com.codily.paymentwebhook
 
 import android.Manifest
 import android.content.ActivityNotFoundException
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.LayoutInflater
 import android.view.View
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -25,17 +26,25 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.divider.MaterialDivider
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputLayout
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,38 +59,68 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootLayout: LinearLayout
     private lateinit var topHeader: LinearLayout
     private lateinit var scrollContent: NestedScrollView
+    private lateinit var llScrollBody: LinearLayout
 
     private lateinit var layoutServiceStatus: LinearLayout
     private lateinit var ivServiceStatusIcon: ImageView
     private lateinit var tvServiceStatus: TextView
 
+    private lateinit var rowSettingsHeader: LinearLayout
+    private lateinit var tvSettingsSummary: TextView
+    private lateinit var ivSettingsChevron: ImageView
+    private lateinit var llSettingsContent: LinearLayout
+
     private lateinit var tilWebhookUrl: TextInputLayout
     private lateinit var etUrl: EditText
     private lateinit var etSecret: EditText
+    private lateinit var tilHeartbeatUrl: TextInputLayout
+    private lateinit var etHeartbeatUrl: EditText
 
-    private lateinit var badgeNotifIcon: FrameLayout
+    private lateinit var switchSmsAntiSpoof: MaterialSwitch
+    private lateinit var switchHeartbeat: MaterialSwitch
+    private lateinit var switchBiometricLock: MaterialSwitch
+
+    private lateinit var rowNotifPermission: LinearLayout
     private lateinit var ivNotifIcon: ImageView
-    private lateinit var tvNotifSubtitle: TextView
-    private lateinit var btnNotifPermission: Button
+    private lateinit var tvNotifActionBadge: TextView
 
-    private lateinit var badgeSmsIcon: FrameLayout
+    private lateinit var rowSmsPermission: LinearLayout
     private lateinit var ivSmsIcon: ImageView
-    private lateinit var tvSmsSubtitle: TextView
-    private lateinit var btnSmsPermission: Button
+    private lateinit var tvSmsActionBadge: TextView
 
-    private lateinit var badgeBatteryIcon: FrameLayout
+    private lateinit var rowBatteryPermission: LinearLayout
     private lateinit var ivBatteryIcon: ImageView
-    private lateinit var tvBatterySubtitle: TextView
-    private lateinit var btnBattery: Button
+    private lateinit var tvBatteryActionBadge: TextView
 
+    private lateinit var btnScanQr: MaterialButton
     private lateinit var btnRetryFailed: MaterialButton
+    private lateinit var btnExportLogs: MaterialButton
     private lateinit var tvStatTotal: TextView
     private lateinit var tvStatSent: TextView
     private lateinit var tvStatPending: TextView
     private lateinit var tvStatFailed: TextView
 
+    private lateinit var etSearchTransactions: EditText
+    private lateinit var chipGroupFilters: ChipGroup
+
     private lateinit var tvEmptyState: TextView
     private lateinit var llTransactionsList: LinearLayout
+
+    private lateinit var lockOverlay: FrameLayout
+    private lateinit var btnUnlock: MaterialButton
+
+    private var isSettingsExpanded = false
+    private var hasInitializedAccordion = false
+    private var prefsLoaded = false
+    private var isBindingSwitches = false
+
+    private var activeFilterMode = TransactionFilterMode.ALL
+    private var activeSearchQuery = ""
+    private var cachedTransactions: List<TransactionRecord> = emptyList()
+
+    private var isUnlockedThisSession = false
+    private var isAuthPromptShowing = false
+    private var suppressNextBackgroundLock = false
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
     private val dateTimeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
@@ -128,6 +167,7 @@ class MainActivity : AppCompatActivity() {
                         Toast.LENGTH_LONG
                     ).show()
                     try {
+                        suppressNextBackgroundLock = true
                         val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                             data = Uri.fromParts("package", packageName, null)
                         }
@@ -149,6 +189,10 @@ class MainActivity : AppCompatActivity() {
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT)
         )
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE
+        )
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -162,46 +206,76 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        enforceBiometricLockIfEnabled()
+        suppressNextBackgroundLock = false
         checkPermissionsAndServiceStatus()
         loadDataAndRefreshList()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) {
+            if (suppressNextBackgroundLock) {
+                suppressNextBackgroundLock = false
+            } else {
+                isUnlockedThisSession = false
+            }
+        }
     }
 
     private fun initViews() {
         rootLayout = findViewById(R.id.rootLayout)
         topHeader = findViewById(R.id.topHeader)
         scrollContent = findViewById(R.id.scrollContent)
+        llScrollBody = findViewById(R.id.llScrollBody)
 
         layoutServiceStatus = findViewById(R.id.layoutServiceStatus)
         ivServiceStatusIcon = findViewById(R.id.ivServiceStatusIcon)
         tvServiceStatus = findViewById(R.id.tvServiceStatus)
 
+        rowSettingsHeader = findViewById(R.id.rowSettingsHeader)
+        tvSettingsSummary = findViewById(R.id.tvSettingsSummary)
+        ivSettingsChevron = findViewById(R.id.ivSettingsChevron)
+        llSettingsContent = findViewById(R.id.llSettingsContent)
+
         tilWebhookUrl = findViewById(R.id.tilWebhookUrl)
         etUrl = findViewById(R.id.etWebhookUrl)
         etSecret = findViewById(R.id.etSecretKey)
+        tilHeartbeatUrl = findViewById(R.id.tilHeartbeatUrl)
+        etHeartbeatUrl = findViewById(R.id.etHeartbeatUrl)
 
-        badgeNotifIcon = findViewById(R.id.badgeNotifIcon)
+        switchSmsAntiSpoof = findViewById(R.id.switchSmsAntiSpoof)
+        switchHeartbeat = findViewById(R.id.switchHeartbeat)
+        switchBiometricLock = findViewById(R.id.switchBiometricLock)
+
+        rowNotifPermission = findViewById(R.id.rowNotifPermission)
         ivNotifIcon = findViewById(R.id.ivNotifStatusIcon)
-        tvNotifSubtitle = findViewById(R.id.tvNotifSubtitle)
-        btnNotifPermission = findViewById(R.id.btnNotifPermission)
+        tvNotifActionBadge = findViewById(R.id.tvNotifActionBadge)
 
-        badgeSmsIcon = findViewById(R.id.badgeSmsIcon)
+        rowSmsPermission = findViewById(R.id.rowSmsPermission)
         ivSmsIcon = findViewById(R.id.ivSmsStatusIcon)
-        tvSmsSubtitle = findViewById(R.id.tvSmsSubtitle)
-        btnSmsPermission = findViewById(R.id.btnSmsPermission)
+        tvSmsActionBadge = findViewById(R.id.tvSmsActionBadge)
 
-        badgeBatteryIcon = findViewById(R.id.badgeBatteryIcon)
+        rowBatteryPermission = findViewById(R.id.rowBatteryPermission)
         ivBatteryIcon = findViewById(R.id.ivBatteryStatusIcon)
-        tvBatterySubtitle = findViewById(R.id.tvBatterySubtitle)
-        btnBattery = findViewById(R.id.btnBattery)
+        tvBatteryActionBadge = findViewById(R.id.tvBatteryActionBadge)
 
+        btnScanQr = findViewById(R.id.btnScanQr)
         btnRetryFailed = findViewById(R.id.btnRetryFailed)
+        btnExportLogs = findViewById(R.id.btnExportLogs)
         tvStatTotal = findViewById(R.id.tvStatTotal)
         tvStatSent = findViewById(R.id.tvStatSent)
         tvStatPending = findViewById(R.id.tvStatPending)
         tvStatFailed = findViewById(R.id.tvStatFailed)
 
+        etSearchTransactions = findViewById(R.id.etSearchTransactions)
+        chipGroupFilters = findViewById(R.id.chipGroupFilters)
+
         tvEmptyState = findViewById(R.id.tvEmptyState)
         llTransactionsList = findViewById(R.id.llTransactionsList)
+
+        lockOverlay = findViewById(R.id.lockOverlay)
+        btnUnlock = findViewById(R.id.btnUnlock)
     }
 
     private fun setupWindowInsets() {
@@ -258,15 +332,42 @@ class MainActivity : AppCompatActivity() {
 
     private fun loadPreferences() {
         lifecycleScope.launch {
-            val (url, secret) = withContext(Dispatchers.IO) {
-                SecurePrefs.getWebhookUrl(this@MainActivity) to
-                    SecurePrefs.getWebhookSecret(this@MainActivity)
+            val loaded = withContext(Dispatchers.IO) {
+                TransactionQueueDb.getInstance(this@MainActivity).pruneOldSentTransactions()
+                LoadedPrefs(
+                    url = SecurePrefs.getWebhookUrl(this@MainActivity),
+                    secret = SecurePrefs.getWebhookSecret(this@MainActivity),
+                    smsAntiSpoof = SecurePrefs.isSmsAntiSpoofEnabled(this@MainActivity),
+                    heartbeatEnabled = SecurePrefs.isHeartbeatEnabled(this@MainActivity),
+                    heartbeatUrl = SecurePrefs.getHeartbeatUrl(this@MainActivity),
+                    biometricLock = SecurePrefs.isBiometricLockEnabled(this@MainActivity)
+                )
             }
-            etUrl.setText(url)
-            etSecret.setText(secret)
+            etUrl.setText(loaded.url)
+            etSecret.setText(loaded.secret)
+            etHeartbeatUrl.setText(loaded.heartbeatUrl)
+
+            isBindingSwitches = true
+            switchSmsAntiSpoof.isChecked = loaded.smsAntiSpoof
+            switchHeartbeat.isChecked = loaded.heartbeatEnabled
+            tilHeartbeatUrl.visibility = if (loaded.heartbeatEnabled) View.VISIBLE else View.GONE
+            switchBiometricLock.isChecked = loaded.biometricLock
+            isBindingSwitches = false
+
+            prefsLoaded = true
+            enforceBiometricLockIfEnabled()
             checkPermissionsAndServiceStatus()
         }
     }
+
+    private data class LoadedPrefs(
+        val url: String,
+        val secret: String,
+        val smsAntiSpoof: Boolean,
+        val heartbeatEnabled: Boolean,
+        val heartbeatUrl: String,
+        val biometricLock: Boolean
+    )
 
     private fun observeDataChanges() {
         lifecycleScope.launch {
@@ -279,18 +380,38 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
+        rowSettingsHeader.setOnClickListener {
+            setSettingsExpanded(!isSettingsExpanded, animate = true)
+        }
+
+        btnScanQr.setOnClickListener {
+            startQrConfigScan()
+        }
+
         findViewById<Button>(R.id.btnSave).setOnClickListener {
             val url = etUrl.text.toString().trim()
             val secret = etSecret.text.toString().trim()
+            val heartbeatOn = switchHeartbeat.isChecked
+            val heartbeatUrl = etHeartbeatUrl.text.toString().trim()
+
             if (!WebhookSender.isValidWebhookUrl(url)) {
-                tilWebhookUrl.error = "Enter a valid HTTPS URL (e.g. https://yourdomain.com/api/webhooks/paytm)"
+                tilWebhookUrl.error = "Enter a valid HTTPS URL"
                 return@setOnClickListener
             }
             tilWebhookUrl.error = null
 
+            if (heartbeatOn && !WebhookSender.isValidWebhookUrl(heartbeatUrl)) {
+                tilHeartbeatUrl.error = "Enter a valid HTTPS Heartbeat URL"
+                return@setOnClickListener
+            }
+            tilHeartbeatUrl.error = null
+
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) {
                     SecurePrefs.saveConfig(this@MainActivity, url, secret)
+                    SecurePrefs.setHeartbeatEnabled(this@MainActivity, heartbeatOn)
+                    SecurePrefs.setHeartbeatUrl(this@MainActivity, heartbeatUrl)
+                    HeartbeatWorker.syncSchedule(this@MainActivity)
                 }
                 try {
                     ContextCompat.startForegroundService(
@@ -314,26 +435,73 @@ class MainActivity : AppCompatActivity() {
             sendTestWebhook()
         }
 
-        btnNotifPermission.setOnClickListener {
+        switchSmsAntiSpoof.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingSwitches) return@setOnCheckedChangeListener
+            SecurePrefs.setSmsAntiSpoofEnabled(this, isChecked)
+        }
+
+        switchHeartbeat.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingSwitches) return@setOnCheckedChangeListener
+            tilHeartbeatUrl.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked && etHeartbeatUrl.text.isNullOrBlank()) {
+                val baseUrl = etUrl.text.toString().trim()
+                if (WebhookSender.isValidWebhookUrl(baseUrl)) {
+                    val suggested = deriveDefaultHeartbeatUrl(baseUrl)
+                    etHeartbeatUrl.setText(suggested)
+                }
+            }
+            val hbUrl = etHeartbeatUrl.text.toString().trim()
+            if (!isChecked || WebhookSender.isValidWebhookUrl(hbUrl)) {
+                SecurePrefs.setHeartbeatEnabled(this, isChecked)
+                SecurePrefs.setHeartbeatUrl(this, hbUrl)
+                HeartbeatWorker.syncSchedule(this)
+            } else {
+                SecurePrefs.setHeartbeatEnabled(this, false)
+            }
+        }
+
+        switchBiometricLock.setOnCheckedChangeListener { _, isChecked ->
+            if (isBindingSwitches) return@setOnCheckedChangeListener
+            if (isChecked && !canDeviceAuthenticate()) {
+                isBindingSwitches = true
+                switchBiometricLock.isChecked = false
+                isBindingSwitches = false
+                Toast.makeText(
+                    this,
+                    "Set up a screen lock or biometric in Android Settings first",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@setOnCheckedChangeListener
+            }
+            SecurePrefs.setBiometricLockEnabled(this, isChecked)
+            if (isChecked) {
+                isUnlockedThisSession = true
+            }
+        }
+
+        rowNotifPermission.setOnClickListener {
             try {
+                suppressNextBackgroundLock = true
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             } catch (_: ActivityNotFoundException) {
                 Toast.makeText(this, "Notification listener settings unavailable", Toast.LENGTH_SHORT).show()
             }
         }
 
-        btnSmsPermission.setOnClickListener {
+        rowSmsPermission.setOnClickListener {
             requestSmsPermissionsSafely()
         }
 
-        btnBattery.setOnClickListener {
+        rowBatteryPermission.setOnClickListener {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:$packageName")
             }
             try {
+                suppressNextBackgroundLock = true
                 startActivity(intent)
             } catch (_: ActivityNotFoundException) {
                 try {
+                    suppressNextBackgroundLock = true
                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 } catch (_: ActivityNotFoundException) {
                     Toast.makeText(this, "Battery settings unavailable", Toast.LENGTH_SHORT).show()
@@ -344,6 +512,10 @@ class MainActivity : AppCompatActivity() {
         btnRetryFailed.setOnClickListener {
             WebhookSender.retryFailed(this)
             Toast.makeText(this, "Retrying queued webhooks…", Toast.LENGTH_SHORT).show()
+        }
+
+        btnExportLogs.setOnClickListener {
+            showExportFormatDialog()
         }
 
         findViewById<MaterialButton>(R.id.btnRefresh).setOnClickListener {
@@ -367,29 +539,251 @@ class MainActivity : AppCompatActivity() {
                 }
                 .show()
         }
+
+        etSearchTransactions.doAfterTextChanged { editable ->
+            activeSearchQuery = editable?.toString().orEmpty()
+            renderFilteredTransactions()
+        }
+
+        chipGroupFilters.setOnCheckedStateChangeListener { _, checkedIds ->
+            val checkedId = checkedIds.firstOrNull() ?: R.id.chipAll
+            activeFilterMode = when (checkedId) {
+                R.id.chipSent -> TransactionFilterMode.SENT
+                R.id.chipMatched -> TransactionFilterMode.MATCHED
+                R.id.chipPending -> TransactionFilterMode.PENDING
+                R.id.chipFailed -> TransactionFilterMode.FAILED
+                R.id.chipSms -> TransactionFilterMode.SMS
+                else -> TransactionFilterMode.ALL
+            }
+            renderFilteredTransactions()
+        }
+
+        btnUnlock.setOnClickListener {
+            promptBiometricUnlock()
+        }
+    }
+
+    private fun deriveDefaultHeartbeatUrl(webhookUrl: String): String {
+        return try {
+            val uri = Uri.parse(webhookUrl)
+            "${uri.scheme}://${uri.authority}/api/webhooks/health"
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun startQrConfigScan() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .enableAutoZoom()
+            .build()
+        val scanner = GmsBarcodeScanning.getClient(this, options)
+        suppressNextBackgroundLock = true
+        scanner.startScan()
+            .addOnSuccessListener { barcode ->
+                val raw = barcode.rawValue
+                val imported = ConfigQrParser.parse(raw)
+                if (imported == null) {
+                    showManualConfigImportDialog()
+                    Toast.makeText(
+                        this,
+                        "QR does not contain a valid PayHook HTTPS config",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    applyImportedConfig(imported)
+                }
+            }
+            .addOnFailureListener {
+                showManualConfigImportDialog()
+            }
+    }
+
+    private fun showManualConfigImportDialog() {
+        val input = EditText(this).apply {
+            hint = """{"url":"https://...","secret":"..."}"""
+            setPadding(48, 32, 48, 32)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Import Config Payload")
+            .setMessage("Paste your PayHook QR JSON or payhook:// config link:")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Import") { _, _ ->
+                val imported = ConfigQrParser.parse(input.text?.toString())
+                if (imported == null) {
+                    Toast.makeText(this, "Invalid config payload", Toast.LENGTH_SHORT).show()
+                } else {
+                    applyImportedConfig(imported)
+                }
+            }
+            .show()
+    }
+
+    private fun applyImportedConfig(imported: ImportedWebhookConfig) {
+        etUrl.setText(imported.url)
+        if (!imported.secret.isNullOrBlank()) {
+            etSecret.setText(imported.secret)
+        }
+        if (!imported.heartbeatUrl.isNullOrBlank()) {
+            etHeartbeatUrl.setText(imported.heartbeatUrl)
+            switchHeartbeat.isChecked = true
+        }
+        tilWebhookUrl.error = null
+        Toast.makeText(this, "Config imported — tap Save & Activate", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showExportFormatDialog() {
+        val toExport = TransactionFilter.apply(cachedTransactions, activeFilterMode, activeSearchQuery)
+        if (toExport.isEmpty()) {
+            Toast.makeText(this, "No transactions to export", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val options = arrayOf("Export as CSV (${toExport.size} rows)", "Export as JSON (${toExport.size} rows)")
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Export Transactions")
+            .setItems(options) { _, which ->
+                val asCsv = (which == 0)
+                lifecycleScope.launch {
+                    try {
+                        val uri = withContext(Dispatchers.IO) {
+                            TransactionLogExporter.writeExportFile(this@MainActivity, toExport, asCsv)
+                        }
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = if (asCsv) "text/csv" else "application/json"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "PayHook Transactions Export")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        suppressNextBackgroundLock = true
+                        startActivity(Intent.createChooser(shareIntent, "Export PayHook Logs"))
+                    } catch (e: Exception) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Export failed: ${e.javaClass.simpleName}",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun canDeviceAuthenticate(): Boolean {
+        val manager = BiometricManager.from(this)
+        val authenticators = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+            @Suppress("DEPRECATION")
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+        return manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    private fun enforceBiometricLockIfEnabled() {
+        if (!prefsLoaded) return
+        val lockEnabled = SecurePrefs.isBiometricLockEnabled(this)
+        if (!lockEnabled || isUnlockedThisSession) {
+            lockOverlay.visibility = View.GONE
+            return
+        }
+        lockOverlay.visibility = View.VISIBLE
+        if (!isAuthPromptShowing) {
+            promptBiometricUnlock()
+        }
+    }
+
+    private fun promptBiometricUnlock() {
+        if (isAuthPromptShowing) return
+        if (!canDeviceAuthenticate()) {
+            // Device removed all screen locks; avoid soft-locking user permanently
+            SecurePrefs.setBiometricLockEnabled(this, false)
+            isBindingSwitches = true
+            switchBiometricLock.isChecked = false
+            isBindingSwitches = false
+            isUnlockedThisSession = true
+            lockOverlay.visibility = View.GONE
+            return
+        }
+
+        isAuthPromptShowing = true
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    isAuthPromptShowing = false
+                    isUnlockedThisSession = true
+                    lockOverlay.visibility = View.GONE
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    isAuthPromptShowing = false
+                }
+
+                override fun onAuthenticationFailed() {
+                    // System prompt remains open for retry
+                }
+            }
+        )
+
+        val infoBuilder = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(getString(R.string.lock_title))
+            .setSubtitle(getString(R.string.lock_subtitle))
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            infoBuilder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            infoBuilder.setDeviceCredentialAllowed(true)
+        }
+
+        prompt.authenticate(infoBuilder.build())
+    }
+
+    private fun setSettingsExpanded(expanded: Boolean, animate: Boolean) {
+        isSettingsExpanded = expanded
+        if (animate) {
+            TransitionManager.beginDelayedTransition(
+                llScrollBody,
+                AutoTransition().apply { duration = 220L }
+            )
+            ivSettingsChevron.animate()
+                .rotation(if (expanded) 180f else 0f)
+                .setDuration(220L)
+                .start()
+        } else {
+            ivSettingsChevron.rotation = if (expanded) 180f else 0f
+        }
+        llSettingsContent.visibility = if (expanded) View.VISIBLE else View.GONE
     }
 
     private fun applyPermissionRowState(
         granted: Boolean,
-        badge: FrameLayout,
         icon: ImageView,
-        subtitle: TextView,
-        actionButton: Button,
-        okSubtitleRes: Int,
-        warnSubtitleRes: Int
+        actionBadge: TextView,
+        missingActionTextRes: Int
     ) {
         if (granted) {
-            badge.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_ok_bg))
             icon.setImageResource(R.drawable.ic_check_circle)
             icon.setColorFilter(ContextCompat.getColor(this, R.color.status_ok))
-            subtitle.setText(okSubtitleRes)
-            actionButton.visibility = View.GONE
+            actionBadge.setText(R.string.perm_status_ok)
+            actionBadge.setBackgroundResource(R.drawable.bg_status_sent)
+            actionBadge.setTextColor(ContextCompat.getColor(this, R.color.status_sent_text))
         } else {
-            badge.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, R.color.status_warn_bg))
             icon.setImageResource(R.drawable.ic_warning)
-            icon.setColorFilter(ContextCompat.getColor(this, R.color.status_warn))
-            subtitle.setText(warnSubtitleRes)
-            actionButton.visibility = View.VISIBLE
+            icon.setColorFilter(ContextCompat.getColor(this, R.color.status_failed_text))
+            actionBadge.setText(missingActionTextRes)
+            actionBadge.setBackgroundResource(R.drawable.bg_status_failed)
+            actionBadge.setTextColor(ContextCompat.getColor(this, R.color.status_failed_text))
         }
     }
 
@@ -398,12 +792,9 @@ class MainActivity : AppCompatActivity() {
         val notifGranted = flat != null && flat.contains(packageName)
         applyPermissionRowState(
             granted = notifGranted,
-            badge = badgeNotifIcon,
             icon = ivNotifIcon,
-            subtitle = tvNotifSubtitle,
-            actionButton = btnNotifPermission,
-            okSubtitleRes = R.string.perm_notif_subtitle_ok,
-            warnSubtitleRes = R.string.perm_notif_subtitle_warn
+            actionBadge = tvNotifActionBadge,
+            missingActionTextRes = R.string.btn_grant
         )
 
         val smsGranted =
@@ -413,30 +804,27 @@ class MainActivity : AppCompatActivity() {
                 PackageManager.PERMISSION_GRANTED
         applyPermissionRowState(
             granted = smsGranted,
-            badge = badgeSmsIcon,
             icon = ivSmsIcon,
-            subtitle = tvSmsSubtitle,
-            actionButton = btnSmsPermission,
-            okSubtitleRes = R.string.perm_sms_subtitle_ok,
-            warnSubtitleRes = R.string.perm_sms_subtitle_warn
+            actionBadge = tvSmsActionBadge,
+            missingActionTextRes = R.string.btn_grant
         )
 
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
         val batteryIgnored = pm.isIgnoringBatteryOptimizations(packageName)
         applyPermissionRowState(
             granted = batteryIgnored,
-            badge = badgeBatteryIcon,
             icon = ivBatteryIcon,
-            subtitle = tvBatterySubtitle,
-            actionButton = btnBattery,
-            okSubtitleRes = R.string.perm_battery_subtitle_ok,
-            warnSubtitleRes = R.string.perm_battery_subtitle_warn
+            actionBadge = tvBatteryActionBadge,
+            missingActionTextRes = R.string.btn_fix
         )
 
         lifecycleScope.launch {
-            val urlConfigured = withContext(Dispatchers.IO) {
-                WebhookSender.isValidWebhookUrl(SecurePrefs.getWebhookUrl(this@MainActivity))
+            val (urlConfigured, secretConfigured) = withContext(Dispatchers.IO) {
+                val urlOk = WebhookSender.isValidWebhookUrl(SecurePrefs.getWebhookUrl(this@MainActivity))
+                val secretOk = SecurePrefs.getWebhookSecret(this@MainActivity).isNotBlank()
+                urlOk to secretOk
             }
+
             if (notifGranted && urlConfigured) {
                 layoutServiceStatus.setBackgroundResource(R.drawable.bg_status_sent)
                 tvServiceStatus.text = getString(R.string.status_active)
@@ -449,6 +837,39 @@ class MainActivity : AppCompatActivity() {
                 tvServiceStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_pending_text))
                 ivServiceStatusIcon.setImageResource(R.drawable.ic_warning)
                 ivServiceStatusIcon.setColorFilter(ContextCompat.getColor(this@MainActivity, R.color.status_pending_text))
+            }
+
+            val missingCount = listOf(
+                notifGranted,
+                smsGranted,
+                batteryIgnored,
+                urlConfigured,
+                secretConfigured
+            ).count { !it }
+
+            if (missingCount == 0) {
+                tvSettingsSummary.setText(R.string.settings_summary_ready)
+                tvSettingsSummary.setBackgroundResource(R.drawable.bg_status_sent)
+                tvSettingsSummary.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_sent_text))
+            } else {
+                tvSettingsSummary.text = if (missingCount == 1) {
+                    getString(R.string.settings_summary_attention_one)
+                } else {
+                    getString(R.string.settings_summary_attention_many, missingCount)
+                }
+                val criticalMissing = !notifGranted || !urlConfigured || !secretConfigured
+                if (criticalMissing) {
+                    tvSettingsSummary.setBackgroundResource(R.drawable.bg_status_failed)
+                    tvSettingsSummary.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_failed_text))
+                } else {
+                    tvSettingsSummary.setBackgroundResource(R.drawable.bg_status_pending)
+                    tvSettingsSummary.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_pending_text))
+                }
+            }
+
+            if (prefsLoaded && !hasInitializedAccordion) {
+                hasInitializedAccordion = true
+                setSettingsExpanded(expanded = missingCount > 0, animate = false)
             }
         }
     }
@@ -467,14 +888,16 @@ class MainActivity : AppCompatActivity() {
             MaterialAlertDialogBuilder(this)
                 .setTitle("SMS Permission Required")
                 .setMessage(
-                    "Allow SMS access so Paytm Webhook Bridge can merge the 12-digit UTR and sender name from bank SMS with Paytm notifications."
+                    "Allow SMS access so PayHook can merge the 12-digit UTR and sender name from bank SMS with UPI notifications."
                 )
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Continue") { _, _ ->
+                    suppressNextBackgroundLock = true
                     smsPermissionLauncher.launch(perms)
                 }
                 .show()
         } else {
+            suppressNextBackgroundLock = true
             smsPermissionLauncher.launch(perms)
         }
     }
@@ -518,75 +941,103 @@ class MainActivity : AppCompatActivity() {
                 db.getAllTransactions() to db.getStats()
             }
 
-            tvStatTotal.text = stats.total.toString()
-            tvStatSent.text = stats.sent.toString()
-            tvStatPending.text = stats.pending.toString()
-            tvStatFailed.text = stats.failed.toString()
-            btnRetryFailed.visibility = if (stats.pending + stats.failed > 0) View.VISIBLE else View.GONE
+            cachedTransactions = transactions
 
-            llTransactionsList.removeAllViews()
+            tvStatTotal.text = getString(R.string.stat_total_fmt, stats.total)
+            tvStatSent.text = getString(R.string.stat_sent_fmt, stats.sent)
 
-            if (transactions.isEmpty()) {
-                tvEmptyState.visibility = View.VISIBLE
-                llTransactionsList.visibility = View.GONE
-                return@launch
+            if (stats.pending > 0) {
+                tvStatPending.visibility = View.VISIBLE
+                tvStatPending.text = getString(R.string.stat_pending_fmt, stats.pending)
+            } else {
+                tvStatPending.visibility = View.GONE
             }
 
-            tvEmptyState.visibility = View.GONE
-            llTransactionsList.visibility = View.VISIBLE
+            if (stats.failed > 0) {
+                tvStatFailed.visibility = View.VISIBLE
+                tvStatFailed.text = getString(R.string.stat_failed_fmt, stats.failed)
+            } else {
+                tvStatFailed.visibility = View.GONE
+            }
 
-            val inflater = LayoutInflater.from(this@MainActivity)
-            for (index in transactions.indices) {
-                val tx = transactions[index]
-                val itemView = inflater.inflate(R.layout.item_transaction, llTransactionsList, false)
+            btnRetryFailed.visibility = if (stats.pending + stats.failed > 0) View.VISIBLE else View.GONE
 
-                val tvSender = itemView.findViewById<TextView>(R.id.tvItemSender)
-                val tvSource = itemView.findViewById<TextView>(R.id.tvItemSource)
-                val tvAmount = itemView.findViewById<TextView>(R.id.tvItemAmount)
-                val tvMeta = itemView.findViewById<TextView>(R.id.tvItemMeta)
-                val tvOrder = itemView.findViewById<TextView>(R.id.tvItemOrder)
-                val tvStatus = itemView.findViewById<TextView>(R.id.tvItemStatus)
+            renderFilteredTransactions()
+        }
+    }
 
-                tvSender.text = tx.senderName?.takeIf { it.isNotBlank() } ?: "Unknown"
-                tvSource.text = tx.sourceApp
-                tvAmount.text = tx.amount?.let { "₹%.2f".format(Locale.getDefault(), it) } ?: "N/A"
+    private fun renderFilteredTransactions() {
+        llTransactionsList.removeAllViews()
 
-                val utrLabel = tx.upiRefNumber?.takeIf { it.isNotBlank() }?.let { "UTR $it" } ?: "No UTR"
-                tvMeta.text = "$utrLabel • ${timeFormat.format(Date(tx.createdAt))}"
+        if (cachedTransactions.isEmpty()) {
+            tvEmptyState.setText(R.string.empty_logs)
+            tvEmptyState.visibility = View.VISIBLE
+            llTransactionsList.visibility = View.GONE
+            return
+        }
 
-                if (!tx.matchedOrder.isNullOrBlank()) {
-                    tvOrder.visibility = View.VISIBLE
-                    tvOrder.text = tx.matchedOrder
-                } else {
-                    tvOrder.visibility = View.GONE
+        val filtered = TransactionFilter.apply(cachedTransactions, activeFilterMode, activeSearchQuery)
+        if (filtered.isEmpty()) {
+            tvEmptyState.setText(R.string.empty_filtered_logs)
+            tvEmptyState.visibility = View.VISIBLE
+            llTransactionsList.visibility = View.GONE
+            return
+        }
+
+        tvEmptyState.visibility = View.GONE
+        llTransactionsList.visibility = View.VISIBLE
+
+        val inflater = LayoutInflater.from(this)
+        for (index in filtered.indices) {
+            val tx = filtered[index]
+            val itemView = inflater.inflate(R.layout.item_transaction, llTransactionsList, false)
+
+            val tvSender = itemView.findViewById<TextView>(R.id.tvItemSender)
+            val tvSource = itemView.findViewById<TextView>(R.id.tvItemSource)
+            val tvAmount = itemView.findViewById<TextView>(R.id.tvItemAmount)
+            val tvMeta = itemView.findViewById<TextView>(R.id.tvItemMeta)
+            val tvOrder = itemView.findViewById<TextView>(R.id.tvItemOrder)
+            val tvStatus = itemView.findViewById<TextView>(R.id.tvItemStatus)
+
+            tvSender.text = tx.senderName?.takeIf { it.isNotBlank() } ?: "Unknown"
+            tvSource.text = tx.sourceApp
+            tvAmount.text = tx.amount?.let { "₹%.2f".format(Locale.getDefault(), it) } ?: "N/A"
+
+            val utrLabel = tx.upiRefNumber?.takeIf { it.isNotBlank() }?.let { "UTR $it" } ?: "No UTR"
+            tvMeta.text = "$utrLabel • ${timeFormat.format(Date(tx.createdAt))}"
+
+            if (!tx.matchedOrder.isNullOrBlank()) {
+                tvOrder.visibility = View.VISIBLE
+                tvOrder.text = tx.matchedOrder
+            } else {
+                tvOrder.visibility = View.GONE
+            }
+
+            tvStatus.text = tx.status
+            when (tx.status) {
+                TransactionQueueDb.STATUS_SENT -> {
+                    tvStatus.setBackgroundResource(R.drawable.bg_status_sent)
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_sent_text))
                 }
-
-                tvStatus.text = tx.status
-                when (tx.status) {
-                    TransactionQueueDb.STATUS_SENT -> {
-                        tvStatus.setBackgroundResource(R.drawable.bg_status_sent)
-                        tvStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_sent_text))
-                    }
-                    TransactionQueueDb.STATUS_PENDING -> {
-                        tvStatus.setBackgroundResource(R.drawable.bg_status_pending)
-                        tvStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_pending_text))
-                    }
-                    else -> {
-                        tvStatus.setBackgroundResource(R.drawable.bg_status_failed)
-                        tvStatus.setTextColor(ContextCompat.getColor(this@MainActivity, R.color.status_failed_text))
-                    }
+                TransactionQueueDb.STATUS_PENDING -> {
+                    tvStatus.setBackgroundResource(R.drawable.bg_status_pending)
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_pending_text))
                 }
-
-                itemView.setOnClickListener { showTransactionDetails(tx) }
-                llTransactionsList.addView(itemView)
-
-                if (index < transactions.lastIndex) {
-                    val divider = MaterialDivider(this@MainActivity).apply {
-                        dividerInsetStart = (16 * resources.displayMetrics.density).toInt()
-                        dividerInsetEnd = (16 * resources.displayMetrics.density).toInt()
-                    }
-                    llTransactionsList.addView(divider)
+                else -> {
+                    tvStatus.setBackgroundResource(R.drawable.bg_status_failed)
+                    tvStatus.setTextColor(ContextCompat.getColor(this, R.color.status_failed_text))
                 }
+            }
+
+            itemView.setOnClickListener { showTransactionDetails(tx) }
+            llTransactionsList.addView(itemView)
+
+            if (index < filtered.lastIndex) {
+                val divider = MaterialDivider(this).apply {
+                    dividerInsetStart = (16 * resources.displayMetrics.density).toInt()
+                    dividerInsetEnd = (16 * resources.displayMetrics.density).toInt()
+                }
+                llTransactionsList.addView(divider)
             }
         }
     }

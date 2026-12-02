@@ -6,27 +6,53 @@ import android.content.pm.PackageManager
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.content.ContextCompat
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 
 object SmsUtrMatcher {
     private const val TAG = "SmsUtrMatcher"
-    private const val MATCH_WINDOW_MS = 3 * 60 * 1000L
+
+    // 18-second buffer for UTR-less Paytm notifications waiting for delayed bank SMS
+    internal const val PAYTM_MERGE_BUFFER_MS = 18_000L
+
+    // Lookback when checking if SMS arrived before Paytm notification
+    internal const val SMS_LOOKBACK_WINDOW_MS = 120_000L
+
+    // Lookback for retroactive DB deduplication/merging (3 minutes)
+    internal const val LATE_MERGE_WINDOW_MS = 180_000L
+
+    // Short grace period when standalone SMS arrives first, in case Paytm notification is right behind
+    private const val STANDALONE_SMS_DELAY_MS = 8_000L
     private const val CACHE_MAX_AGE_MS = 5 * 60 * 1000L
     private const val SMS_DEDUP_WINDOW_MS = 60 * 1000L
-    private const val LIVE_WAIT_TIMEOUT_MS = 8_000L
-    private const val STANDALONE_SMS_DELAY_MS = 8_000L
     private const val MAX_CACHE_SIZE = 50
 
+    private val GENERIC_SENDERS = setOf(
+        "unknown",
+        "paytm",
+        "paytm user",
+        "paytm business",
+        "paytm for business",
+        "upi",
+        "upi user",
+        "customer",
+        "user",
+        "someone",
+        "sender",
+        "merchant",
+        "bank",
+        "a c",
+        "ac"
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val bufferLock = Any()
 
     internal data class SmsMatchDetails(
         val utr: String,
@@ -36,32 +62,55 @@ object SmsUtrMatcher {
     private class CachedSms(
         val body: String,
         val utr: String,
-        val timestampMillis: Long,
-        @Volatile var consumedByNotification: Boolean = false
-    )
-
-    private data class PendingWaiter(
-        val amount: Double?,
+        val amount: Double,
         val senderName: String?,
-        val deferred: CompletableDeferred<SmsMatchDetails?> = CompletableDeferred()
+        val timestampMillis: Long,
+        var consumedByNotification: Boolean = false,
+        var standaloneJob: Job? = null
     )
 
-    private val recentSms = CopyOnWriteArrayList<CachedSms>()
-    private val waiters = CopyOnWriteArrayList<PendingWaiter>()
+    private class PendingPaytmEntry(
+        val amount: Double,
+        var transaction: TransactionData,
+        val postTimeMillis: Long,
+        var consumed: Boolean = false,
+        var timerJob: Job? = null
+    )
+
+    private val recentSms = ArrayList<CachedSms>()
+    private val pendingPaytmBuffer = ArrayList<PendingPaytmEntry>()
     private val recentSmsKeys = ConcurrentHashMap<String, Long>()
 
     /**
      * Called by SmsReceiver or KeepAliveService's SMS ContentObserver when a new SMS arrives.
-     * 1) Caches the SMS and resolves any waiting Paytm notification matching amount (+ sender if known).
-     * 2) If it is a standalone bank/UPI credit SMS with a UTR and no Paytm notification
-     *    claims it within the grace window, forwards it (still merging with DB if Paytm arrived).
+     * Pipeline:
+     * 1) Deduplicate raw SMS callbacks and check storage strictly by 12-digit UTR.
+     * 2) Check the pending 18s Paytm merge buffer for an exact amount match; if found, cancel
+     *    the timer, merge into ONE transaction with UTR + fuller sender name, and send ONE webhook.
+     * 3) Otherwise, parse credit SMS: if a UTR-less Paytm row is already in Recent Transactions
+     *    from the last 180s, update it in-place immediately; else hold briefly for an incoming
+     *    Paytm notification before flushing as standalone SMS.
      */
-    fun onSmsReceived(context: Context, body: String, timestampMillis: Long) {
+    fun onSmsReceived(
+        context: Context,
+        body: String,
+        timestampMillis: Long,
+        senderAddress: String? = null
+    ) {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return
 
+        if (senderAddress != null &&
+            SecurePrefs.isSmsAntiSpoofEnabled(context) &&
+            !isAllowedSmsSender(senderAddress)
+        ) {
+            Log.d(TAG, "Blocked SMS from non-transactional sender")
+            return
+        }
+
         val utr = TransactionParser.extractUtr(trimmed) ?: return
         val amount = TransactionParser.extractAmount(trimmed) ?: return
+        val smsSender = TransactionParser.extractSender(trimmed)
 
         val now = System.currentTimeMillis()
         val dedupKey = "$utr|$amount"
@@ -74,36 +123,108 @@ object SmsUtrMatcher {
         }
         recentSmsKeys[dedupKey] = now
 
-        val entry = CachedSms(trimmed, utr, timestampMillis)
-        recentSms.add(0, entry)
-        if (recentSms.size > MAX_CACHE_SIZE) {
-            recentSms.removeIf { (now - it.timestampMillis) > CACHE_MAX_AGE_MS }
-        }
-
-        for (waiter in waiters) {
-            val matched = matchSmsCandidateDetails(waiter.amount, waiter.senderName, trimmed)
-            if (matched != null) {
-                entry.consumedByNotification = true
-                waiter.deferred.complete(matched)
-            }
-        }
-
-        val creditTx = TransactionParser.parseCreditSms(trimmed, timestampMillis) ?: return
         val appContext = context.applicationContext
         scope.launch {
-            delay(STANDALONE_SMS_DELAY_MS)
-            if (!entry.consumedByNotification) {
-                entry.consumedByNotification = true
-                Log.d(TAG, "Sending standalone credit SMS webhook (or merging with recent Paytm entry)")
-                WebhookSender.sendTransaction(appContext, creditTx)
+            val db = TransactionQueueDb.getInstance(appContext)
+
+            // Strict deduplication by 12-digit UTR in storage
+            if (db.existsByUtr(utr)) {
+                Log.d(TAG, "Ignoring SMS with duplicate UTR already in storage")
+                return@launch
+            }
+
+            // 1) Check pending 18s Paytm merge buffer
+            var mergedFromBuffer: TransactionData? = null
+            var cachedEntry: CachedSms? = null
+
+            synchronized(bufferLock) {
+                pruneExpiredCachesLocked(now)
+                val pending = pendingPaytmBuffer.firstOrNull { entry ->
+                    !entry.consumed &&
+                        abs(entry.amount - amount) < 0.01 &&
+                        areSendersCompatible(entry.transaction.senderName, smsSender)
+                }
+                if (pending != null) {
+                    pending.consumed = true
+                    pending.timerJob?.cancel()
+                    pendingPaytmBuffer.remove(pending)
+                    mergedFromBuffer = mergePaytmWithSms(
+                        pending.transaction,
+                        SmsMatchDetails(utr = utr, senderName = smsSender)
+                    )
+                } else {
+                    cachedEntry = CachedSms(
+                        body = trimmed,
+                        utr = utr,
+                        amount = amount,
+                        senderName = smsSender,
+                        timestampMillis = timestampMillis
+                    ).also { recentSms.add(0, it) }
+                }
+            }
+
+            val merged = mergedFromBuffer
+            if (merged != null) {
+                Log.d(TAG, "Merged pending 18s Paytm notification with incoming SMS UTR")
+                WebhookSender.sendTransactionFromIo(appContext, merged)
+                return@launch
+            }
+
+            // 2) No buffered Paytm alert matched; evaluate credit SMS for DB merge or standalone send
+            val creditTx = TransactionParser.parseCreditSms(trimmed, timestampMillis) ?: return@launch
+            val entry = cachedEntry ?: return@launch
+
+            if (db.hasRecentMissingUtrMatch(amount, creditTx.senderName, LATE_MERGE_WINDOW_MS)) {
+                val shouldSendNow = synchronized(bufferLock) {
+                    if (entry.consumedByNotification) {
+                        false
+                    } else {
+                        entry.consumedByNotification = true
+                        true
+                    }
+                }
+                if (shouldSendNow) {
+                    Log.d(TAG, "Late SMS matched existing UTR-less Paytm row; updating in-place")
+                    WebhookSender.sendTransactionFromIo(appContext, creditTx)
+                }
+                return@launch
+            }
+
+            // Wait briefly in case a Paytm notification arrives right after the SMS
+            val job = scope.launch {
+                delay(STANDALONE_SMS_DELAY_MS)
+                val shouldFlush = synchronized(bufferLock) {
+                    if (entry.consumedByNotification) {
+                        false
+                    } else {
+                        entry.consumedByNotification = true
+                        true
+                    }
+                }
+                if (shouldFlush) {
+                    Log.d(TAG, "Flushing standalone credit SMS (or merging into recent DB row)")
+                    WebhookSender.sendTransactionFromIo(appContext, creditTx)
+                }
+            }
+            synchronized(bufferLock) {
+                if (entry.consumedByNotification) {
+                    job.cancel()
+                } else {
+                    entry.standaloneJob = job
+                }
             }
         }
     }
 
     /**
-     * Enqueues a parsed Paytm transaction after merging any missing UTR and/or sender name
-     * from a matching SMS (same amount & compatible/missing sender), keeping Paytm's source_app,
-     * title, date, and raw_message intact so SMS + Paytm never create duplicate rows.
+     * Enqueues a parsed Paytm transaction using the 2-way merge & 18s buffer pipeline:
+     * - If Paytm notification already has a 12-digit UTR: claim any matching cached SMS and send
+     *   (DB still strictly deduplicates by UTR).
+     * - If Paytm notification has NO UTR:
+     *   1) Check if a matching SMS (exact amount) already arrived in the last 120s (in-memory
+     *      cache, SQLite DB, or SMS Inbox). If already in DB, enrich sender if cleaner and drop
+     *      the duplicate; if in cache/inbox, merge into ONE transaction and send ONE webhook.
+     *   2) Otherwise hold in the 18-second pending merge buffer waiting for bank SMS.
      */
     fun enqueueWithSmsEnrichment(
         context: Context,
@@ -111,41 +232,146 @@ object SmsUtrMatcher {
         postTimeMillis: Long
     ) {
         val appContext = context.applicationContext
-        val needsEnrichment = transaction.upiRefNumber.isNullOrBlank() || transaction.senderName.isNullOrBlank()
+        val cleanedSender = cleanSenderName(transaction.senderName).ifEmpty { null }
+        val sanitizedTx = if (cleanedSender == transaction.senderName) {
+            transaction
+        } else {
+            transaction.copy(senderName = cleanedSender)
+        }
 
-        if (!needsEnrichment) {
-            markMatchingSmsConsumed(transaction, postTimeMillis)
-            WebhookSender.sendTransaction(appContext, transaction)
+        if (!sanitizedTx.upiRefNumber.isNullOrBlank()) {
+            scope.launch {
+                val db = TransactionQueueDb.getInstance(appContext)
+                synchronized(bufferLock) {
+                    markMatchingSmsConsumedLocked(sanitizedTx, postTimeMillis)
+                }
+                if (db.existsByUtr(sanitizedTx.upiRefNumber)) {
+                    if (db.enrichSenderByUtrIfBetter(sanitizedTx.upiRefNumber, sanitizedTx.senderName)) {
+                        WebhookSender.notifyDataChanged()
+                    }
+                    Log.d(TAG, "Ignored duplicate Paytm notification matching existing UTR")
+                    return@launch
+                }
+                WebhookSender.sendTransactionFromIo(appContext, sanitizedTx)
+            }
+            return
+        }
+
+        val amount = sanitizedTx.amount
+        if (amount == null || amount <= 0.0) {
+            WebhookSender.sendTransaction(appContext, sanitizedTx)
             return
         }
 
         scope.launch {
-            var resolved = findDetailsInCacheOrInbox(appContext, transaction, postTimeMillis)
+            val db = TransactionQueueDb.getInstance(appContext)
 
-            if (resolved == null && hasAnySmsPermission(appContext)) {
-                val waiter = PendingWaiter(transaction.amount, transaction.senderName)
-                waiters.add(waiter)
-                try {
-                    resolved = withTimeoutOrNull(LIVE_WAIT_TIMEOUT_MS) {
-                        waiter.deferred.await()
+            // Step 1a: Check in-memory recentSms (last 120s) before hitting DB/Inbox
+            val matchedCached = claimMatchingCachedSms(amount, sanitizedTx.senderName, postTimeMillis)
+            if (matchedCached != null) {
+                val merged = mergePaytmWithSms(sanitizedTx, matchedCached)
+                Log.d(TAG, "Merged UTR-less Paytm alert with cached SMS from last 120s")
+                WebhookSender.sendTransactionFromIo(appContext, merged)
+                return@launch
+            }
+
+            // Step 1b: Check if an SMS transaction with exact same amount already exists in DB (last 120s)
+            if (db.findAndEnrichRecentSmsMatch(sanitizedTx, SMS_LOOKBACK_WINDOW_MS)) {
+                Log.d(TAG, "Dropped duplicate UTR-less Paytm alert; SMS already stored in last 120s")
+                WebhookSender.notifyDataChanged()
+                return@launch
+            }
+
+            // Step 1c: Check SMS Inbox (last 120s) in case SMS arrived before service/receiver observed it
+            val inboxMatch = findMatchingInboxSms(appContext, amount, sanitizedTx.senderName, postTimeMillis)
+            if (inboxMatch != null) {
+                if (db.existsByUtr(inboxMatch.utr)) {
+                    if (db.enrichSenderByUtrIfBetter(inboxMatch.utr, sanitizedTx.senderName)) {
+                        WebhookSender.notifyDataChanged()
                     }
-                } finally {
-                    waiters.remove(waiter)
+                    Log.d(TAG, "Dropped duplicate UTR-less Paytm alert; inbox SMS UTR already stored")
+                    return@launch
                 }
-
-                if (resolved == null) {
-                    resolved = findDetailsInCacheOrInbox(appContext, transaction, postTimeMillis)
-                }
+                val merged = mergePaytmWithSms(sanitizedTx, inboxMatch)
+                Log.d(TAG, "Merged UTR-less Paytm alert with recent inbox SMS")
+                WebhookSender.sendTransactionFromIo(appContext, merged)
+                return@launch
             }
 
-            val finalTx = if (resolved != null) {
-                Log.d(TAG, "Merged Paytm notification with SMS UTR/sender")
-                mergePaytmWithSms(transaction, resolved)
-            } else {
-                transaction
+            // Step 2: Buffer UTR-less Paytm notification for 18 seconds waiting for bank SMS
+            val now = System.currentTimeMillis()
+            val pendingEntry = synchronized(bufferLock) {
+                pruneExpiredCachesLocked(now)
+                val existingBuffered = pendingPaytmBuffer.firstOrNull { entry ->
+                    !entry.consumed &&
+                        abs(entry.amount - amount) < 0.01 &&
+                        areSendersCompatible(entry.transaction.senderName, sanitizedTx.senderName)
+                }
+                if (existingBuffered != null) {
+                    val betterSender = chooseCleanerSenderName(
+                        sanitizedTx.senderName,
+                        existingBuffered.transaction.senderName
+                    )
+                    if (!betterSender.isNullOrBlank()) {
+                        existingBuffered.transaction = existingBuffered.transaction.copy(
+                            senderName = betterSender
+                        )
+                    }
+                    null
+                } else {
+                    PendingPaytmEntry(
+                        amount = amount,
+                        transaction = sanitizedTx,
+                        postTimeMillis = postTimeMillis
+                    ).also { pendingPaytmBuffer.add(it) }
+                }
+            } ?: return@launch
+
+            val timerJob = scope.launch {
+                delay(PAYTM_MERGE_BUFFER_MS)
+                val flushedTx = synchronized(bufferLock) {
+                    if (pendingEntry.consumed) {
+                        null
+                    } else {
+                        pendingEntry.consumed = true
+                        pendingPaytmBuffer.remove(pendingEntry)
+                        pendingEntry.transaction
+                    }
+                } ?: return@launch
+
+                // Final safety check against DB/cache/inbox right at timer expiration
+                val lateCached = claimMatchingCachedSms(amount, flushedTx.senderName, pendingEntry.postTimeMillis)
+                if (lateCached != null) {
+                    WebhookSender.sendTransactionFromIo(appContext, mergePaytmWithSms(flushedTx, lateCached))
+                    return@launch
+                }
+                if (db.findAndEnrichRecentSmsMatch(flushedTx, SMS_LOOKBACK_WINDOW_MS)) {
+                    WebhookSender.notifyDataChanged()
+                    return@launch
+                }
+                val lateInbox = findMatchingInboxSms(appContext, amount, flushedTx.senderName, pendingEntry.postTimeMillis)
+                if (lateInbox != null) {
+                    if (db.existsByUtr(lateInbox.utr)) {
+                        if (db.enrichSenderByUtrIfBetter(lateInbox.utr, flushedTx.senderName)) {
+                            WebhookSender.notifyDataChanged()
+                        }
+                    } else {
+                        WebhookSender.sendTransactionFromIo(appContext, mergePaytmWithSms(flushedTx, lateInbox))
+                    }
+                    return@launch
+                }
+
+                Log.d(TAG, "18s merge buffer expired without SMS; flushing Paytm alert normally")
+                WebhookSender.sendTransactionFromIo(appContext, flushedTx)
             }
 
-            WebhookSender.sendTransaction(appContext, finalTx)
+            synchronized(bufferLock) {
+                if (pendingEntry.consumed) {
+                    timerJob.cancel()
+                } else {
+                    pendingEntry.timerJob = timerJob
+                }
+            }
         }
     }
 
@@ -153,43 +379,101 @@ object SmsUtrMatcher {
         paytmTx: TransactionData,
         smsDetails: SmsMatchDetails
     ): TransactionData {
+        val mergedSender = chooseCleanerSenderName(paytmTx.senderName, smsDetails.senderName)
+        val mergedUtr = paytmTx.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() } ?: smsDetails.utr.trim()
         return paytmTx.copy(
-            senderName = paytmTx.senderName?.takeIf { it.isNotBlank() } ?: smsDetails.senderName,
-            upiRefNumber = paytmTx.upiRefNumber?.takeIf { it.isNotBlank() } ?: smsDetails.utr
+            senderName = mergedSender,
+            upiRefNumber = mergedUtr
         )
     }
 
-    private fun markMatchingSmsConsumed(tx: TransactionData, postTimeMillis: Long) {
-        val minTime = postTimeMillis - MATCH_WINDOW_MS
-        val maxTime = postTimeMillis + MATCH_WINDOW_MS
+    internal fun cleanNonGenericSenderName(raw: String?): String? {
+        val cleaned = TransactionParser.cleanSenderName(raw).takeIf { it.isNotEmpty() } ?: return null
+        return if (isGenericSender(cleaned)) null else cleaned
+    }
+
+    internal fun isGenericSender(raw: String?): Boolean {
+        val norm = normalizeForMatch(raw ?: return true)
+        if (norm.isEmpty()) return true
+        if (norm in GENERIC_SENDERS) return true
+        return norm.all { it.isDigit() }
+    }
+
+    /**
+     * Picks the fuller, cleaner sender name between Paytm and SMS (rejecting generic/blank values,
+     * preferring non-VPA names over VPAs, more words, and longer cleaned names).
+     */
+    internal fun chooseCleanerSenderName(paytmSender: String?, smsSender: String?): String? {
+        val cleanA = cleanNonGenericSenderName(paytmSender)
+        val cleanB = cleanNonGenericSenderName(smsSender)
+        if (cleanA == null) return cleanB
+        if (cleanB == null) return cleanA
+
+        val aIsVpa = cleanA.contains('@')
+        val bIsVpa = cleanB.contains('@')
+        if (aIsVpa != bIsVpa) {
+            return if (aIsVpa) cleanB else cleanA
+        }
+
+        val wordsA = normalizeForMatch(cleanA).split(' ').count { it.isNotEmpty() }
+        val wordsB = normalizeForMatch(cleanB).split(' ').count { it.isNotEmpty() }
+        if (wordsA != wordsB) {
+            return if (wordsA > wordsB) cleanA else cleanB
+        }
+
+        if (cleanA.length != cleanB.length) {
+            return if (cleanA.length > cleanB.length) cleanA else cleanB
+        }
+
+        // Prefer Paytm's mixed-case formatting over ALL-CAPS bank SMS when identical length
+        val aHasLower = cleanA.any { it.isLowerCase() }
+        val bHasLower = cleanB.any { it.isLowerCase() }
+        return if (bHasLower && !aHasLower) cleanB else cleanA
+    }
+
+    private fun claimMatchingCachedSms(
+        amount: Double,
+        txSender: String?,
+        postTimeMillis: Long
+    ): SmsMatchDetails? {
+        val minTime = postTimeMillis - SMS_LOOKBACK_WINDOW_MS
+        val maxTime = postTimeMillis + SMS_LOOKBACK_WINDOW_MS
+        synchronized(bufferLock) {
+            for (sms in recentSms) {
+                if (sms.timestampMillis !in minTime..maxTime) continue
+                if (abs(sms.amount - amount) >= 0.01) continue
+                if (!areSendersCompatible(txSender, sms.senderName)) continue
+                sms.consumedByNotification = true
+                sms.standaloneJob?.cancel()
+                return SmsMatchDetails(utr = sms.utr, senderName = sms.senderName)
+            }
+        }
+        return null
+    }
+
+    private fun markMatchingSmsConsumedLocked(tx: TransactionData, postTimeMillis: Long) {
+        val minTime = postTimeMillis - SMS_LOOKBACK_WINDOW_MS
+        val maxTime = postTimeMillis + SMS_LOOKBACK_WINDOW_MS
         for (sms in recentSms) {
             if (sms.timestampMillis !in minTime..maxTime) continue
-            if (sms.utr.equals(tx.upiRefNumber, ignoreCase = true) ||
-                matchSmsCandidateDetails(tx.amount, tx.senderName, sms.body) != null
-            ) {
+            val sameUtr = !tx.upiRefNumber.isNullOrBlank() &&
+                sms.utr.equals(tx.upiRefNumber.trim(), ignoreCase = true)
+            val sameAmountAndSender = tx.amount != null &&
+                abs(sms.amount - tx.amount) < 0.01 &&
+                areSendersCompatible(tx.senderName, sms.senderName)
+            if (sameUtr || sameAmountAndSender) {
                 sms.consumedByNotification = true
+                sms.standaloneJob?.cancel()
             }
         }
     }
 
-    private fun findDetailsInCacheOrInbox(
+    private fun findMatchingInboxSms(
         context: Context,
-        tx: TransactionData,
+        amount: Double,
+        txSender: String?,
         postTimeMillis: Long
     ): SmsMatchDetails? {
-        val minTime = postTimeMillis - MATCH_WINDOW_MS
-        val maxTime = postTimeMillis + MATCH_WINDOW_MS
-
-        for (sms in recentSms) {
-            if (sms.timestampMillis in minTime..maxTime) {
-                val details = matchSmsCandidateDetails(tx.amount, tx.senderName, sms.body)
-                if (details != null) {
-                    sms.consumedByNotification = true
-                    return details
-                }
-            }
-        }
-
         if (ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.READ_SMS
@@ -199,21 +483,31 @@ object SmsUtrMatcher {
         }
 
         return try {
-            val cutoff = postTimeMillis - MATCH_WINDOW_MS
+            val cutoff = postTimeMillis - SMS_LOOKBACK_WINDOW_MS
+            val antiSpoofEnabled = SecurePrefs.isSmsAntiSpoofEnabled(context)
             context.contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
-                arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE),
-                "${Telephony.Sms.DATE} >= ?",
-                arrayOf(cutoff.toString()),
+                arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.ADDRESS),
+                "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.TYPE} = ?",
+                arrayOf(cutoff.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()),
                 "${Telephony.Sms.DATE} DESC"
             )?.use { cursor ->
                 var checked = 0
                 while (cursor.moveToNext() && checked < 25) {
                     checked++
                     val body = cursor.getString(0) ?: continue
-                    val details = matchSmsCandidateDetails(tx.amount, tx.senderName, body)
+                    val address = cursor.getString(2)?.trim()
+                    if (antiSpoofEnabled && !isAllowedSmsSender(address)) {
+                        continue
+                    }
+                    val details = matchSmsCandidateDetails(amount, txSender, body)
                     if (details != null) {
-                        recentSms.firstOrNull { it.body == body }?.consumedByNotification = true
+                        synchronized(bufferLock) {
+                            recentSms.firstOrNull { it.body == body }?.let { cached ->
+                                cached.consumedByNotification = true
+                                cached.standaloneJob?.cancel()
+                            }
+                        }
                         return details
                     }
                 }
@@ -225,6 +519,17 @@ object SmsUtrMatcher {
         } catch (e: Exception) {
             Log.w(TAG, "Error querying SMS inbox: ${e.javaClass.simpleName}")
             null
+        }
+    }
+
+    private fun pruneExpiredCachesLocked(nowMillis: Long) {
+        if (recentSms.size > MAX_CACHE_SIZE) {
+            recentSms.removeIf { (nowMillis - it.timestampMillis) > CACHE_MAX_AGE_MS }
+        }
+        if (pendingPaytmBuffer.size > MAX_CACHE_SIZE) {
+            pendingPaytmBuffer.removeIf {
+                it.consumed || (nowMillis - it.postTimeMillis) > PAYTM_MERGE_BUFFER_MS * 2
+            }
         }
     }
 
@@ -248,8 +553,7 @@ object SmsUtrMatcher {
         val smsUtr = TransactionParser.extractUtr(smsBody) ?: return null
         val smsSender = TransactionParser.extractSender(smsBody)
 
-        // If Paytm notification omitted sender ("Unknown"), match by amount + time window so we can fill sender & UTR
-        if (!txSender.isNullOrBlank() && !matchesSender(txSender, smsBody)) {
+        if (!areSendersCompatible(txSender, smsSender) && !matchesSender(txSender, smsBody)) {
             return null
         }
 
@@ -257,27 +561,33 @@ object SmsUtrMatcher {
     }
 
     internal fun areSendersCompatible(senderA: String?, senderB: String?): Boolean {
-        val normA = normalizeForMatch(senderA ?: "")
-        val normB = normalizeForMatch(senderB ?: "")
-        if (normA.isEmpty() || normB.isEmpty()) return true
+        val cleanedA = cleanSenderName(senderA)
+        val cleanedB = cleanSenderName(senderB)
+        if (isGenericSender(cleanedA) || isGenericSender(cleanedB)) return true
+        val normA = normalizeForMatch(cleanedA)
+        val normB = normalizeForMatch(cleanedB)
         if (normA.contains(normB) || normB.contains(normA)) return true
         val tokensA = normA.split(' ').filter { it.length >= 2 }.toSet()
         val tokensB = normB.split(' ').filter { it.length >= 2 }.toSet()
         if (tokensA.isEmpty() || tokensB.isEmpty()) return true
-        return tokensA.all { it in tokensB } || tokensB.all { it in tokensA }
+        if (tokensA.all { it in tokensB } || tokensB.all { it in tokensA }) return true
+
+        // Allow truncated last-name initial matches (e.g. "Ananya S" vs "Ananya Sen")
+        val firstA = tokensA.first()
+        val firstB = tokensB.first()
+        return firstA == firstB && firstA.length >= 3
     }
 
     internal fun matchesSender(txSender: String?, smsBody: String): Boolean {
-        val expected = normalizeForMatch(txSender ?: return true)
-        if (expected.isBlank()) return true
+        val cleanedTxSender = cleanSenderName(txSender)
+        if (isGenericSender(cleanedTxSender)) return true
+        val expected = normalizeForMatch(cleanedTxSender)
 
         val normalizedBody = normalizeForMatch(smsBody)
         if (normalizedBody.contains(expected)) return true
 
-        val smsExtractedSender = TransactionParser.extractSender(smsBody)?.let(::normalizeForMatch)
-        if (smsExtractedSender != null &&
-            (smsExtractedSender.contains(expected) || expected.contains(smsExtractedSender))
-        ) {
+        val smsExtractedSender = TransactionParser.extractSender(smsBody)
+        if (areSendersCompatible(cleanedTxSender, smsExtractedSender)) {
             return true
         }
 
@@ -287,22 +597,33 @@ object SmsUtrMatcher {
         return tokens.all { it in bodyWords }
     }
 
+    private val DLT_SENDER_REGEX = Regex("""^[A-Za-z]{2}-[A-Za-z0-9]{3,12}(?:-[A-Za-z])?$""")
+    private val ALPHA_SENDER_REGEX = Regex("""^[A-Za-z0-9-]{3,20}$""")
+
+    /**
+     * Allows Indian DLT / short alphanumeric transactional bank sender IDs (e.g. "AD-HDFCBK",
+     * "VK-SBIUPI", "HDFCBK") while rejecting personal 10+ digit mobile numbers or E.164 numbers
+     * (e.g. "+919876543210", "9876543210", "09876543210").
+     */
+    internal fun isAllowedSmsSender(senderAddress: String?): Boolean {
+        val raw = senderAddress?.trim().orEmpty()
+        if (raw.isEmpty()) return false
+        if (raw.startsWith("+")) return false
+
+        val compact = raw.replace(Regex("""[\s().-]"""), "")
+        if (compact.isEmpty() || compact.all { it.isDigit() }) return false
+
+        val letterCount = raw.count { it in 'A'..'Z' || it in 'a'..'z' }
+        val digitCount = raw.count { it in '0'..'9' }
+        if (letterCount < 2 || digitCount >= 10) return false
+
+        return DLT_SENDER_REGEX.matches(raw) || ALPHA_SENDER_REGEX.matches(raw)
+    }
+
     private fun normalizeForMatch(input: String): String {
         return input
             .lowercase()
             .replace(Regex("""[^a-z0-9]+"""), " ")
             .trim()
-    }
-
-    private fun hasAnySmsPermission(context: Context): Boolean {
-        val receiveGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECEIVE_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-        val readGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_SMS
-        ) == PackageManager.PERMISSION_GRANTED
-        return receiveGranted || readGranted
     }
 }

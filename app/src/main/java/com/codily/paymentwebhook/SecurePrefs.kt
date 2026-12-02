@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -14,7 +15,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Encrypts sensitive webhook configuration (URL & HMAC secret) at rest using
- * an AES-256-GCM key stored in the Android Keystore.
+ * an AES-256-GCM key stored in the Android Keystore, and stores PayHook
+ * feature preferences safely in private SharedPreferences.
  */
 object SecurePrefs {
     private const val TAG = "SecurePrefs"
@@ -26,6 +28,10 @@ object SecurePrefs {
 
     private const val KEY_URL = "webhook_url"
     private const val KEY_SECRET = "webhook_secret"
+    private const val KEY_SMS_ANTI_SPOOF = "sms_anti_spoof_enabled"
+    private const val KEY_HEARTBEAT_ENABLED = "heartbeat_enabled"
+    private const val KEY_HEARTBEAT_URL = "heartbeat_url"
+    private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
 
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_BITS = 128
@@ -33,6 +39,7 @@ object SecurePrefs {
 
     @Volatile
     private var migrated = false
+    private val keyLock = Any()
 
     fun getWebhookUrl(context: Context): String {
         val appContext = context.applicationContext
@@ -49,19 +56,61 @@ object SecurePrefs {
     fun saveConfig(context: Context, url: String, secret: String) {
         val appContext = context.applicationContext
         migrateLegacyIfNeeded(appContext)
-        val prefs = securePrefs(appContext)
-        val editor = prefs.edit()
-        if (url.isEmpty()) {
-            editor.remove(KEY_URL)
-        } else {
-            editor.putString(KEY_URL, encrypt(url))
+        securePrefs(appContext).edit {
+            if (url.isEmpty()) {
+                remove(KEY_URL)
+            } else {
+                putString(KEY_URL, encrypt(url))
+            }
+            if (secret.isEmpty()) {
+                remove(KEY_SECRET)
+            } else {
+                putString(KEY_SECRET, encrypt(secret))
+            }
         }
-        if (secret.isEmpty()) {
-            editor.remove(KEY_SECRET)
-        } else {
-            editor.putString(KEY_SECRET, encrypt(secret))
+    }
+
+    fun isSmsAntiSpoofEnabled(context: Context): Boolean =
+        securePrefs(context.applicationContext).getBoolean(KEY_SMS_ANTI_SPOOF, true)
+
+    fun setSmsAntiSpoofEnabled(context: Context, enabled: Boolean) {
+        securePrefs(context.applicationContext).edit()
+            .putBoolean(KEY_SMS_ANTI_SPOOF, enabled)
+            .apply()
+    }
+
+    fun isHeartbeatEnabled(context: Context): Boolean =
+        securePrefs(context.applicationContext).getBoolean(KEY_HEARTBEAT_ENABLED, false)
+
+    fun setHeartbeatEnabled(context: Context, enabled: Boolean) {
+        securePrefs(context.applicationContext).edit()
+            .putBoolean(KEY_HEARTBEAT_ENABLED, enabled)
+            .apply()
+    }
+
+    fun getHeartbeatUrl(context: Context): String {
+        val appContext = context.applicationContext
+        return readDecrypted(appContext, KEY_HEARTBEAT_URL) ?: ""
+    }
+
+    fun setHeartbeatUrl(context: Context, url: String) {
+        val appContext = context.applicationContext
+        securePrefs(appContext).edit {
+            if (url.isBlank()) {
+                remove(KEY_HEARTBEAT_URL)
+            } else {
+                putString(KEY_HEARTBEAT_URL, encrypt(url.trim()))
+            }
         }
-        editor.apply()
+    }
+
+    fun isBiometricLockEnabled(context: Context): Boolean =
+        securePrefs(context.applicationContext).getBoolean(KEY_BIOMETRIC_LOCK, false)
+
+    fun setBiometricLockEnabled(context: Context, enabled: Boolean) {
+        securePrefs(context.applicationContext).edit {
+            putBoolean(KEY_BIOMETRIC_LOCK, enabled)
+        }
     }
 
     private fun migrateLegacyIfNeeded(context: Context) {
@@ -72,17 +121,17 @@ object SecurePrefs {
             val legacyUrl = legacy.getString(KEY_URL, null)
             val legacySecret = legacy.getString(KEY_SECRET, null)
 
-            if (legacyUrl != null || legacySecret != null) {
+            if ((legacyUrl != null) || (legacySecret != null)) {
                 val secure = securePrefs(context)
-                val editor = secure.edit()
-                if (!legacyUrl.isNullOrEmpty() && !secure.contains(KEY_URL)) {
-                    editor.putString(KEY_URL, encrypt(legacyUrl))
+                secure.edit {
+                    if (!legacyUrl.isNullOrEmpty() && !secure.contains(KEY_URL)) {
+                        putString(KEY_URL, encrypt(legacyUrl))
+                    }
+                    if (!legacySecret.isNullOrEmpty() && !secure.contains(KEY_SECRET)) {
+                        putString(KEY_SECRET, encrypt(legacySecret))
+                    }
                 }
-                if (!legacySecret.isNullOrEmpty() && !secure.contains(KEY_SECRET)) {
-                    editor.putString(KEY_SECRET, encrypt(legacySecret))
-                }
-                editor.apply()
-                legacy.edit().remove(KEY_URL).remove(KEY_SECRET).apply()
+                legacy.edit { remove(KEY_URL).remove(KEY_SECRET) }
             }
             migrated = true
         }
@@ -92,21 +141,23 @@ object SecurePrefs {
         context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun getOrCreateKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
-
-        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+        synchronized(keyLock) {
+            val keyStore = KeyStore.getInstance(KEYSTORE_PROVIDER).apply { load(null) }
+            val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            return existing ?: run {
+                val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_PROVIDER)
+                val spec = KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+                keyGenerator.init(spec)
+                keyGenerator.generateKey()
+            }
+        }
     }
 
     private fun encrypt(plaintext: String): String {

@@ -5,7 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -50,7 +49,7 @@ class KeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        connectivityManager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
         registerNetworkListener()
         registerSmsObserverIfPermitted()
     }
@@ -66,7 +65,7 @@ class KeepAliveService : Service() {
             this,
             0,
             launchIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
@@ -84,8 +83,12 @@ class KeepAliveService : Service() {
             startForeground(NOTIF_ID, notification)
         }
 
-        // Flush any transactions saved before a reboot or app restart
+        // Prune old delivered rows & flush any pending transactions
+        serviceScope.launch {
+            TransactionQueueDb.getInstance(applicationContext).pruneOldSentTransactions()
+        }
         WebhookSender.flushQueue(applicationContext)
+        HeartbeatWorker.syncSchedule(applicationContext)
 
         return START_STICKY
     }
@@ -117,7 +120,7 @@ class KeepAliveService : Service() {
         if (smsObserver != null) return
         if (ContextCompat.checkSelfPermission(
                 this,
-                Manifest.permission.READ_SMS
+                Manifest.permission.READ_SMS,
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             return
@@ -151,17 +154,24 @@ class KeepAliveService : Service() {
         }
         try {
             val cutoff = System.currentTimeMillis() - 60_000L
+            val antiSpoofEnabled = SecurePrefs.isSmsAntiSpoofEnabled(applicationContext)
             contentResolver.query(
                 Telephony.Sms.Inbox.CONTENT_URI,
-                arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE),
-                "${Telephony.Sms.DATE} >= ?",
-                arrayOf(cutoff.toString()),
+                arrayOf(Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.ADDRESS),
+                "${Telephony.Sms.DATE} >= ? AND ${Telephony.Sms.TYPE} = ?",
+                arrayOf(cutoff.toString(), Telephony.Sms.MESSAGE_TYPE_INBOX.toString()),
                 "${Telephony.Sms.DATE} DESC"
             )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val body = cursor.getString(0) ?: return
+                var count = 0
+                while (cursor.moveToNext() && (count < 5)) {
+                    count++
+                    val body = cursor.getString(0) ?: continue
                     val date = cursor.getLong(1)
-                    SmsUtrMatcher.onSmsReceived(applicationContext, body, date)
+                    val address = cursor.getString(2)?.trim()
+                    if (antiSpoofEnabled && !SmsUtrMatcher.isAllowedSmsSender(address)) {
+                        continue
+                    }
+                    SmsUtrMatcher.onSmsReceived(applicationContext, body, date, address)
                 }
             }
         } catch (e: SecurityException) {
@@ -185,13 +195,11 @@ class KeepAliveService : Service() {
     }
 
     private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                getString(R.string.notif_channel_name),
-                NotificationManager.IMPORTANCE_LOW
-            )
-            getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notif_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        )
+        getSystemService(NotificationManager::class.java)?.createNotificationChannel(channel)
     }
 }

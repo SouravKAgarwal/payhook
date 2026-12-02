@@ -45,8 +45,8 @@ object WebhookSender {
         .writeTimeout(10, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
-        .followRedirects(false)
-        .followSslRedirects(false)
+        .followRedirects(followRedirects = false)
+        .followSslRedirects(followSslRedirects = false)
         .retryOnConnectionFailure(true)
         .build()
 
@@ -63,23 +63,57 @@ object WebhookSender {
      */
     fun sendTransaction(context: Context, transaction: TransactionData) {
         val appContext = context.applicationContext
+        val sanitizedTransaction = sanitizeTransaction(transaction)
         scope.launch {
-            val db = TransactionQueueDb.getInstance(appContext)
-            when (val result = db.enqueueOrMerge(transaction)) {
-                is TransactionQueueDb.EnqueueResult.Inserted -> {
-                    Log.d(TAG, "Queued transaction #${result.id}")
-                    notifyDataChanged()
-                    flushQueueInternal(appContext)
-                }
-                is TransactionQueueDb.EnqueueResult.MergedPending -> {
-                    Log.d(TAG, "Merged into transaction #${result.id}")
-                    notifyDataChanged()
-                    flushQueueInternal(appContext)
-                }
-                is TransactionQueueDb.EnqueueResult.DeduplicatedSent -> {
-                    Log.d(TAG, "Deduplicated already-sent transaction #${result.id}")
-                    notifyDataChanged()
-                }
+            enqueueAndFlush(appContext, sanitizedTransaction)
+        }
+    }
+
+    /**
+     * Synchronously inserts/merges into SQLite on the caller's IO thread, then triggers
+     * an asynchronous queue flush so callers do not have a DB write race window.
+     */
+    internal fun sendTransactionFromIo(context: Context, transaction: TransactionData) {
+        val appContext = context.applicationContext
+        val db = TransactionQueueDb.getInstance(appContext)
+        val shouldFlush = handleEnqueueResult(db.enqueueOrMerge(sanitizeTransaction(transaction)))
+        if (shouldFlush) {
+            flushQueue(appContext)
+        }
+    }
+
+    private fun sanitizeTransaction(transaction: TransactionData): TransactionData {
+        val cleanedSender = cleanSenderName(transaction.senderName).ifEmpty { null }
+        return if (cleanedSender == transaction.senderName) {
+            transaction
+        } else {
+            transaction.copy(senderName = cleanedSender)
+        }
+    }
+
+    private suspend fun enqueueAndFlush(appContext: Context, transaction: TransactionData) {
+        val db = TransactionQueueDb.getInstance(appContext)
+        if (handleEnqueueResult(db.enqueueOrMerge(transaction))) {
+            flushQueueInternal(appContext)
+        }
+    }
+
+    private fun handleEnqueueResult(result: TransactionQueueDb.EnqueueResult): Boolean {
+        return when (result) {
+            is TransactionQueueDb.EnqueueResult.Inserted -> {
+                Log.d(TAG, "Queued transaction #${result.id}")
+                notifyDataChanged()
+                true
+            }
+            is TransactionQueueDb.EnqueueResult.MergedPending -> {
+                Log.d(TAG, "Merged into transaction #${result.id}")
+                notifyDataChanged()
+                true
+            }
+            is TransactionQueueDb.EnqueueResult.DeduplicatedSent -> {
+                Log.d(TAG, "Deduplicated existing transaction #${result.id}")
+                notifyDataChanged()
+                false
             }
         }
     }
@@ -108,7 +142,7 @@ object WebhookSender {
         }
     }
 
-    private fun notifyDataChanged() {
+    internal fun notifyDataChanged() {
         _dataChangedFlow.tryEmit(Unit)
     }
 
@@ -120,8 +154,8 @@ object WebhookSender {
 
             if (url.isEmpty()) {
                 val pending = db.getPendingBatch(limit = 50)
-                for (item in pending) {
-                    db.updatePendingError(item.id, "Webhook URL not configured")
+                pending.forEach { (id) ->
+                    db.updatePendingError(id, "Webhook URL not configured")
                 }
                 if (pending.isNotEmpty()) notifyDataChanged()
                 return
@@ -187,7 +221,7 @@ object WebhookSender {
                     response.isSuccessful -> {
                         DeliveryResult.Success(parseMatchedOrder(responseBody))
                     }
-                    code == 408 || code == 429 || code in 500..599 -> {
+                    (code == 408) || (code == 429) || (code in 500..599) -> {
                         Log.w(TAG, "Transient server error HTTP $code")
                         DeliveryResult.TransientError("HTTP $code")
                     }

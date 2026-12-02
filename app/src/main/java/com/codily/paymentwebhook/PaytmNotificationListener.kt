@@ -10,14 +10,9 @@ class PaytmNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TAG = "PaytmListener"
-        private const val DEDUP_WINDOW_MS = 15_000L
+        private const val DEDUP_WINDOW_MS = 20_000L
         private const val CACHE_PRUNE_AGE_MS = 60_000L
-
-        // Official Paytm & Paytm for Business package names
-        private val ALLOWED_PACKAGES = setOf(
-            TransactionParser.PKG_PAYTM,
-            TransactionParser.PKG_PAYTM_BUSINESS
-        )
+        private const val MAX_CACHE_ENTRIES = 100
 
         // Deduplication cache (prevents duplicate webhooks for updated notifications)
         private val recentHashes = ConcurrentHashMap<String, Long>()
@@ -25,10 +20,11 @@ class PaytmNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
-        if (sbn.packageName !in ALLOWED_PACKAGES) return
+        if (sbn.packageName !in TransactionParser.SUPPORTED_PAYMENT_PACKAGES) return
 
         val notification = sbn.notification ?: return
         if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
+        if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
 
         val extras = notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
@@ -36,14 +32,17 @@ class PaytmNotificationListener : NotificationListenerService() {
 
         if (text.isBlank()) return
 
-        // Deduplicate within a 15-second window and prune stale entries
+        // Deduplicate within a 20-second window and bound cache size
         val hashKey = "${sbn.packageName}|$title|$text"
         val now = System.currentTimeMillis()
         if (recentHashes.size > 50) {
-            recentHashes.entries.removeIf { (now - it.value) > CACHE_PRUNE_AGE_MS }
+            recentHashes.entries.removeIf { (_, value) -> (now - value) > CACHE_PRUNE_AGE_MS }
+            if (recentHashes.size >= MAX_CACHE_ENTRIES) {
+                recentHashes.clear()
+            }
         }
         val lastSeen = recentHashes[hashKey]
-        if (lastSeen != null && (now - lastSeen) < DEDUP_WINDOW_MS) return
+        if ((lastSeen != null) && ((now - lastSeen) < DEDUP_WINDOW_MS)) return
         recentHashes[hashKey] = now
 
         val transaction = TransactionParser.parse(sbn.packageName, title, text, sbn.postTime)

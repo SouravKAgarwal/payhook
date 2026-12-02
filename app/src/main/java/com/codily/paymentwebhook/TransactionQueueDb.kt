@@ -41,7 +41,8 @@ class TransactionQueueDb(context: Context) :
         const val STATUS_SENT = "SENT"
         const val STATUS_FAILED = "FAILED"
 
-        private const val MERGE_WINDOW_MS = 3 * 60 * 1000L
+        const val DEFAULT_SMS_LOOKBACK_MS = 120_000L
+        const val DEFAULT_LATE_MERGE_WINDOW_MS = 180_000L
 
         private val COLUMNS = arrayOf(
             "id",
@@ -108,14 +109,20 @@ class TransactionQueueDb(context: Context) :
     }
 
     fun enqueue(transaction: TransactionData): Long {
+        val cleanedSender = cleanSenderName(transaction.senderName).ifEmpty { null }
+        val sanitized = if (cleanedSender == transaction.senderName) {
+            transaction
+        } else {
+            transaction.copy(senderName = cleanedSender)
+        }
         val values = ContentValues().apply {
-            put("source_app", transaction.sourceApp)
-            put("amount", transaction.amount)
-            put("sender_name", transaction.senderName)
-            put("upi_ref_number", transaction.upiRefNumber)
+            put("source_app", sanitized.sourceApp)
+            put("amount", sanitized.amount)
+            put("sender_name", sanitized.senderName)
+            put("upi_ref_number", sanitized.upiRefNumber)
             put("status", STATUS_PENDING)
             put("created_at", System.currentTimeMillis())
-            put("payload_json", transaction.toJson())
+            put("payload_json", sanitized.toJson())
             put("retry_count", 0)
             putNull("last_error")
             putNull("matched_order")
@@ -124,16 +131,163 @@ class TransactionQueueDb(context: Context) :
     }
 
     /**
-     * Inserts a transaction, or merges/deduplicates it into an existing matching record
-     * from within the merge window (e.g. combining a Paytm notification and bank SMS
-     * for the same payment into a single record).
+     * Strict check for whether any stored transaction already has the given 12-digit UTR.
      */
-    fun enqueueOrMerge(transaction: TransactionData): EnqueueResult {
-        val now = System.currentTimeMillis()
-        val cutoff = now - MERGE_WINDOW_MS
+    fun existsByUtr(utr: String?): Boolean {
+        val normalized = utr?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        readableDatabase.query(
+            TABLE,
+            arrayOf("id"),
+            "LOWER(TRIM(upi_ref_number)) = LOWER(?)",
+            arrayOf(normalized),
+            null,
+            null,
+            "id DESC",
+            "1"
+        ).use { cursor ->
+            return cursor.moveToFirst()
+        }
+    }
+
+    /**
+     * Checks if a transaction with the exact same amount (and compatible/generic sender)
+     * AND a UTR already arrived in storage within [windowMs] (e.g. SMS arrived before Paytm).
+     * If found, optionally enriches the existing row's sender name if [paytmTx] has a cleaner/longer
+     * name, without inserting a duplicate row or firing a second webhook.
+     */
+    fun findAndEnrichRecentSmsMatch(
+        paytmTx: TransactionData,
+        windowMs: Long = DEFAULT_SMS_LOOKBACK_MS,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val amount = paytmTx.amount ?: return false
+        val cutoff = nowMillis - windowMs
 
         writableDatabase.beginTransaction()
         try {
+            val existing = findRecentWithUtrMatchingAmountLocked(amount, paytmTx.senderName, cutoff)
+                ?: return false
+
+            val betterSender = SmsUtrMatcher.chooseCleanerSenderName(paytmTx.senderName, existing.senderName)
+            val shouldUpdateSender = !betterSender.isNullOrBlank() &&
+                !betterSender.equals(existing.senderName?.trim(), ignoreCase = false)
+
+            if (shouldUpdateSender) {
+                val updatedPayload = updateJsonField(existing.payloadJson, "sender_name", betterSender)
+                val values = ContentValues().apply {
+                    put("sender_name", betterSender)
+                    put("payload_json", updatedPayload)
+                }
+                writableDatabase.update(TABLE, values, "id = ?", arrayOf(existing.id.toString()))
+            }
+
+            writableDatabase.setTransactionSuccessful()
+            return true
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
+    /**
+     * Enriches an existing row matching [utr] if [candidateSender] is cleaner/longer,
+     * without creating a duplicate row or resetting delivery status.
+     */
+    fun enrichSenderByUtrIfBetter(utr: String?, candidateSender: String?): Boolean {
+        val normalizedUtr = utr?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val incomingSender = candidateSender?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+
+        writableDatabase.beginTransaction()
+        try {
+            val existing = findByUtrLocked(normalizedUtr) ?: return false
+            val betterSender = SmsUtrMatcher.chooseCleanerSenderName(incomingSender, existing.senderName)
+            if (betterSender.isNullOrBlank() ||
+                betterSender.equals(existing.senderName?.trim(), ignoreCase = false)
+            ) {
+                return false
+            }
+
+            val updatedPayload = updateJsonField(existing.payloadJson, "sender_name", betterSender)
+            val values = ContentValues().apply {
+                put("sender_name", betterSender)
+                put("payload_json", updatedPayload)
+            }
+            writableDatabase.update(TABLE, values, "id = ?", arrayOf(existing.id.toString()))
+            writableDatabase.setTransactionSuccessful()
+            return true
+        } finally {
+            writableDatabase.endTransaction()
+        }
+    }
+
+    /**
+     * Checks whether there is an existing UTR-less transaction row from the last [windowMs]
+     * matching [amount] and compatible/generic [senderName].
+     */
+    fun hasRecentMissingUtrMatch(
+        amount: Double?,
+        senderName: String?,
+        windowMs: Long = DEFAULT_LATE_MERGE_WINDOW_MS,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        if (amount == null) return false
+        val cutoff = nowMillis - windowMs
+        readableDatabase.query(
+            TABLE,
+            COLUMNS,
+            "created_at >= ? AND (upi_ref_number IS NULL OR TRIM(upi_ref_number) = '')",
+            arrayOf(cutoff.toString()),
+            null,
+            null,
+            "id DESC",
+            "20"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val rec = readRecord(cursor)
+                val recAmt = rec.amount ?: continue
+                if (abs(recAmt - amount) < 0.01 &&
+                    SmsUtrMatcher.areSendersCompatible(rec.senderName, senderName)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Inserts a transaction, or merges/deduplicates it in-place:
+     * 1. Strict UTR deduplication across all stored rows: if the same UTR already exists, ignore.
+     * 2. If incoming has a UTR and an existing row from the last 180s has exact same amount
+     *    and is missing a UTR, update that row in-place with the UTR & fuller cleaned sender name.
+     *    Only re-queue a follow-up webhook if that existing row previously lacked a UTR.
+     * 3. If incoming has NO UTR and an existing row from the last 180s already covers the same
+     *    amount (+ compatible/generic sender), enrich sender if cleaner/longer and drop duplicate.
+     */
+    fun enqueueOrMerge(
+        transaction: TransactionData,
+        nowMillis: Long = System.currentTimeMillis()
+    ): EnqueueResult {
+        val cleanedSender = cleanSenderName(transaction.senderName).ifEmpty { null }
+        val sanitizedTx = if (cleanedSender == transaction.senderName) {
+            transaction
+        } else {
+            transaction.copy(senderName = cleanedSender)
+        }
+        val incomingUtr = sanitizedTx.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
+        val cutoff = nowMillis - DEFAULT_LATE_MERGE_WINDOW_MS
+
+        writableDatabase.beginTransaction()
+        try {
+            // 1) Strict deduplication by 12-digit UTR across storage
+            if (incomingUtr != null) {
+                val sameUtrExisting = findByUtrLocked(incomingUtr)
+                if (sameUtrExisting != null) {
+                    writableDatabase.setTransactionSuccessful()
+                    return EnqueueResult.DeduplicatedSent(sameUtrExisting.id)
+                }
+            }
+
+            // 2) Load recent candidates within 180-second merge window
             val candidates = mutableListOf<TransactionRecord>()
             writableDatabase.query(
                 TABLE,
@@ -143,107 +297,181 @@ class TransactionQueueDb(context: Context) :
                 null,
                 null,
                 "id DESC",
-                "20"
+                "30"
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     candidates.add(readRecord(cursor))
                 }
             }
 
-            val existing = candidates.firstOrNull { isMatchingTransaction(it, transaction) }
-            if (existing == null) {
-                val values = ContentValues().apply {
-                    put("source_app", transaction.sourceApp)
-                    put("amount", transaction.amount)
-                    put("sender_name", transaction.senderName)
-                    put("upi_ref_number", transaction.upiRefNumber)
-                    put("status", STATUS_PENDING)
-                    put("created_at", now)
-                    put("payload_json", transaction.toJson())
-                    put("retry_count", 0)
-                    putNull("last_error")
-                    putNull("matched_order")
+            val incomingAmt = sanitizedTx.amount
+            val existingMissingUtr = if (incomingUtr != null && incomingAmt != null) {
+                candidates.firstOrNull { rec ->
+                    val recAmt = rec.amount ?: return@firstOrNull false
+                    rec.upiRefNumber.isNullOrBlank() &&
+                        abs(recAmt - incomingAmt) < 0.01 &&
+                        SmsUtrMatcher.areSendersCompatible(rec.senderName, sanitizedTx.senderName)
                 }
-                val newId = writableDatabase.insert(TABLE, null, values)
-                writableDatabase.setTransactionSuccessful()
-                return EnqueueResult.Inserted(newId)
+            } else {
+                null
             }
 
-            // Merge fields: prefer Paytm/non-SMS sourceApp and non-blank amount/sender/UTR
-            val mergedSource = when {
-                existing.sourceApp != TransactionParser.SOURCE_SMS -> existing.sourceApp
-                transaction.sourceApp != TransactionParser.SOURCE_SMS -> transaction.sourceApp
-                else -> existing.sourceApp
-            }
-            val mergedAmount = existing.amount ?: transaction.amount
-            val mergedSender = existing.senderName?.takeIf { it.isNotBlank() }
-                ?: transaction.senderName?.takeIf { it.isNotBlank() }
-            val mergedUtr = existing.upiRefNumber?.takeIf { it.isNotBlank() }
-                ?: transaction.upiRefNumber?.takeIf { it.isNotBlank() }
-
-            val mergedPayload = buildMergedPayload(
-                existing.payloadJson,
-                mergedSource,
-                mergedAmount,
-                mergedSender,
-                mergedUtr,
-                transaction
-            )
-
-            val gainedNewInfo = (existing.upiRefNumber.isNullOrBlank() && !mergedUtr.isNullOrBlank()) ||
-                (existing.senderName.isNullOrBlank() && !mergedSender.isNullOrBlank())
-
-            val values = ContentValues().apply {
-                put("source_app", mergedSource)
-                put("amount", mergedAmount)
-                put("sender_name", mergedSender)
-                put("upi_ref_number", mergedUtr)
-                put("payload_json", mergedPayload)
-                if (existing.status == STATUS_FAILED && gainedNewInfo) {
-                    put("status", STATUS_PENDING)
-                    put("retry_count", 0)
-                    putNull("last_error")
+            if (existingMissingUtr != null) {
+                val mergedSource = when {
+                    existingMissingUtr.sourceApp != TransactionParser.SOURCE_SMS -> existingMissingUtr.sourceApp
+                    sanitizedTx.sourceApp != TransactionParser.SOURCE_SMS -> sanitizedTx.sourceApp
+                    else -> existingMissingUtr.sourceApp
                 }
-            }
-            writableDatabase.update(TABLE, values, "id = ?", arrayOf(existing.id.toString()))
-            writableDatabase.setTransactionSuccessful()
-
-            return when {
-                existing.status == STATUS_SENT && !gainedNewInfo -> EnqueueResult.DeduplicatedSent(existing.id)
-                existing.status == STATUS_SENT -> {
-                    // Re-send once if an incomplete SENT record just gained missing UTR/sender from SMS
-                    val resetValues = ContentValues().apply {
-                        put("status", STATUS_PENDING)
-                        put("retry_count", 0)
-                        putNull("last_error")
+                val mergedSender = SmsUtrMatcher.chooseCleanerSenderName(
+                    paytmSender = if (existingMissingUtr.sourceApp != TransactionParser.SOURCE_SMS) {
+                        existingMissingUtr.senderName
+                    } else {
+                        sanitizedTx.senderName
+                    },
+                    smsSender = if (sanitizedTx.sourceApp == TransactionParser.SOURCE_SMS) {
+                        sanitizedTx.senderName
+                    } else {
+                        existingMissingUtr.senderName
                     }
-                    writableDatabase.update(TABLE, resetValues, "id = ?", arrayOf(existing.id.toString()))
-                    EnqueueResult.MergedPending(existing.id)
+                )
+                val mergedPayload = buildMergedPayload(
+                    existingMissingUtr.payloadJson,
+                    mergedSource,
+                    existingMissingUtr.amount ?: incomingAmt,
+                    mergedSender,
+                    incomingUtr,
+                    sanitizedTx
+                )
+
+                val values = ContentValues().apply {
+                    put("source_app", mergedSource)
+                    put("sender_name", mergedSender)
+                    put("upi_ref_number", incomingUtr)
+                    put("payload_json", mergedPayload)
+                    // Previous row lacked a UTR -> re-send updated webhook once for this same row
+                    put("status", STATUS_PENDING)
+                    put("retry_count", 0)
+                    putNull("last_error")
                 }
-                else -> EnqueueResult.MergedPending(existing.id)
+                writableDatabase.update(TABLE, values, "id = ?", arrayOf(existingMissingUtr.id.toString()))
+                writableDatabase.setTransactionSuccessful()
+                return EnqueueResult.MergedPending(existingMissingUtr.id)
             }
+
+            // 3) If incoming has NO UTR, check if a recent row with exact same amount already exists
+            if (incomingUtr == null && incomingAmt != null) {
+                val existingSameAmount = candidates.firstOrNull { rec ->
+                    val recAmt = rec.amount ?: return@firstOrNull false
+                    abs(recAmt - incomingAmt) < 0.01 &&
+                        SmsUtrMatcher.areSendersCompatible(rec.senderName, sanitizedTx.senderName)
+                }
+                if (existingSameAmount != null) {
+                    val betterSender = SmsUtrMatcher.chooseCleanerSenderName(
+                        sanitizedTx.senderName,
+                        existingSameAmount.senderName
+                    )
+                    if (!betterSender.isNullOrBlank() &&
+                        !betterSender.equals(existingSameAmount.senderName?.trim(), ignoreCase = false)
+                    ) {
+                        val updatedPayload = updateJsonField(
+                            existingSameAmount.payloadJson,
+                            "sender_name",
+                            betterSender
+                        )
+                        val values = ContentValues().apply {
+                            put("sender_name", betterSender)
+                            put("payload_json", updatedPayload)
+                        }
+                        writableDatabase.update(
+                            TABLE,
+                            values,
+                            "id = ?",
+                            arrayOf(existingSameAmount.id.toString())
+                        )
+                    }
+                    writableDatabase.setTransactionSuccessful()
+                    return EnqueueResult.DeduplicatedSent(existingSameAmount.id)
+                }
+            }
+
+            // 4) Insert brand-new transaction row
+            val normalizedSender = SmsUtrMatcher.cleanNonGenericSenderName(sanitizedTx.senderName)
+            val normalizedTx = if (normalizedSender == sanitizedTx.senderName) {
+                sanitizedTx
+            } else {
+                sanitizedTx.copy(senderName = normalizedSender)
+            }
+            val values = ContentValues().apply {
+                put("source_app", normalizedTx.sourceApp)
+                put("amount", normalizedTx.amount)
+                put("sender_name", normalizedSender)
+                put("upi_ref_number", incomingUtr)
+                put("status", STATUS_PENDING)
+                put("created_at", nowMillis)
+                put("payload_json", normalizedTx.toJson())
+                put("retry_count", 0)
+                putNull("last_error")
+                putNull("matched_order")
+            }
+            val newId = writableDatabase.insert(TABLE, null, values)
+            writableDatabase.setTransactionSuccessful()
+            return EnqueueResult.Inserted(newId)
         } finally {
             writableDatabase.endTransaction()
         }
     }
 
-    private fun isMatchingTransaction(existing: TransactionRecord, incoming: TransactionData): Boolean {
-        val existingUtr = existing.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
-        val incomingUtr = incoming.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
-
-        if (existingUtr != null && incomingUtr != null) {
-            return existingUtr.equals(incomingUtr, ignoreCase = true)
+    private fun findByUtrLocked(utr: String): TransactionRecord? {
+        writableDatabase.query(
+            TABLE,
+            COLUMNS,
+            "LOWER(TRIM(upi_ref_number)) = LOWER(?)",
+            arrayOf(utr.trim()),
+            null,
+            null,
+            "id DESC",
+            "1"
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) readRecord(cursor) else null
         }
+    }
 
-        val existingAmt = existing.amount ?: return false
-        val incomingAmt = incoming.amount ?: return false
-        if (abs(existingAmt - incomingAmt) >= 0.01) return false
+    private fun findRecentWithUtrMatchingAmountLocked(
+        amount: Double,
+        senderName: String?,
+        cutoffMillis: Long
+    ): TransactionRecord? {
+        writableDatabase.query(
+            TABLE,
+            COLUMNS,
+            "created_at >= ? AND upi_ref_number IS NOT NULL AND TRIM(upi_ref_number) != ''",
+            arrayOf(cutoffMillis.toString()),
+            null,
+            null,
+            "id DESC",
+            "20"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val rec = readRecord(cursor)
+                val recAmt = rec.amount ?: continue
+                if (abs(recAmt - amount) < 0.01 &&
+                    SmsUtrMatcher.areSendersCompatible(rec.senderName, senderName)
+                ) {
+                    return rec
+                }
+            }
+        }
+        return null
+    }
 
-        val complementarySources = (existing.sourceApp == TransactionParser.SOURCE_SMS) !=
-            (incoming.sourceApp == TransactionParser.SOURCE_SMS)
-        if (!complementarySources) return false
-
-        return SmsUtrMatcher.areSendersCompatible(existing.senderName, incoming.senderName)
+    private fun updateJsonField(jsonStr: String, key: String, value: String?): String {
+        return try {
+            JSONObject(jsonStr).apply {
+                put(key, value ?: JSONObject.NULL)
+            }.toString()
+        } catch (_: Exception) {
+            jsonStr
+        }
     }
 
     private fun buildMergedPayload(
@@ -403,6 +631,19 @@ class TransactionQueueDb(context: Context) :
             }
         }
         return TransactionStats(total, pending, sent, failed)
+    }
+
+    fun pruneOldSentTransactions(
+        retentionDays: Int = 14,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Int {
+        if (retentionDays <= 0) return 0
+        val cutoff = nowMillis - retentionDays.toLong() * 24L * 60L * 60L * 1000L
+        return writableDatabase.delete(
+            TABLE,
+            "status = ? AND created_at < ?",
+            arrayOf(STATUS_SENT, cutoff.toString())
+        )
     }
 
     fun clearAll() {

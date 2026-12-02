@@ -11,7 +11,7 @@ data class TransactionData(
     val upiRefNumber: String?,
     val transactionDateIso: String,
     val title: String,
-    val rawMessage: String
+    val rawMessage: String,
 ) {
     fun toJson(): String {
         return JSONObject().apply {
@@ -31,7 +31,26 @@ object TransactionParser {
 
     const val PKG_PAYTM = "net.one97.paytm"
     const val PKG_PAYTM_BUSINESS = "com.paytm.business"
+    const val PKG_PHONEPE = "com.phonepe.app"
+    const val PKG_PHONEPE_BUSINESS = "com.phonepe.app.business"
+    const val PKG_GPAY = "com.google.android.apps.nbu.paisa.user"
+    const val PKG_GPAY_BUSINESS = "com.google.android.apps.nbu.paisa.merchant"
+    const val PKG_BHARATPE = "com.bharatpe.app"
+    const val PKG_BHARATPE_MERCHANT = "com.bharatpe.merchant"
+    const val PKG_BHIM = "in.org.npci.upiapp"
     const val SOURCE_SMS = "SMS"
+
+    val SUPPORTED_PAYMENT_PACKAGES: Set<String> = setOf(
+        PKG_PAYTM,
+        PKG_PAYTM_BUSINESS,
+        PKG_PHONEPE,
+        PKG_PHONEPE_BUSINESS,
+        PKG_GPAY,
+        PKG_GPAY_BUSINESS,
+        PKG_BHARATPE,
+        PKG_BHARATPE_MERCHANT,
+        PKG_BHIM
+    )
 
     // Matches ₹500, Rs. 1,250.50, INR 99, etc.
     private val AMOUNT_REGEX = Regex(
@@ -46,20 +65,41 @@ object TransactionParser {
     )
 
     // Matches "from Ananya Sen via UPI", "by SUBASH DAS. RRN ...", "from subash@okaxis"
+    // Capture group stops before trailing connector keywords, sentence-ending periods, or delimiters.
     private val SENDER_AFTER_PREPOSITION_REGEX = Regex(
-        """(?:from|by)\s+([A-Za-z0-9 .@_-]{2,50}?)(?=\s+(?:via|on|using|to|at|for|UPI|UTR|RRN|Ref|Txn)\b|\.(?:\s|$)|[,;(]|$)""",
+        """(?:from|by)\s+(?!(?:Rs\.?|INR)\s*[0-9])([A-Za-z0-9 .@_-]{2,50}?)(?=\s+(?:thru|through|via|by|from|on|using|to|at|for|upi|ref|utr|rrn|txn|imps|neft|bharatpe)\b|\.(?:\s|$)|[,;(:|]|$)""",
         RegexOption.IGNORE_CASE
     )
 
-    // Matches "<Name> paid ₹900" or "<Name> sent Rs. 500"
+    // Matches "<Name> paid ₹900" or "<Name> paid you ₹900" or "<Name> sent Rs. 500"
     private val SENDER_BEFORE_VERB_REGEX = Regex(
-        """^([A-Za-z][A-Za-z0-9 ._-]{1,40}?)\s+(?:paid|sent)\s+(?:you\s+)?(?:₹|Rs\.?|INR)""",
+        """^([A-Za-z][A-Za-z0-9 ._-]{1,40}?)(?=\s+(?:thru|through|via|by|from|on|at|upi|ref|utr|imps|neft|paid|sent)\b)(?:\s+(?:thru|through|via|by|from|on|at|upi|ref|utr|imps|neft)\b.*?)?\s+(?:paid|sent)\s+(?:you\s+)?(?:₹|Rs\.?|INR)""",
         RegexOption.IGNORE_CASE
+    )
+
+    private val MULTI_SPACE_REGEX = Regex("""\s+""")
+
+    private val TRAILING_STOPWORD_REGEX = Regex(
+        """\s+(?:thru|through|via|by|from|on|to|for|upi|ref|utr)\b.*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TRAILING_PUNCTUATION_REGEX = Regex("""[\s\-:.,/|]+$""")
+
+    private val CONNECTOR_ONLY_WORDS = setOf(
+        "thru", "through", "via", "by", "from", "on", "at",
+        "upi", "ref", "utr", "imps", "neft", "rrn", "txn", "using", "to", "for", "you"
     )
 
     // Whole-word payment keywords so words like "prepaid" do not match "paid"
     private val PAYMENT_KEYWORD_REGEX = Regex(
         """\b(received|paid|credited|sent)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    // Outgoing payment indicators (e.g. "You paid ₹500 to Zomato", "Paid ₹500 to Swiggy")
+    private val OUTGOING_PAYMENT_REGEX = Regex(
+        """\b(?:you\s+(?:have\s+)?(?:paid|sent|transferred)|(?:paid|sent)\s+(?:₹|Rs\.?|INR)\s*[0-9,.]+\s+to|(?:paid|sent)\s+to)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -83,8 +123,29 @@ object TransactionParser {
         return when (packageName) {
             PKG_PAYTM_BUSINESS -> "Paytm for Business"
             PKG_PAYTM -> "Paytm"
+            PKG_PHONEPE -> "PhonePe"
+            PKG_PHONEPE_BUSINESS -> "PhonePe Business"
+            PKG_GPAY -> "Google Pay"
+            PKG_GPAY_BUSINESS -> "Google Pay for Business"
+            PKG_BHARATPE, PKG_BHARATPE_MERCHANT -> "BharatPe"
+            PKG_BHIM -> "BHIM"
             else -> packageName
         }
+    }
+
+    fun cleanSenderName(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        var cleaned = raw.trim().replace(MULTI_SPACE_REGEX, " ")
+        while (true) {
+            val next = cleaned
+                .replace(TRAILING_PUNCTUATION_REGEX, "")
+                .replace(TRAILING_STOPWORD_REGEX, "")
+                .replace(TRAILING_PUNCTUATION_REGEX, "")
+                .trim()
+            if (next == cleaned) break
+            cleaned = next
+        }
+        return cleaned
     }
 
     internal fun extractAmount(text: String): Double? {
@@ -101,19 +162,23 @@ object TransactionParser {
     }
 
     internal fun extractSender(text: String): String? {
-        val afterPrep = SENDER_AFTER_PREPOSITION_REGEX.find(text)?.groupValues?.get(1)
-            ?.trim()?.trimEnd('.')?.ifEmpty { null }
-        if (afterPrep != null && !afterPrep.equals("UPI", ignoreCase = true)) {
-            return afterPrep
+        for (match in SENDER_AFTER_PREPOSITION_REGEX.findAll(text)) {
+            val cleaned = cleanSenderName(match.groupValues[1])
+            if (cleaned.isNotEmpty() && (cleaned.lowercase() !in CONNECTOR_ONLY_WORDS)) {
+                return cleaned
+            }
         }
-        return SENDER_BEFORE_VERB_REGEX.find(text.trim())?.groupValues?.get(1)
-            ?.trim()?.trimEnd('.')?.ifEmpty { null }
+        val beforeVerb = SENDER_BEFORE_VERB_REGEX.find(text.trim())?.groupValues?.get(1)
+            ?.let(::cleanSenderName)
+        return beforeVerb?.takeIf { it.isNotEmpty() && it.lowercase() !in CONNECTOR_ONLY_WORDS }
     }
 
     fun parse(packageName: String, title: String, text: String, postTimeMillis: Long): TransactionData? {
         val combined = "$title $text".trim()
 
         if (!PAYMENT_KEYWORD_REGEX.containsMatchIn(combined)) return null
+        if (DEBIT_KEYWORD_REGEX.containsMatchIn(combined)) return null
+        if (OUTGOING_PAYMENT_REGEX.containsMatchIn(combined)) return null
 
         val utr = extractUtr(combined)
 
@@ -121,7 +186,8 @@ object TransactionParser {
 
         val amount = extractAmount(combined) ?: return null
 
-        val sender = extractSender(text) ?: extractSender(title)
+        val rawSender = extractSender(text) ?: extractSender(title)
+        val sender = cleanSenderName(rawSender).ifEmpty { null }
 
         val isoUtcSeconds = Instant.ofEpochMilli(postTimeMillis)
             .truncatedTo(ChronoUnit.SECONDS)
@@ -146,7 +212,7 @@ object TransactionParser {
 
         val utr = extractUtr(trimmed) ?: return null
         val amount = extractAmount(trimmed) ?: return null
-        val sender = extractSender(trimmed)
+        val sender = cleanSenderName(extractSender(trimmed)).ifEmpty { null }
 
         val isoUtcSeconds = Instant.ofEpochMilli(timestampMillis)
             .truncatedTo(ChronoUnit.SECONDS)
@@ -163,3 +229,5 @@ object TransactionParser {
         )
     }
 }
+
+fun cleanSenderName(raw: String?): String = TransactionParser.cleanSenderName(raw)
