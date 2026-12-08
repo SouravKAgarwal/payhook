@@ -27,7 +27,11 @@ data class TransactionStats(
     val total: Int,
     val pending: Int,
     val sent: Int,
-    val failed: Int
+    val failed: Int,
+    val captured: Int = 0,
+    val totalAmount: Double = 0.0,
+    val upiCount: Int = 0,
+    val smsCount: Int = 0
 )
 
 class TransactionQueueDb(context: Context) :
@@ -41,6 +45,7 @@ class TransactionQueueDb(context: Context) :
         const val STATUS_PENDING = "PENDING"
         const val STATUS_SENT = "SENT"
         const val STATUS_FAILED = "FAILED"
+        const val STATUS_CAPTURED = "CAPTURED"
 
         const val DEFAULT_SMS_LOOKBACK_MS = 120_000L
         const val DEFAULT_LATE_MERGE_WINDOW_MS = 180_000L
@@ -495,6 +500,14 @@ class TransactionQueueDb(context: Context) :
         writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
     }
 
+    fun markCapturedLocal(id: Long) {
+        val values = ContentValues().apply {
+            put("status", STATUS_CAPTURED)
+            putNull("last_error")
+        }
+        writableDatabase.update(TABLE, values, "id = ?", arrayOf(id.toString()))
+    }
+
     fun updatePendingError(id: Long, error: String?) {
         val values = ContentValues().apply {
             put("last_error", error)
@@ -577,27 +590,62 @@ class TransactionQueueDb(context: Context) :
         return list
     }
 
+    fun getTransactionById(id: Long): TransactionRecord? {
+        readableDatabase.query(
+            TABLE,
+            COLUMNS,
+            "id = ?",
+            arrayOf(id.toString()),
+            null,
+            null,
+            null,
+            "1"
+        ).use { cursor ->
+            return if (cursor.moveToFirst()) readRecord(cursor) else null
+        }
+    }
+
     fun getStats(): TransactionStats {
         var total = 0
         var pending = 0
         var sent = 0
         var failed = 0
+        var captured = 0
+        var totalAmount = 0.0
+        var upiCount = 0
+        var smsCount = 0
 
         readableDatabase.rawQuery(
-            "SELECT status, COUNT(*) FROM $TABLE GROUP BY status", null
+            "SELECT status, COUNT(*), COALESCE(SUM(amount), 0) FROM $TABLE GROUP BY status",
+            null
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val status = cursor.getString(0)
                 val count = cursor.getInt(1)
+                val sum = cursor.getDouble(2)
                 total += count
+                totalAmount += sum
                 when (status) {
                     STATUS_PENDING -> pending = count
                     STATUS_SENT -> sent = count
                     STATUS_FAILED -> failed = count
+                    STATUS_CAPTURED -> captured = count
                 }
             }
         }
-        return TransactionStats(total, pending, sent, failed)
+
+        readableDatabase.rawQuery(
+            "SELECT CASE WHEN LOWER(source_app) = ? THEN 'SMS' ELSE 'UPI' END, COUNT(*) FROM $TABLE GROUP BY 1",
+            arrayOf(TransactionParser.SOURCE_SMS.lowercase())
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val bucket = cursor.getString(0)
+                val count = cursor.getInt(1)
+                if (bucket == "SMS") smsCount = count else upiCount = count
+            }
+        }
+
+        return TransactionStats(total, pending, sent, failed, captured, totalAmount, upiCount, smsCount)
     }
 
     fun pruneOldSentTransactions(
@@ -608,8 +656,8 @@ class TransactionQueueDb(context: Context) :
         val cutoff = nowMillis - retentionDays.toLong() * 24L * 60L * 60L * 1000L
         return writableDatabase.delete(
             TABLE,
-            "status = ? AND created_at < ?",
-            arrayOf(STATUS_SENT, cutoff.toString())
+            "(status = ? OR status = ?) AND created_at < ?",
+            arrayOf(STATUS_SENT, STATUS_CAPTURED, cutoff.toString())
         )
     }
 

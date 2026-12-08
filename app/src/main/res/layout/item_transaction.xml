@@ -1,105 +1,144 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
+    android:baselineAligned="false"
     android:clickable="true"
     android:focusable="true"
-    android:minHeight="68dp"
-    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
     android:paddingHorizontal="16dp"
     android:paddingVertical="12dp">
 
-    <!-- Top row: Sender + Source badge | Amount -->
+    <!-- Source Icon Container -->
+    <FrameLayout
+        android:id="@+id/flSourceIconBg"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:background="@drawable/bg_source_squircle">
+
+        <ImageView
+            android:id="@+id/ivSourceIcon"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:layout_gravity="center"
+            android:contentDescription="@string/cd_source_icon"
+            android:src="@drawable/ic_payments"
+            app:tint="?attr/colorPrimary" />
+    </FrameLayout>
+
+    <!-- Sender + Source/Time + UTR/Order -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginHorizontal="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/tvItemSender"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1"
-            android:textAppearance="?attr/textAppearanceTitleSmall"
             android:textColor="?attr/colorOnSurface"
-            android:textStyle="bold"
+            android:textSize="15sp"
             tools:text="SUBASH DAS" />
 
         <TextView
-            android:id="@+id/tvItemSource"
-            android:layout_width="wrap_content"
+            android:id="@+id/tvItemSubtitle"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_source_chip"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
-            android:textAppearance="?attr/textAppearanceLabelSmall"
-            android:textColor="?attr/colorOnSecondaryContainer"
-            tools:text="Paytm for Business" />
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:textSize="12.5sp"
+            tools:text="Paytm for Business · 09:47 PM" />
+
+        <LinearLayout
+            android:id="@+id/layoutItemTags"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvItemUtr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="1"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:textSize="11.5sp"
+                tools:text="UTR 629717080596" />
+
+            <TextView
+                android:id="@+id/tvItemOrder"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_source_chip"
+                android:fontFamily="sans-serif-medium"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="1dp"
+                android:textColor="?attr/colorOnSecondaryContainer"
+                android:textSize="11sp"
+                android:visibility="gone"
+                tools:text="#AUR-1042"
+                tools:visibility="visible" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Credit Amount + Status -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="end"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/tvItemAmount"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="?attr/colorPrimary"
-            android:textStyle="bold"
-            tools:text="₹900.00" />
-    </LinearLayout>
+            android:fontFamily="sans-serif-medium"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/credit_amount"
+            android:textSize="15.5sp"
+            tools:text="+₹900.00" />
 
-    <!-- Bottom row: UTR + Time + Order | Status Pill -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/tvItemMeta"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="monospace"
-            android:maxLines="1"
-            android:textAppearance="?attr/textAppearanceBodySmall"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            tools:text="UTR 629717080596 • 21:47:12" />
-
-        <TextView
-            android:id="@+id/tvItemOrder"
+        <LinearLayout
+            android:id="@+id/layoutItemStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_status_sent"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
-            android:textAppearance="?attr/textAppearanceLabelSmall"
-            android:textColor="@color/status_sent_text"
-            android:textStyle="bold"
-            android:visibility="gone"
-            tools:text="AUR-1042"
-            tools:visibility="visible" />
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tvItemStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_status_sent"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="3dp"
-            android:textAppearance="?attr/textAppearanceLabelSmall"
-            android:textColor="@color/status_sent_text"
-            android:textStyle="bold"
-            tools:text="SENT" />
+            <View
+                android:id="@+id/viewItemStatusDot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_status_dot"
+                android:backgroundTint="@color/status_sent_text" />
+
+            <TextView
+                android:id="@+id/tvItemStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:fontFamily="sans-serif-medium"
+                android:textColor="@color/status_sent_text"
+                android:textSize="11.5sp"
+                tools:text="Sent" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

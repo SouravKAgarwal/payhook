@@ -32,6 +32,7 @@ object SecurePrefs {
     private const val KEY_HEARTBEAT_ENABLED = "heartbeat_enabled"
     private const val KEY_HEARTBEAT_URL = "heartbeat_url"
     private const val KEY_BIOMETRIC_LOCK = "biometric_lock_enabled"
+    private const val KEY_SHARED_FEED_PUBLISH = "shared_feed_publish_enabled"
 
     private const val GCM_IV_LENGTH = 12
     private const val GCM_TAG_BITS = 128
@@ -110,6 +111,15 @@ object SecurePrefs {
     fun setBiometricLockEnabled(context: Context, enabled: Boolean) {
         securePrefs(context.applicationContext).edit {
             putBoolean(KEY_BIOMETRIC_LOCK, enabled)
+        }
+    }
+
+    fun isSharedFeedPublishEnabled(context: Context): Boolean =
+        securePrefs(context.applicationContext).getBoolean(KEY_SHARED_FEED_PUBLISH, false)
+
+    fun setSharedFeedPublishEnabled(context: Context, enabled: Boolean) {
+        securePrefs(context.applicationContext).edit {
+            putBoolean(KEY_SHARED_FEED_PUBLISH, enabled)
         }
     }
 

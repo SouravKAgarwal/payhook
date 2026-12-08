@@ -1,0 +1,19 @@
+{
+  "rules": {
+    "shared_meta": {
+      "ownerUid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && !data.exists() && newData.val() === auth.uid"
+      }
+    },
+    "shared_transactions": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('shared_meta/ownerUid').val() === auth.uid && !newData.exists()",
+      ".indexOn": ["createdAt"],
+      "$txId": {
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('shared_meta/ownerUid').val() === auth.uid",
+        ".validate": "newData.hasChildren(['amount', 'senderName', 'sourceApp', 'status', 'createdAt', 'ownerUid']) && newData.child('ownerUid').val() === auth.uid && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('senderName').isString() && newData.child('senderName').val().length > 0 && newData.child('senderName').val().length <= 80 && newData.child('sourceApp').isString() && newData.child('sourceApp').val().length > 0 && newData.child('sourceApp').val().length <= 40 && (newData.child('status').val() === 'SENT' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'FAILED') && newData.child('createdAt').isNumber() && (!newData.child('upiRefNumber').exists() || (newData.child('upiRefNumber').isString() && newData.child('upiRefNumber').val().length <= 32)) && (!newData.child('matchedOrder').exists() || (newData.child('matchedOrder').isString() && newData.child('matchedOrder').val().length <= 40))"
+      }
+    }
+  }
+}

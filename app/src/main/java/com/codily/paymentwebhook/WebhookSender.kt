@@ -69,6 +69,13 @@ object WebhookSender {
         }
     }
 
+    private suspend fun enqueueAndFlush(appContext: Context, transaction: TransactionData) {
+        val db = TransactionQueueDb.getInstance(appContext)
+        if (handleEnqueueResult(appContext, db, db.enqueueOrMerge(transaction))) {
+            flushQueueInternal(appContext)
+        }
+    }
+
     /**
      * Synchronously inserts/merges into SQLite on the caller's IO thread, then triggers
      * an asynchronous queue flush so callers do not have a DB write race window.
@@ -76,7 +83,7 @@ object WebhookSender {
     internal fun sendTransactionFromIo(context: Context, transaction: TransactionData) {
         val appContext = context.applicationContext
         val db = TransactionQueueDb.getInstance(appContext)
-        val shouldFlush = handleEnqueueResult(db.enqueueOrMerge(sanitizeTransaction(transaction)))
+        val shouldFlush = handleEnqueueResult(appContext, db, db.enqueueOrMerge(sanitizeTransaction(transaction)))
         if (shouldFlush) {
             flushQueue(appContext)
         }
@@ -91,22 +98,25 @@ object WebhookSender {
         }
     }
 
-    private suspend fun enqueueAndFlush(appContext: Context, transaction: TransactionData) {
-        val db = TransactionQueueDb.getInstance(appContext)
-        if (handleEnqueueResult(db.enqueueOrMerge(transaction))) {
-            flushQueueInternal(appContext)
-        }
-    }
-
-    private fun handleEnqueueResult(result: TransactionQueueDb.EnqueueResult): Boolean {
+    private fun handleEnqueueResult(
+        appContext: Context,
+        db: TransactionQueueDb,
+        result: TransactionQueueDb.EnqueueResult
+    ): Boolean {
         return when (result) {
             is TransactionQueueDb.EnqueueResult.Inserted -> {
                 Log.d(TAG, "Queued transaction #${result.id}")
+                db.getTransactionById(result.id)?.let {
+                    SharedTransactionsSync.publishIfEnabled(appContext, it)
+                }
                 notifyDataChanged()
                 true
             }
             is TransactionQueueDb.EnqueueResult.MergedPending -> {
                 Log.d(TAG, "Merged into transaction #${result.id}")
+                db.getTransactionById(result.id)?.let {
+                    SharedTransactionsSync.publishIfEnabled(appContext, it)
+                }
                 notifyDataChanged()
                 true
             }
@@ -153,11 +163,17 @@ object WebhookSender {
             val db = TransactionQueueDb.getInstance(context)
 
             if (url.isEmpty()) {
-                val pending = db.getPendingBatch(limit = 50)
-                pending.forEach { (id) ->
-                    db.updatePendingError(id, "Webhook URL not configured")
+                while (true) {
+                    val pending = db.getPendingBatch(limit = 50)
+                    if (pending.isEmpty()) break
+                    pending.forEach { (id) ->
+                        db.markCapturedLocal(id)
+                        db.getTransactionById(id)?.let {
+                            SharedTransactionsSync.publishIfEnabled(context, it)
+                        }
+                    }
+                    notifyDataChanged()
                 }
-                if (pending.isNotEmpty()) notifyDataChanged()
                 return
             }
 
@@ -181,14 +197,23 @@ object WebhookSender {
                     when (val result = postPayload(url, secret, item.payloadJson)) {
                         is DeliveryResult.Success -> {
                             db.markSent(item.id, result.matchedOrder)
+                            db.getTransactionById(item.id)?.let {
+                                SharedTransactionsSync.publishIfEnabled(context, it)
+                            }
                             Log.i(TAG, "Delivered queued item #${item.id}")
                         }
                         is DeliveryResult.TransientError -> {
                             db.incrementRetryOrFail(item.id, result.reason, MAX_RETRIES)
+                            db.getTransactionById(item.id)?.let {
+                                SharedTransactionsSync.publishIfEnabled(context, it)
+                            }
                             shouldStopBatch = true
                         }
                         is DeliveryResult.PermanentError -> {
                             db.markFailed(item.id, result.reason)
+                            db.getTransactionById(item.id)?.let {
+                                SharedTransactionsSync.publishIfEnabled(context, it)
+                            }
                         }
                     }
                     notifyDataChanged()

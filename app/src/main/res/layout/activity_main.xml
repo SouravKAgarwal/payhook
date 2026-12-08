@@ -15,7 +15,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Compact Material 3 Top App Header -->
+        <!-- Clean Minimal Top Bar -->
         <LinearLayout
             android:id="@+id/topHeader"
             android:layout_width="match_parent"
@@ -27,22 +27,22 @@
             android:paddingVertical="12dp">
 
             <ImageView
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
                 android:contentDescription="@string/cd_app_logo"
                 android:src="@drawable/ic_app_logo" />
 
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/app_name"
-                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="?attr/colorOnSurface"
-                android:textStyle="bold" />
+                android:textSize="18sp" />
 
             <LinearLayout
                 android:id="@+id/layoutServiceStatus"
@@ -50,28 +50,31 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/bg_status_sent"
-                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="10dp"
                 android:paddingVertical="5dp">
 
-                <ImageView
-                    android:id="@+id/ivServiceStatusIcon"
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:contentDescription="@string/cd_status_indicator"
-                    android:src="@drawable/ic_check_circle"
-                    app:tint="@color/status_sent_text" />
+                <View
+                    android:id="@+id/viewServiceStatusDot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:background="@drawable/bg_status_dot"
+                    android:backgroundTint="@color/status_sent_text"
+                    android:contentDescription="@string/cd_status_indicator" />
 
                 <TextView
                     android:id="@+id/tvServiceStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
+                    android:layout_marginStart="6dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="@string/status_active"
-                    android:textAppearance="?attr/textAppearanceLabelMedium"
                     android:textColor="@color/status_sent_text"
-                    android:textStyle="bold" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -80,695 +83,53 @@
             android:layout_height="wrap_content"
             app:dividerColor="?attr/colorOutlineVariant" />
 
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/scrollContent"
+        <!-- Tab Content Container -->
+        <FrameLayout
+            android:id="@+id/tabContainer"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:fillViewport="true">
-
-            <LinearLayout
-                android:id="@+id/llScrollBody"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="14dp"
-                android:paddingBottom="24dp">
-
-                <!-- Collapsible Settings & Configuration Dropdown Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardSettings"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="?attr/colorOutlineVariant"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical">
-
-                        <!-- Clickable Dropdown Header -->
-                        <LinearLayout
-                            android:id="@+id/rowSettingsHeader"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:gravity="center_vertical"
-                            android:minHeight="56dp"
-                            android:orientation="horizontal"
-                            android:paddingHorizontal="16dp"
-                            android:paddingVertical="12dp">
-
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:orientation="vertical">
-
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/settings_title"
-                                    android:textAppearance="?attr/textAppearanceTitleSmall"
-                                    android:textColor="?attr/colorOnSurface"
-                                    android:textStyle="bold" />
-
-                                <TextView
-                                    android:id="@+id/tvSettingsSummary"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp"
-                                    android:background="@drawable/bg_status_sent"
-                                    android:paddingHorizontal="8dp"
-                                    android:paddingVertical="2dp"
-                                    android:text="@string/settings_summary_ready"
-                                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                                    android:textColor="@color/status_sent_text"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <ImageView
-                                android:id="@+id/ivSettingsChevron"
-                                android:layout_width="24dp"
-                                android:layout_height="24dp"
-                                android:layout_marginStart="12dp"
-                                android:contentDescription="@string/cd_expand_settings"
-                                android:src="@drawable/ic_expand_more"
-                                app:tint="?attr/colorOnSurfaceVariant" />
-                        </LinearLayout>
-
-                        <!-- Collapsible Body -->
-                        <LinearLayout
-                            android:id="@+id/llSettingsContent"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:paddingHorizontal="16dp"
-                            android:paddingBottom="16dp"
-                            android:visibility="gone"
-                            tools:visibility="visible">
-
-                            <com.google.android.material.divider.MaterialDivider
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="12dp"
-                                app:dividerColor="?attr/colorOutlineVariant" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="6dp"
-                                android:letterSpacing="0.08"
-                                android:text="@string/section_system_health"
-                                android:textAppearance="?attr/textAppearanceLabelSmall"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                android:textStyle="bold" />
-
-                            <!-- Slim Single-Line Row 1: Notification Access -->
-                            <LinearLayout
-                                android:id="@+id/rowNotifPermission"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:minHeight="48dp"
-                                android:orientation="horizontal"
-                                android:paddingHorizontal="4dp">
-
-                                <ImageView
-                                    android:id="@+id/ivNotifStatusIcon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:contentDescription="@string/cd_notif_permission"
-                                    android:src="@drawable/ic_check_circle"
-                                    app:tint="@color/status_ok" />
-
-                                <TextView
-                                    android:id="@+id/tvNotifStatusText"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:text="@string/perm_notif_title"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                                    android:textColor="?attr/colorOnSurface" />
-
-                                <TextView
-                                    android:id="@+id/tvNotifActionBadge"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_status_sent"
-                                    android:paddingHorizontal="8dp"
-                                    android:paddingVertical="3dp"
-                                    android:text="@string/perm_status_ok"
-                                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                                    android:textColor="@color/status_sent_text"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <com.google.android.material.divider.MaterialDivider
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                app:dividerColor="?attr/colorOutlineVariant" />
-
-                            <!-- Slim Single-Line Row 2: SMS UTR Merge -->
-                            <LinearLayout
-                                android:id="@+id/rowSmsPermission"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:minHeight="48dp"
-                                android:orientation="horizontal"
-                                android:paddingHorizontal="4dp">
-
-                                <ImageView
-                                    android:id="@+id/ivSmsStatusIcon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:contentDescription="@string/cd_sms_permission"
-                                    android:src="@drawable/ic_check_circle"
-                                    app:tint="@color/status_ok" />
-
-                                <TextView
-                                    android:id="@+id/tvSmsStatusText"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:text="@string/perm_sms_title"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                                    android:textColor="?attr/colorOnSurface" />
-
-                                <TextView
-                                    android:id="@+id/tvSmsActionBadge"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_status_sent"
-                                    android:paddingHorizontal="8dp"
-                                    android:paddingVertical="3dp"
-                                    android:text="@string/perm_status_ok"
-                                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                                    android:textColor="@color/status_sent_text"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <com.google.android.material.divider.MaterialDivider
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                app:dividerColor="?attr/colorOutlineVariant" />
-
-                            <!-- Slim Single-Line Row 3: Background Power -->
-                            <LinearLayout
-                                android:id="@+id/rowBatteryPermission"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:background="?attr/selectableItemBackground"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:gravity="center_vertical"
-                                android:minHeight="48dp"
-                                android:orientation="horizontal"
-                                android:paddingHorizontal="4dp">
-
-                                <ImageView
-                                    android:id="@+id/ivBatteryStatusIcon"
-                                    android:layout_width="20dp"
-                                    android:layout_height="20dp"
-                                    android:contentDescription="@string/cd_battery_status"
-                                    android:src="@drawable/ic_check_circle"
-                                    app:tint="@color/status_ok" />
-
-                                <TextView
-                                    android:id="@+id/tvBatteryStatusText"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginStart="12dp"
-                                    android:layout_weight="1"
-                                    android:text="@string/perm_battery_title"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium"
-                                    android:textColor="?attr/colorOnSurface" />
-
-                                <TextView
-                                    android:id="@+id/tvBatteryActionBadge"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:background="@drawable/bg_status_sent"
-                                    android:paddingHorizontal="8dp"
-                                    android:paddingVertical="3dp"
-                                    android:text="@string/perm_status_ok"
-                                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                                    android:textColor="@color/status_sent_text"
-                                    android:textStyle="bold" />
-                            </LinearLayout>
-
-                            <com.google.android.material.divider.MaterialDivider
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginVertical="12dp"
-                                app:dividerColor="?attr/colorOutlineVariant" />
-
-                            <!-- Webhook Endpoint Header + Scan QR Action -->
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="8dp"
-                                android:gravity="center_vertical"
-                                android:orientation="horizontal">
-
-                                <TextView
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:letterSpacing="0.08"
-                                    android:text="@string/section_webhook_config"
-                                    android:textAppearance="?attr/textAppearanceLabelSmall"
-                                    android:textColor="?attr/colorOnSurfaceVariant"
-                                    android:textStyle="bold" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnScanQr"
-                                    style="@style/Widget.Material3.Button.TextButton"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:minHeight="40dp"
-                                    android:paddingHorizontal="10dp"
-                                    android:text="@string/btn_scan_qr"
-                                    app:icon="@drawable/ic_qr_code_scanner"
-                                    app:iconSize="18dp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/tilWebhookUrl"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                app:boxCornerRadiusBottomEnd="12dp"
-                                app:boxCornerRadiusBottomStart="12dp"
-                                app:boxCornerRadiusTopEnd="12dp"
-                                app:boxCornerRadiusTopStart="12dp"
-                                app:endIconMode="clear_text"
-                                app:hintEnabled="true">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/etWebhookUrl"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:hint="@string/hint_webhook_url"
-                                    android:importantForAutofill="no"
-                                    android:inputType="textUri"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/tilSecretKey"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="10dp"
-                                app:boxCornerRadiusBottomEnd="12dp"
-                                app:boxCornerRadiusBottomStart="12dp"
-                                app:boxCornerRadiusTopEnd="12dp"
-                                app:boxCornerRadiusTopStart="12dp"
-                                app:endIconMode="password_toggle"
-                                app:hintEnabled="true">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/etSecretKey"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:hint="@string/hint_secret_key"
-                                    android:imeOptions="flagNoPersonalizedLearning"
-                                    android:importantForAutofill="no"
-                                    android:inputType="textPassword"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="12dp"
-                                android:orientation="horizontal">
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnSave"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginEnd="10dp"
-                                    android:layout_weight="1"
-                                    android:minHeight="48dp"
-                                    android:text="@string/btn_save"
-                                    app:cornerRadius="12dp"
-                                    app:icon="@drawable/ic_send" />
-
-                                <com.google.android.material.button.MaterialButton
-                                    android:id="@+id/btnTestWebhook"
-                                    style="@style/Widget.Material3.Button.TonalButton"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:minHeight="48dp"
-                                    android:paddingHorizontal="18dp"
-                                    android:text="@string/btn_test"
-                                    app:cornerRadius="12dp" />
-                            </LinearLayout>
-
-                            <com.google.android.material.divider.MaterialDivider
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginVertical="14dp"
-                                app:dividerColor="?attr/colorOutlineVariant" />
-
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginBottom="4dp"
-                                android:letterSpacing="0.08"
-                                android:text="@string/section_security_automation"
-                                android:textAppearance="?attr/textAppearanceLabelSmall"
-                                android:textColor="?attr/colorOnSurfaceVariant"
-                                android:textStyle="bold" />
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/switchSmsAntiSpoof"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:checked="true"
-                                android:minHeight="48dp"
-                                android:text="@string/pref_sms_antispoof"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurface" />
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/switchHeartbeat"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:checked="false"
-                                android:minHeight="48dp"
-                                android:text="@string/pref_heartbeat"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurface" />
-
-                            <com.google.android.material.textfield.TextInputLayout
-                                android:id="@+id/tilHeartbeatUrl"
-                                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="4dp"
-                                android:layout_marginBottom="6dp"
-                                android:visibility="gone"
-                                app:boxCornerRadiusBottomEnd="12dp"
-                                app:boxCornerRadiusBottomStart="12dp"
-                                app:boxCornerRadiusTopEnd="12dp"
-                                app:boxCornerRadiusTopStart="12dp"
-                                app:endIconMode="clear_text"
-                                app:hintEnabled="true">
-
-                                <com.google.android.material.textfield.TextInputEditText
-                                    android:id="@+id/etHeartbeatUrl"
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:hint="@string/hint_heartbeat_url"
-                                    android:importantForAutofill="no"
-                                    android:inputType="textUri"
-                                    android:textAppearance="?attr/textAppearanceBodyMedium" />
-                            </com.google.android.material.textfield.TextInputLayout>
-
-                            <com.google.android.material.materialswitch.MaterialSwitch
-                                android:id="@+id/switchBiometricLock"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:checked="false"
-                                android:minHeight="48dp"
-                                android:text="@string/pref_biometric_lock"
-                                android:textAppearance="?attr/textAppearanceBodyMedium"
-                                android:textColor="?attr/colorOnSurface" />
-
-                        </LinearLayout>
-
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Recent Transactions Section Header + Actions -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginBottom="4dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:letterSpacing="0.08"
-                        android:text="@string/section_transactions"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textStyle="bold" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRetryFailed"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:contentDescription="@string/cd_retry_failed"
-                        android:visibility="gone"
-                        app:icon="@drawable/ic_replay"
-                        app:iconTint="?attr/colorPrimary" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnExportLogs"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:contentDescription="@string/cd_export_logs"
-                        app:icon="@drawable/ic_download"
-                        app:iconTint="?attr/colorOnSurfaceVariant" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRefresh"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:contentDescription="@string/cd_refresh"
-                        app:icon="@drawable/ic_refresh"
-                        app:iconTint="?attr/colorOnSurfaceVariant" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnClearLogs"
-                        style="@style/Widget.Material3.Button.IconButton"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:contentDescription="@string/cd_clear_logs"
-                        app:icon="@drawable/ic_delete"
-                        app:iconTint="?attr/colorError" />
-                </LinearLayout>
-
-                <!-- Compact Single-Row Stat Strip -->
-                <LinearLayout
-                    android:id="@+id/llStatStrip"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvStatTotal"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_source_chip"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="?attr/colorOnSurface"
-                        android:textStyle="bold"
-                        tools:text="Total 0" />
-
-                    <TextView
-                        android:id="@+id/tvStatSent"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_status_sent"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="@color/status_sent_text"
-                        android:textStyle="bold"
-                        tools:text="Sent 0" />
-
-                    <TextView
-                        android:id="@+id/tvStatPending"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:background="@drawable/bg_status_pending"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="@color/status_pending_text"
-                        android:textStyle="bold"
-                        android:visibility="gone"
-                        tools:text="Pending 2"
-                        tools:visibility="visible" />
-
-                    <TextView
-                        android:id="@+id/tvStatFailed"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_status_failed"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="4dp"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="@color/status_failed_text"
-                        android:textStyle="bold"
-                        android:visibility="gone"
-                        tools:text="Failed 1"
-                        tools:visibility="visible" />
-                </LinearLayout>
-
-                <!-- Search & Status Filter Strip -->
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/tilSearchTransactions"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="6dp"
-                    app:boxCornerRadiusBottomEnd="12dp"
-                    app:boxCornerRadiusBottomStart="12dp"
-                    app:boxCornerRadiusTopEnd="12dp"
-                    app:boxCornerRadiusTopStart="12dp"
-                    app:endIconMode="clear_text"
-                    app:hintEnabled="false"
-                    app:startIconDrawable="@drawable/ic_search">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/etSearchTransactions"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:hint="@string/hint_search_transactions"
-                        android:imeOptions="actionSearch"
-                        android:importantForAutofill="no"
-                        android:inputType="text"
-                        android:maxLines="1"
-                        android:textAppearance="?attr/textAppearanceBodySmall" />
-                </com.google.android.material.textfield.TextInputLayout>
-
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:scrollbars="none">
-
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/chipGroupFilters"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        app:selectionRequired="true"
-                        app:singleLine="true"
-                        app:singleSelection="true">
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipAll"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:checked="true"
-                            android:text="@string/filter_all" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipSent"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/filter_sent" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipMatched"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/filter_matched" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipPending"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/filter_pending" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipFailed"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/filter_failed" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipSms"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/filter_sms" />
-                    </com.google.android.material.chip.ChipGroup>
-                </HorizontalScrollView>
-
-                <!-- Transactions List Card (Primary Focus) -->
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
-                    app:cardBackgroundColor="?attr/colorSurfaceContainerLowest"
-                    app:cardCornerRadius="16dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="?attr/colorOutlineVariant"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:id="@+id/tvEmptyState"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center"
-                            android:lineSpacingExtra="4dp"
-                            android:minHeight="200dp"
-                            android:paddingHorizontal="24dp"
-                            android:paddingVertical="36dp"
-                            android:text="@string/empty_logs"
-                            android:textAppearance="?attr/textAppearanceBodyMedium"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            android:visibility="visible" />
-
-                        <LinearLayout
-                            android:id="@+id/llTransactionsList"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-            </LinearLayout>
-        </androidx.core.widget.NestedScrollView>
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <include
+                android:id="@+id/tabActivity"
+                layout="@layout/tab_activity"
+                android:visibility="visible" />
+
+            <include
+                android:id="@+id/tabTransactions"
+                layout="@layout/tab_transactions"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/tabWebhook"
+                layout="@layout/tab_webhook"
+                android:visibility="gone" />
+
+            <include
+                android:id="@+id/tabSystem"
+                layout="@layout/tab_system"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <com.google.android.material.divider.MaterialDivider
+            android:id="@+id/bottomNavDivider"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:dividerColor="?attr/colorOutlineVariant" />
+
+        <!-- Material 3 Bottom Navigation -->
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/bottomNav"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/colorSurfaceContainerLowest"
+            app:backgroundTint="?attr/colorSurfaceContainerLowest"
+            app:elevation="0dp"
+            app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
+            app:itemIconTint="@color/bottom_nav_selector"
+            app:itemTextColor="@color/bottom_nav_selector"
+            app:labelVisibilityMode="labeled"
+            app:menu="@menu/bottom_nav_menu" />
 
     </LinearLayout>
 

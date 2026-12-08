@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "299616560093",
+    "firebase_url": "https://payhook-shared-20261203-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "payhook-shared-20261203",
+    "storage_bucket": "payhook-shared-20261203.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:299616560093:android:72b71575021038d5bf8c34",
+        "android_client_info": {
+          "package_name": "com.codily.paymentwebhook"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCY_L0HmjM6Yv_TYMn_4GJqlClatXHdMP4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

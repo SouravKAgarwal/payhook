@@ -416,6 +416,7 @@ class TransactionParserAndWebhookTest {
         )
 
         assertEquals(3, TransactionFilter.apply(records, TransactionFilterMode.ALL, "").size)
+        assertEquals(listOf(1L, 3L), TransactionFilter.apply(records, TransactionFilterMode.UPI_APPS, "").map { it.id })
         assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.SENT, "").map { it.id })
         assertEquals(listOf(1L), TransactionFilter.apply(records, TransactionFilterMode.MATCHED, "").map { it.id })
         assertEquals(listOf(2L), TransactionFilter.apply(records, TransactionFilterMode.PENDING, "").map { it.id })

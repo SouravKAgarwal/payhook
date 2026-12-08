@@ -4,6 +4,7 @@ import java.util.Locale
 
 enum class TransactionFilterMode {
     ALL,
+    UPI_APPS,
     SENT,
     MATCHED,
     PENDING,
@@ -23,6 +24,7 @@ object TransactionFilter {
         return transactions.filter { tx ->
             val modeMatches = when (mode) {
                 TransactionFilterMode.ALL -> true
+                TransactionFilterMode.UPI_APPS -> !tx.sourceApp.equals(TransactionParser.SOURCE_SMS, ignoreCase = true)
                 TransactionFilterMode.SENT -> tx.status == TransactionQueueDb.STATUS_SENT
                 TransactionFilterMode.MATCHED -> !tx.matchedOrder.isNullOrBlank()
                 TransactionFilterMode.PENDING -> tx.status == TransactionQueueDb.STATUS_PENDING
