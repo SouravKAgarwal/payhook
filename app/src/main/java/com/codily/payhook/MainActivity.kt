@@ -303,6 +303,8 @@ class MainActivity : AppCompatActivity() {
     private var lastBackgroundedElapsedMs = 0L
     private var isAuthPromptShowing = false
     private var suppressNextBackgroundLock = false
+    private var biometricPrompt: BiometricPrompt? = null
+    private var activeUnlockMode = UnlockMode.BIOMETRIC
 
     private val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
     private val dateTimeFormat = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
@@ -378,6 +380,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, connectedBackCallback)
 
         initViews()
+        ensureBiometricPrompt()
         setupLists()
         setupWindowInsets()
         requestPostNotificationPermissionIfNeeded()
@@ -1164,16 +1167,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         flBioPad.setOnClickListener {
-            promptBiometricUnlock(UnlockMode.BIOMETRIC)
+            promptBiometricUnlock(UnlockMode.BIOMETRIC, forceRestart = true)
         }
         btnUnlock.setOnClickListener {
-            promptBiometricUnlock(UnlockMode.BIOMETRIC)
+            promptBiometricUnlock(UnlockMode.BIOMETRIC, forceRestart = true)
         }
         btnUnlockFace.setOnClickListener {
-            promptBiometricUnlock(UnlockMode.FACE)
+            promptBiometricUnlock(UnlockMode.FACE, forceRestart = true)
         }
         btnUnlockPin.setOnClickListener {
-            promptBiometricUnlock(UnlockMode.PIN)
+            promptBiometricUnlock(UnlockMode.PIN, forceRestart = true)
         }
     }
 
@@ -1482,9 +1485,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             packageManager.hasSystemFeature("android.hardware.biometrics.face")
         }
-        val weakReady = BiometricManager.from(this)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
-        return hasFaceFeature || weakReady
+        return hasFaceFeature && isBiometricAvailable()
     }
 
     private fun configureLockOverlayOptions() {
@@ -1514,32 +1515,18 @@ class MainActivity : AppCompatActivity() {
         configureLockOverlayOptions()
         lockOverlay.visibility = View.VISIBLE
         if (!isAuthPromptShowing) {
-            promptBiometricUnlock(UnlockMode.BIOMETRIC)
+            lockOverlay.post {
+                if (!isFinishing && !isDestroyed && !isUnlockedThisSession && !isAuthPromptShowing) {
+                    promptBiometricUnlock(UnlockMode.BIOMETRIC, forceRestart = false)
+                }
+            }
         }
     }
 
-    private fun promptBiometricUnlock(mode: UnlockMode) {
-        if (isAuthPromptShowing) return
-        if (!canDeviceAuthenticate()) {
-            SecurePrefs.setBiometricLockEnabled(this, enabled = false)
-            isBindingSwitches = true
-            switchBiometricLock.isChecked = false
-            isBindingSwitches = false
-            isUnlockedThisSession = true
-            lastBackgroundedElapsedMs = 0L
-            lockOverlay.visibility = View.GONE
-            return
-        }
-
-        val resolvedMode = if (mode != UnlockMode.PIN && !isBiometricAvailable()) {
-            UnlockMode.PIN
-        } else {
-            mode
-        }
-
-        isAuthPromptShowing = true
+    private fun ensureBiometricPrompt(): BiometricPrompt {
+        biometricPrompt?.let { return it }
         val executor = ContextCompat.getMainExecutor(this)
-        val prompt = BiometricPrompt(
+        return BiometricPrompt(
             this,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
@@ -1552,16 +1539,74 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                     isAuthPromptShowing = false
-                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON && resolvedMode != UnlockMode.PIN) {
+                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON && activeUnlockMode != UnlockMode.PIN) {
                         lockOverlay.post {
-                            promptBiometricUnlock(UnlockMode.PIN)
+                            promptBiometricUnlock(UnlockMode.PIN, forceRestart = true)
+                        }
+                        return
+                    }
+                    when (errorCode) {
+                        BiometricPrompt.ERROR_USER_CANCELED,
+                        BiometricPrompt.ERROR_CANCELED -> Unit
+                        BiometricPrompt.ERROR_NO_BIOMETRICS,
+                        BiometricPrompt.ERROR_HW_UNAVAILABLE,
+                        BiometricPrompt.ERROR_LOCKOUT,
+                        BiometricPrompt.ERROR_LOCKOUT_PERMANENT -> {
+                            Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
+                            if (activeUnlockMode != UnlockMode.PIN && canDeviceAuthenticate()) {
+                                lockOverlay.post {
+                                    promptBiometricUnlock(UnlockMode.PIN, forceRestart = true)
+                                }
+                            }
+                        }
+                        else -> {
+                            if (errString.isNotBlank()) {
+                                Toast.makeText(this@MainActivity, errString, Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
 
                 override fun onAuthenticationFailed() {}
             }
-        )
+        ).also { biometricPrompt = it }
+    }
+
+    private fun promptBiometricUnlock(mode: UnlockMode, forceRestart: Boolean = false) {
+        if (isFinishing || isDestroyed || supportFragmentManager.isStateSaved) return
+        if (isAuthPromptShowing) {
+            if (!forceRestart) return
+            try {
+                biometricPrompt?.cancelAuthentication()
+            } catch (_: Exception) {
+            }
+            isAuthPromptShowing = false
+        }
+        if (!canDeviceAuthenticate()) {
+            SecurePrefs.setBiometricLockEnabled(this, enabled = false)
+            isBindingSwitches = true
+            switchBiometricLock.isChecked = false
+            isBindingSwitches = false
+            isUnlockedThisSession = true
+            lastBackgroundedElapsedMs = 0L
+            lockOverlay.visibility = View.GONE
+            return
+        }
+
+        val biometricReady = isBiometricAvailable()
+        if (mode == UnlockMode.FACE && !biometricReady) {
+            Toast.makeText(
+                this,
+                "Face unlock is unavailable for apps on this device. Using phone PIN.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+        val resolvedMode = if (mode != UnlockMode.PIN && !biometricReady) {
+            UnlockMode.PIN
+        } else {
+            mode
+        }
+        activeUnlockMode = resolvedMode
 
         val infoBuilder = BiometricPrompt.PromptInfo.Builder()
             .setTitle(getString(R.string.lock_title))
@@ -1573,22 +1618,15 @@ class MainActivity : AppCompatActivity() {
                     infoBuilder.setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL)
                 }
                 UnlockMode.FACE -> {
-                    val manager = BiometricManager.from(this)
-                    val faceAuth = if (manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS) {
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    } else {
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    }
                     infoBuilder
-                        .setAllowedAuthenticators(faceAuth)
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                        .setConfirmationRequired(false)
                         .setNegativeButtonText(getString(R.string.btn_unlock_pin))
                 }
                 UnlockMode.BIOMETRIC -> {
                     infoBuilder
-                        .setAllowedAuthenticators(
-                            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                BiometricManager.Authenticators.BIOMETRIC_WEAK
-                        )
+                        .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                        .setConfirmationRequired(false)
                         .setNegativeButtonText(getString(R.string.btn_unlock_pin))
                 }
             }
@@ -1597,11 +1635,24 @@ class MainActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 infoBuilder.setDeviceCredentialAllowed(true)
             } else {
-                infoBuilder.setNegativeButtonText(getString(R.string.btn_unlock_pin))
+                infoBuilder
+                    .setConfirmationRequired(false)
+                    .setNegativeButtonText(getString(R.string.btn_unlock_pin))
             }
         }
 
-        prompt.authenticate(infoBuilder.build())
+        try {
+            val prompt = ensureBiometricPrompt()
+            isAuthPromptShowing = true
+            prompt.authenticate(infoBuilder.build())
+        } catch (e: Exception) {
+            isAuthPromptShowing = false
+            Toast.makeText(
+                this,
+                e.message ?: "Unable to start biometric unlock",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     private fun applyPermissionRowState(

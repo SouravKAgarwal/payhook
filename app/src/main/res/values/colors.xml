@@ -3,11 +3,11 @@
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
 
-    <!-- PayHook True Black & White Palette (Light) -->
-    <color name="md_theme_primary">#000000</color>
+    <!-- PayHook Red, White & Black Palette (Light) -->
+    <color name="md_theme_primary">#DC2626</color>
     <color name="md_theme_onPrimary">#FFFFFF</color>
-    <color name="md_theme_primaryContainer">#18181B</color>
-    <color name="md_theme_onPrimaryContainer">#FFFFFF</color>
+    <color name="md_theme_primaryContainer">#FEE2E2</color>
+    <color name="md_theme_onPrimaryContainer">#7F1D1D</color>
 
     <color name="md_theme_secondary">#27272A</color>
     <color name="md_theme_onSecondary">#FFFFFF</color>

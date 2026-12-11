@@ -252,6 +252,7 @@ object AppUpdateManager {
 
                 val request = Request.Builder()
                     .url(info.apkUrl)
+                    .header("User-Agent", "PayHook-Updater/1.0")
                     .get()
                     .build()
 

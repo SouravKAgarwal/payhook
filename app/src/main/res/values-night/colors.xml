@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- PayHook True Black & White Palette (Dark) -->
-    <color name="md_theme_primary">#FFFFFF</color>
-    <color name="md_theme_onPrimary">#000000</color>
-    <color name="md_theme_primaryContainer">#27272A</color>
-    <color name="md_theme_onPrimaryContainer">#FFFFFF</color>
+    <!-- PayHook Red, White & Black Palette (Dark) -->
+    <color name="md_theme_primary">#E02424</color>
+    <color name="md_theme_onPrimary">#FFFFFF</color>
+    <color name="md_theme_primaryContainer">#7F1D1D</color>
+    <color name="md_theme_onPrimaryContainer">#FEE2E2</color>
 
     <color name="md_theme_secondary">#E4E4E7</color>
     <color name="md_theme_onSecondary">#000000</color>
