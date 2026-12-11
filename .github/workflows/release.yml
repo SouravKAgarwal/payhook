@@ -1,0 +1,278 @@
+name: Build & Push PayHook Update
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Version name (e.g. 1.2.000)'
+        required: true
+      version_code:
+        description: 'Optional integer versionCode (auto-increments if omitted)'
+        required: false
+      min_supported_version_code:
+        description: 'Optional minimum required versionCode (forces update below this)'
+        required: false
+      release_notes:
+        description: 'Short release notes shown in the in-app update banner'
+        required: false
+        default: 'Bug fixes and improvements'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'gradle'
+
+      - name: Resolve version metadata
+        id: meta
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DATABASE_URL || 'https://payhook-shared-20261203-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_MIN_VC: ${{ inputs.min_supported_version_code }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess, tempfile, time, urllib.parse, urllib.request
+
+          def b64url(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b'=').decode('ascii')
+
+          def get_firebase_token(sa_json: str) -> str:
+              sa = json.loads(sa_json)
+              now = int(time.time())
+              header = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+              claims = b64url(json.dumps({
+                  "iss": sa["client_email"],
+                  "scope": "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+                  "aud": "https://oauth2.googleapis.com/token",
+                  "iat": now,
+                  "exp": now + 3600,
+              }).encode())
+              signing_input = f"{header}.{claims}".encode()
+              with tempfile.NamedTemporaryFile("w", delete=False) as kf:
+                  kf.write(sa["private_key"])
+                  key_path = kf.name
+              try:
+                  os.chmod(key_path, 0o600)
+                  sig = subprocess.check_output(
+                      ["openssl", "dgst", "-sha256", "-sign", key_path],
+                      input=signing_input,
+                  )
+              finally:
+                  os.unlink(key_path)
+              jwt_token = f"{header}.{claims}.{b64url(sig)}"
+              body = urllib.parse.urlencode({
+                  "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                  "assertion": jwt_token,
+              }).encode()
+              req = urllib.request.Request("https://oauth2.googleapis.com/token", data=body)
+              with urllib.request.urlopen(req, timeout=15) as resp:
+                  return json.loads(resp.read().decode())["access_token"]
+
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          raw_vn = os.environ.get("INPUT_VERSION_NAME", "").strip() or ref_name
+          version_name = raw_vn[1:] if raw_vn.startswith("v") else raw_vn
+          if not version_name:
+              version_name = "1.1.000"
+
+          gradle_vc = 1
+          with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
+              m = re.search(r"versionCode\s*=\s*(?:ciVersionCode\s*\?:\s*)?(\d+)", f.read())
+              if m:
+                  gradle_vc = int(m.group(1))
+
+          rtdb_vc = 0
+          sa_json = os.environ.get("FIREBASE_SA", "").strip()
+          db_url = os.environ.get("FIREBASE_DB_URL", "").rstrip("/")
+          if sa_json and db_url:
+              try:
+                  token = get_firebase_token(sa_json)
+                  req = urllib.request.Request(
+                      f"{db_url}/app_config/update/latestVersionCode.json",
+                      headers={"Authorization": f"Bearer {token}"},
+                  )
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      val = json.loads(resp.read().decode())
+                      if isinstance(val, int):
+                          rtdb_vc = val
+              except Exception as exc:
+                  print(f"::warning::Could not read existing RTDB versionCode: {exc}")
+
+          run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          input_vc = os.environ.get("INPUT_VERSION_CODE", "").strip()
+          if input_vc.isdigit():
+              version_code = int(input_vc)
+          else:
+              version_code = max(gradle_vc, rtdb_vc + 1, run_num + 1)
+
+          input_min = os.environ.get("INPUT_MIN_VC", "").strip()
+          min_vc = int(input_min) if input_min.isdigit() else 1
+
+          notes = os.environ.get("INPUT_NOTES", "").strip()
+          if not notes:
+              try:
+                  notes = subprocess.check_output(
+                      ["git", "log", "-1", "--pretty=%s"], text=True
+                  ).strip()
+              except Exception:
+                  notes = "Bug fixes and improvements"
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write(f"PAYHOOK_VERSION_NAME={version_name}\n")
+              env_file.write(f"PAYHOOK_VERSION_CODE={version_code}\n")
+              env_file.write(f"MIN_SUPPORTED_VERSION_CODE={min_vc}\n")
+              env_file.write(f"RELEASE_NOTES={notes.replace(chr(10), ' ')}\n")
+
+          print(f"Resolved v{version_name} (versionCode={version_code}, minSupported={min_vc})")
+          PY
+
+      - name: Configure release signing (if keystore secret is set)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > release.keystore
+            {
+              echo "PAYHOOK_KEYSTORE_PATH=release.keystore"
+              echo "PAYHOOK_KEYSTORE_PASSWORD=$KEYSTORE_PASS"
+              echo "PAYHOOK_KEY_ALIAS=$KEY_ALIAS"
+              echo "PAYHOOK_KEY_PASSWORD=$KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "Release keystore configured."
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set; falling back to debug signing."
+          fi
+
+      - name: Run unit tests and build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease --no-daemon
+
+      - name: Package APK and compute SHA-256
+        run: |
+          mkdir -p dist
+          APK_PATH=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No release APK found!"
+            exit 1
+          fi
+          TARGET_APK="dist/payhook-v${PAYHOOK_VERSION_NAME}.apk"
+          cp "$APK_PATH" "$TARGET_APK"
+          SHA256=$(sha256sum "$TARGET_APK" | awk '{print $1}')
+          echo "$SHA256  payhook-v${PAYHOOK_VERSION_NAME}.apk" > "${TARGET_APK}.sha256"
+          {
+            echo "APK_FILENAME=payhook-v${PAYHOOK_VERSION_NAME}.apk"
+            echo "APK_SHA256=$SHA256"
+          } >> "$GITHUB_ENV"
+          echo "Built $TARGET_APK (sha256=$SHA256)"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.PAYHOOK_VERSION_NAME }}
+          name: PayHook v${{ env.PAYHOOK_VERSION_NAME }}
+          body: ${{ env.RELEASE_NOTES }}
+          generate_release_notes: true
+          files: dist/*
+
+      - name: Push update metadata to Firebase RTDB
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_DB_URL: ${{ secrets.FIREBASE_DATABASE_URL || 'https://payhook-shared-20261203-default-rtdb.asia-southeast1.firebasedatabase.app' }}
+        run: |
+          if [ -z "$FIREBASE_SA" ]; then
+            echo "::warning::FIREBASE_SERVICE_ACCOUNT_JSON secret not set; skipping automatic RTDB update push."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import base64, json, os, subprocess, tempfile, time, urllib.parse, urllib.request
+
+          def b64url(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b'=').decode('ascii')
+
+          sa = json.loads(os.environ["FIREBASE_SA"])
+          now = int(time.time())
+          header = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+          claims = b64url(json.dumps({
+              "iss": sa["client_email"],
+              "scope": "https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",
+              "aud": "https://oauth2.googleapis.com/token",
+              "iat": now,
+              "exp": now + 3600,
+          }).encode())
+          signing_input = f"{header}.{claims}".encode()
+          with tempfile.NamedTemporaryFile("w", delete=False) as kf:
+              kf.write(sa["private_key"])
+              key_path = kf.name
+          try:
+              os.chmod(key_path, 0o600)
+              sig = subprocess.check_output(
+                  ["openssl", "dgst", "-sha256", "-sign", key_path],
+                  input=signing_input,
+              )
+          finally:
+              os.unlink(key_path)
+
+          jwt_token = f"{header}.{claims}.{b64url(sig)}"
+          token_req = urllib.request.Request(
+              "https://oauth2.googleapis.com/token",
+              data=urllib.parse.urlencode({
+                  "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
+                  "assertion": jwt_token,
+              }).encode(),
+          )
+          with urllib.request.urlopen(token_req, timeout=15) as resp:
+              access_token = json.loads(resp.read().decode())["access_token"]
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          version_name = os.environ["PAYHOOK_VERSION_NAME"]
+          apk_filename = os.environ["APK_FILENAME"]
+          apk_url = f"https://github.com/{repo}/releases/download/v{version_name}/{apk_filename}"
+
+          payload = {
+              "latestVersionCode": int(os.environ["PAYHOOK_VERSION_CODE"]),
+              "latestVersionName": version_name,
+              "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED_VERSION_CODE"]),
+              "apkUrl": apk_url,
+              "sha256": os.environ["APK_SHA256"],
+              "releaseNotes": os.environ.get("RELEASE_NOTES", ""),
+              "publishedAt": int(time.time() * 1000),
+          }
+
+          db_url = os.environ["FIREBASE_DB_URL"].rstrip("/")
+          put_req = urllib.request.Request(
+              f"{db_url}/app_config/update.json",
+              data=json.dumps(payload).encode(),
+              method="PUT",
+              headers={
+                  "Authorization": f"Bearer {access_token}",
+                  "Content-Type": "application/json",
+              },
+          )
+          with urllib.request.urlopen(put_req, timeout=15) as resp:
+              print("Updated Firebase RTDB app_config/update:", resp.status)
+          PY
+
+      - name: Cleanup temporary keystore
+        if: always()
+        run: rm -f release.keystore

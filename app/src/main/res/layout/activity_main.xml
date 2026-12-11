@@ -15,22 +15,29 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Clean Minimal Top Bar -->
+        <!-- Shared Top App Bar -->
         <LinearLayout
             android:id="@+id/topHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="?attr/colorSurfaceContainerLowest"
+            android:background="?attr/colorSurface"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp"
+            android:paddingHorizontal="@dimen/header_horizontal_padding"
             android:paddingVertical="12dp">
 
-            <ImageView
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:contentDescription="@string/cd_app_logo"
-                android:src="@drawable/ic_app_logo" />
+            <FrameLayout
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_logo_badge"
+                android:padding="2dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/cd_app_logo"
+                    android:src="@drawable/ic_app_logo" />
+            </FrameLayout>
 
             <TextView
                 android:layout_width="0dp"
@@ -38,52 +45,32 @@
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/app_name"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="18sp" />
+                android:textAppearance="@style/TextAppearance.PayHook.HeaderBrand"
+                android:textColor="?attr/colorOnSurface" />
 
-            <LinearLayout
-                android:id="@+id/layoutServiceStatus"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+            <ImageButton
+                android:id="@+id/btnTopRefresh"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_status_sent"
-                android:clickable="true"
-                android:focusable="true"
+                android:background="@drawable/bg_icon_circle"
+                android:contentDescription="@string/cd_refresh"
                 android:foreground="?attr/selectableItemBackgroundBorderless"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp">
-
-                <View
-                    android:id="@+id/viewServiceStatusDot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:background="@drawable/bg_status_dot"
-                    android:backgroundTint="@color/status_sent_text"
-                    android:contentDescription="@string/cd_status_indicator" />
-
-                <TextView
-                    android:id="@+id/tvServiceStatus"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/status_active"
-                    android:textColor="@color/status_sent_text"
-                    android:textSize="12sp" />
-            </LinearLayout>
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_sync"
+                app:tint="?attr/colorOnSurface" />
         </LinearLayout>
 
         <com.google.android.material.divider.MaterialDivider
+            android:id="@+id/topHeaderDivider"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="1dp"
             app:dividerColor="?attr/colorOutlineVariant" />
 
-        <!-- Tab Content Container -->
+        <!-- Tab & Sub-screen Content Container -->
         <FrameLayout
             android:id="@+id/tabContainer"
             android:layout_width="match_parent"
@@ -91,8 +78,8 @@
             android:layout_weight="1">
 
             <include
-                android:id="@+id/tabActivity"
-                layout="@layout/tab_activity"
+                android:id="@+id/tabHome"
+                layout="@layout/tab_home"
                 android:visibility="visible" />
 
             <include
@@ -109,27 +96,58 @@
                 android:id="@+id/tabSystem"
                 layout="@layout/tab_system"
                 android:visibility="gone" />
+
+            <include
+                android:id="@+id/screenConnectedDevices"
+                layout="@layout/screen_connected_devices"
+                android:visibility="gone" />
         </FrameLayout>
 
         <com.google.android.material.divider.MaterialDivider
             android:id="@+id/bottomNavDivider"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="1dp"
             app:dividerColor="?attr/colorOutlineVariant" />
 
-        <!-- Material 3 Bottom Navigation -->
-        <com.google.android.material.bottomnavigation.BottomNavigationView
-            android:id="@+id/bottomNav"
+        <!-- 4-Tab Bottom Navigation (Matches PayHook HTML Shell) -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/bottomNavContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/colorSurfaceContainerLowest"
-            app:backgroundTint="?attr/colorSurfaceContainerLowest"
-            app:elevation="0dp"
-            app:itemActiveIndicatorStyle="@style/Widget.Material3.BottomNavigationView.ActiveIndicator"
-            app:itemIconTint="@color/bottom_nav_selector"
-            app:itemTextColor="@color/bottom_nav_selector"
-            app:labelVisibilityMode="labeled"
-            app:menu="@menu/bottom_nav_menu" />
+            android:paddingHorizontal="@dimen/bottom_nav_horizontal_padding"
+            android:paddingTop="8dp"
+            android:paddingBottom="12dp">
+
+            <com.google.android.material.bottomnavigation.BottomNavigationView
+                android:id="@+id/bottomNav"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="4dp"
+                android:background="@android:color/transparent"
+                android:minHeight="64dp"
+                app:backgroundTint="@android:color/transparent"
+                app:elevation="0dp"
+                app:itemActiveIndicatorStyle="@style/Widget.PayHook.BottomNavIndicator"
+                app:itemIconSize="22dp"
+                app:itemIconTint="@color/bottom_nav_selector"
+                app:itemPaddingBottom="10dp"
+                app:itemPaddingTop="10dp"
+                app:itemTextAppearanceActive="@style/TextAppearance.PayHook.LabelSmBold"
+                app:itemTextAppearanceInactive="@style/TextAppearance.PayHook.LabelSm"
+                app:itemTextColor="@color/bottom_nav_selector"
+                app:labelVisibilityMode="labeled"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_constraintWidth_max="@dimen/content_max_width"
+                app:menu="@menu/bottom_nav_menu"
+                app:paddingBottomSystemWindowInsets="false"
+                app:paddingLeftSystemWindowInsets="false"
+                app:paddingRightSystemWindowInsets="false"
+                app:paddingTopSystemWindowInsets="false" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
     </LinearLayout>
 

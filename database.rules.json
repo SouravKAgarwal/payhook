@@ -1,18 +1,42 @@
 {
   "rules": {
-    "shared_meta": {
-      "ownerUid": {
+    "app_config": {
+      "update": {
         ".read": "auth != null",
-        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && !data.exists() && newData.val() === auth.uid"
+        ".write": false
       }
     },
-    "shared_transactions": {
-      ".read": "auth != null",
-      ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('shared_meta/ownerUid').val() === auth.uid && !newData.exists()",
-      ".indexOn": ["createdAt"],
-      "$txId": {
-        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' && root.child('shared_meta/ownerUid').val() === auth.uid",
-        ".validate": "newData.hasChildren(['amount', 'senderName', 'sourceApp', 'status', 'createdAt', 'ownerUid']) && newData.child('ownerUid').val() === auth.uid && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('senderName').isString() && newData.child('senderName').val().length > 0 && newData.child('senderName').val().length <= 80 && newData.child('sourceApp').isString() && newData.child('sourceApp').val().length > 0 && newData.child('sourceApp').val().length <= 40 && (newData.child('status').val() === 'SENT' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'FAILED') && newData.child('createdAt').isNumber() && (!newData.child('upiRefNumber').exists() || (newData.child('upiRefNumber').isString() && newData.child('upiRefNumber').val().length <= 32)) && (!newData.child('matchedOrder').exists() || (newData.child('matchedOrder').isString() && newData.child('matchedOrder').val().length <= 40))"
+    "pairing_codes": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((auth.token.firebase.sign_in_provider != 'anonymous' && ((!data.exists() && newData.child('ownerUid').val() === auth.uid) || (data.exists() && data.child('ownerUid').val() === auth.uid))) || (data.exists() && data.child('claimed').val() === false && newData.child('claimed').val() === true && newData.child('claimedByUid').val() === auth.uid && newData.child('ownerUid').val() === data.child('ownerUid').val() && newData.child('deviceId').val() === data.child('deviceId').val() && newData.child('role').val() === data.child('role').val()))"
+      }
+    },
+    "ecosystems": {
+      "$ownerUid": {
+        "members": {
+          "$uid": {
+            ".read": "auth != null && (auth.uid === $ownerUid || auth.uid === $uid)",
+            ".write": "auth != null && ((auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous') || (auth.uid === $uid && newData.exists() && newData.child('pairingCode').isString() && root.child('pairing_codes/' + newData.child('pairingCode').val() + '/ownerUid').val() === $ownerUid && root.child('pairing_codes/' + newData.child('pairingCode').val() + '/claimedByUid').val() === auth.uid && newData.child('deviceId').val() === root.child('pairing_codes/' + newData.child('pairingCode').val() + '/deviceId').val() && newData.child('role').val() === root.child('pairing_codes/' + newData.child('pairingCode').val() + '/role').val() && newData.child('status').val() === 'ONLINE'))"
+          }
+        },
+        "devices": {
+          ".read": "auth != null && auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$deviceId": {
+            ".read": "auth != null && ((auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous') || data.child('authUid').val() === auth.uid || root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/deviceId').val() === $deviceId)",
+            ".write": "auth != null && ((auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous') || (newData.exists() && newData.child('authUid').val() === auth.uid && newData.child('ownerUid').val() === $ownerUid && ((!data.exists() && newData.child('pairingCode').isString() && root.child('pairing_codes/' + newData.child('pairingCode').val() + '/claimedByUid').val() === auth.uid && root.child('pairing_codes/' + newData.child('pairingCode').val() + '/deviceId').val() === $deviceId && root.child('pairing_codes/' + newData.child('pairingCode').val() + '/ownerUid').val() === $ownerUid && newData.child('role').val() === root.child('pairing_codes/' + newData.child('pairingCode').val() + '/role').val() && newData.child('status').val() === 'ONLINE') || (data.exists() && data.child('status').val() !== 'REVOKED' && newData.child('role').val() === data.child('role').val() && newData.child('status').val() === 'ONLINE' && root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/deviceId').val() === $deviceId && root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/status').val() === 'ONLINE'))))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['deviceId', 'deviceName', 'role', 'status', 'createdAt', 'ownerUid']) && newData.child('deviceId').isString() && newData.child('deviceName').isString() && newData.child('deviceName').val().length > 0 && newData.child('deviceName').val().length <= 40 && newData.child('ownerUid').val() === $ownerUid && (newData.child('role').val() === 'OWNER' || newData.child('role').val() === 'RELAY' || newData.child('role').val() === 'VIEWER'))"
+          }
+        },
+        "transactions": {
+          ".read": "auth != null && ((auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous') || root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/status').val() === 'ONLINE')",
+          ".write": "auth != null && auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous' && !newData.exists()",
+          ".indexOn": ["createdAt"],
+          "$txId": {
+            ".write": "auth != null && ((auth.uid === $ownerUid && auth.token.firebase.sign_in_provider != 'anonymous') || (newData.exists() && newData.child('deviceId').isString() && root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/status').val() === 'ONLINE' && root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/role').val() === 'RELAY' && root.child('ecosystems/' + $ownerUid + '/members/' + auth.uid + '/deviceId').val() === newData.child('deviceId').val()))",
+            ".validate": "newData.hasChildren(['amount', 'senderName', 'sourceApp', 'status', 'createdAt', 'ownerUid']) && newData.child('ownerUid').val() === $ownerUid && newData.child('amount').isNumber() && newData.child('amount').val() > 0 && newData.child('senderName').isString() && newData.child('senderName').val().length > 0 && newData.child('senderName').val().length <= 80 && newData.child('sourceApp').isString() && newData.child('sourceApp').val().length > 0 && newData.child('sourceApp').val().length <= 40 && (newData.child('status').val() === 'SENT' || newData.child('status').val() === 'PENDING' || newData.child('status').val() === 'FAILED') && newData.child('createdAt').isNumber() && (!newData.child('upiRefNumber').exists() || (newData.child('upiRefNumber').isString() && newData.child('upiRefNumber').val().length <= 32)) && (!newData.child('matchedOrder').exists() || (newData.child('matchedOrder').isString() && newData.child('matchedOrder').val().length <= 40)) && (!newData.child('deviceName').exists() || (newData.child('deviceName').isString() && newData.child('deviceName').val().length <= 60)) && (!newData.child('deviceId').exists() || (newData.child('deviceId').isString() && newData.child('deviceId').val().length <= 40))"
+          }
+        }
       }
     }
   }

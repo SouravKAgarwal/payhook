@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:id="@+id/nav_activity"
-        android:icon="@drawable/ic_nav_activity"
-        android:title="@string/nav_activity" />
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_nav_home"
+        android:title="@string/nav_home" />
     <item
         android:id="@+id/nav_transactions"
-        android:icon="@drawable/ic_nav_shared"
+        android:icon="@drawable/ic_nav_transactions"
         android:title="@string/nav_transactions" />
     <item
         android:id="@+id/nav_webhook"
@@ -14,6 +14,6 @@
         android:title="@string/nav_webhook" />
     <item
         android:id="@+id/nav_system"
-        android:icon="@drawable/ic_nav_system"
+        android:icon="@drawable/ic_nav_settings"
         android:title="@string/nav_system" />
 </menu>

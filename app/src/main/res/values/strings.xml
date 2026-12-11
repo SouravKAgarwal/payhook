@@ -1,125 +1,164 @@
 <resources>
     <string name="app_name">PayHook</string>
 
-    <!-- Bottom Navigation -->
-    <string name="nav_activity">Activity</string>
+    <!-- Bottom Navigation (4-Tab Shared Shell) -->
+    <string name="nav_home">Home</string>
     <string name="nav_transactions">Transactions</string>
-    <string name="nav_webhook">Webhook</string>
+    <string name="nav_webhook">Webhooks</string>
     <string name="nav_system">Settings</string>
 
     <!-- Top Bar & Status -->
     <string name="status_active">Live</string>
-    <string name="status_setup_needed">Permission needed</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_setup_needed">Setup needed</string>
+    <string name="status_devices_fmt">%1$d devices</string>
+    <string name="status_device_singular">1 device</string>
     <string name="setup_banner_title">Enable notification access to capture payments</string>
     <string name="setup_banner_action">Allow</string>
 
-    <!-- Activity Tab -->
-    <string name="summary_total_credited">Total credited</string>
+    <!-- Home Tab -->
+    <string name="home_collection_label">Today\'s collection</string>
+    <string name="home_alerts_active">Alerts active</string>
+    <string name="home_alerts_paused">Alerts paused</string>
+    <string name="home_alerts_setup">Setup needed</string>
+    <string name="home_alerts_view_only">View only</string>
+    <string name="home_last_payment_fmt">Last payment · %1$s</string>
+    <string name="home_no_payments_today">No payments today</string>
+    <string name="home_view_all">View all</string>
+    <string name="home_quick_access">Quick access</string>
+    <string name="home_qa_payments">Payments</string>
+    <string name="home_qa_webhooks">Webhooks</string>
+    <string name="home_qa_devices">Devices</string>
+    <string name="home_qa_settings">Settings</string>
+    <string name="home_website_alerts">Website alerts</string>
+    <string name="home_sent_of_total_fmt">%1$d of %2$d sent</string>
+    <string name="home_local_only">Local capture only</string>
+    <string name="home_retry_badge_fmt">%1$d retry</string>
+    <string name="home_all_sent">All sent</string>
+    <string name="home_off">Off</string>
+    <string name="home_device_sync">Device sync</string>
+    <string name="home_online">Online</string>
+    <string name="home_phones_active_fmt">%1$d phones active</string>
+    <string name="home_one_phone_active">1 phone active</string>
+    <string name="home_recent_payments">Recent payments</string>
+    <string name="home_see_all">See all</string>
+    <string name="home_recent_empty">Incoming payments will appear here</string>
+    <string name="home_amount_credit_fmt">+₹%1$s</string>
+
+    <!-- Transactions Tab -->
+    <string name="summary_todays_volume">Today\'s volume</string>
+    <string name="summary_payments_today_label">Payments today</string>
+    <string name="summary_received_fmt">%1$d received</string>
+    <string name="summary_live_device_sync_label">Live device sync</string>
+    <string name="summary_synced_devices_fmt">%1$d devices active</string>
+    <string name="summary_synced_one_device">This device</string>
+    <string name="summary_webhook_relay_label">Webhook relay</string>
     <string name="summary_payments_count_fmt">%1$d payments</string>
     <string name="summary_payment_singular">1 payment</string>
-    <string name="summary_upi_apps_fmt">UPI Apps · %1$d</string>
-    <string name="summary_sms_fmt">SMS · %1$d</string>
-    <string name="summary_sent_fmt">Sent · %1$d</string>
-    <string name="summary_pending_fmt">Pending · %1$d</string>
-    <string name="summary_failed_fmt">Failed · %1$d</string>
-    <string name="stat_label_total">Total</string>
-    <string name="stat_label_sent">Sent</string>
-    <string name="stat_label_queued">Attention</string>
-    <string name="hint_search_transactions">Search UTR, sender, order, amount…</string>
+    <string name="summary_sent_fmt">%1$d sent</string>
+    <string name="summary_pending_fmt">%1$d pending</string>
+    <string name="summary_failed_fmt">%1$d failed</string>
+    <string name="summary_relay_split_fmt">%1$d sent · %2$d pending</string>
+    <string name="webhook_delivery_counts_fmt">%1$d sent · %2$d failed</string>
+    <string name="listener_on">Listener ON</string>
+    <string name="listener_paused">Paused</string>
+    <string name="listener_setup">Setup needed</string>
+    <string name="listener_view_only">View only</string>
+    <string name="hint_search_transactions">Search UTR, sender, device, amount…</string>
     <string name="btn_retry_count">Retry (%1$d)</string>
 
     <string name="filter_all">All</string>
-    <string name="filter_upi_apps">UPI Apps</string>
+    <string name="filter_all_count">All (%1$d)</string>
+    <string name="filter_this_device_count">This device (%1$d)</string>
+    <string name="filter_shared_count">All devices (%1$d)</string>
+    <string name="filter_other_devices_count">Other devices (%1$d)</string>
     <string name="filter_sent">Sent</string>
+    <string name="filter_sent_count">Sent (%1$d)</string>
     <string name="filter_matched">Matched</string>
+    <string name="filter_matched_count">Matched (%1$d)</string>
     <string name="filter_pending">Pending</string>
+    <string name="filter_pending_count">Pending (%1$d)</string>
     <string name="filter_failed">Failed</string>
-    <string name="filter_sms">SMS</string>
+    <string name="filter_failed_count">Failed (%1$d)</string>
 
     <string name="date_header_today">Today</string>
     <string name="date_header_yesterday">Yesterday</string>
+    <string name="date_header_sorted_newest">Sorted newest first</string>
+    <string name="date_header_total_fmt">₹%1$s total</string>
 
     <string name="action_refresh">Refresh</string>
     <string name="action_export">Export logs</string>
     <string name="action_clear">Clear history</string>
 
     <string name="empty_title">No transactions yet</string>
-    <string name="empty_logs">Incoming UPI notifications and bank SMS will appear here automatically.</string>
+    <string name="empty_logs">Incoming payments captured by your devices will appear here automatically.</string>
     <string name="empty_filtered_title">No matching transactions</string>
     <string name="empty_filtered_logs">Try clearing your search query or switching the active filter.</string>
     <string name="btn_send_test">Send test webhook</string>
     <string name="tx_meta_fmt">%1$s · %2$s</string>
     <string name="tx_subtitle_fmt">%1$s · %2$s</string>
+    <string name="tx_utr_source_fmt">UTR %1$s</string>
     <string name="tx_utr_fmt">UTR %1$s</string>
+    <string name="tx_utr_pending">UTR pending</string>
     <string name="tx_order_fmt">#%1$s</string>
-    <string name="tx_amount_fmt">+₹%1$s</string>
-    <string name="tx_status_captured">Captured</string>
+    <string name="tx_amount_fmt">₹%1$s</string>
+    <string name="tx_amount_sender_fmt">₹%1$s · %2$s</string>
+    <string name="tx_status_captured">Synced</string>
     <string name="tx_status_sent">Sent</string>
     <string name="tx_status_pending">Pending</string>
     <string name="tx_status_failed">Failed</string>
 
-    <!-- Shared Transactions Tab (Temporary) -->
-    <string name="shared_tab_title">Shared transactions</string>
-    <string name="shared_tab_viewer_subtitle">Live feed · Read-only</string>
-    <string name="shared_tab_owner_subtitle">Live feed · Auto-publishing from this device</string>
-    <string name="shared_tab_owner_paused_subtitle">Live feed · Owner signed in (auto-publish paused)</string>
-    <string name="btn_sync_now">Sync all</string>
-    <string name="shared_empty_title">No shared transactions yet</string>
-    <string name="shared_empty_body">Transactions published by the owner device will appear here in real time.</string>
-    <string name="shared_settings_title">Public transactions feed</string>
-    <string name="shared_owner_signed_out">Owner publishing not connected</string>
-    <string name="shared_owner_signed_out_desc">Sign in as the owner to auto-publish this device\'s transactions.</string>
-    <string name="shared_owner_signed_in_fmt">Publishing as %1$s</string>
-    <string name="shared_owner_signed_in_desc">Tap to sign out and switch this device to read-only.</string>
-    <string name="btn_owner_connect">Connect</string>
-    <string name="btn_owner_sign_out">Sign out</string>
-    <string name="pref_shared_publish">Auto-publish my transactions</string>
-    <string name="pref_shared_publish_desc">Send captured transactions to the public Transactions tab.</string>
-    <string name="shared_clear_title">Clear public feed</string>
-    <string name="shared_clear_desc">Remove all transactions from the shared Transactions tab.</string>
-    <string name="hint_owner_email">Owner email</string>
-    <string name="hint_owner_password">Password (min 6 chars)</string>
-    <string name="shared_error_title">Unable to load shared feed</string>
-    <string name="dialog_owner_signin_title">Owner Publishing Account</string>
-    <string name="dialog_owner_signin_message">Sign in or create the one-time owner account for this database.</string>
-    <string name="btn_register_new">Register new</string>
-    <string name="btn_sign_in">Sign in</string>
-    <string name="dialog_owner_signout_title">Disconnect Owner Account</string>
-    <string name="dialog_owner_signout_message">Stop auto-publishing from this device and switch to read-only mode?</string>
-    <string name="dialog_clear_shared_title">Clear Public Transactions Feed</string>
-    <string name="dialog_clear_shared_message">Remove all entries from the shared Transactions tab for all users?</string>
-    <string name="btn_clear_confirm">Clear</string>
+    <!-- Webhooks Tab -->
+    <string name="webhooks_recent_title">Recent alerts sent</string>
+    <string name="webhooks_tap_details">Tap for details</string>
+    <string name="webhooks_delivered">Delivered</string>
+    <string name="webhooks_local_only">Local only</string>
+    <string name="webhooks_sent_verified_fmt">Sent to %1$s · Verified</string>
+    <string name="webhooks_tap_retry_fmt">%1$s · Tap retry to resend</string>
+    <string name="webhooks_could_not_reach">Could not reach website</string>
+    <string name="btn_retry_short">Retry</string>
+    <string name="btn_relayed">Relayed</string>
+    <string name="webhooks_empty_title">No webhook deliveries yet</string>
+    <string name="webhooks_empty_body">Payments forwarded to your webhook endpoint will appear here with delivery status and retry controls.</string>
+    <string name="webhooks_configure_cta">Configure in Settings</string>
 
-    <!-- Webhook Tab -->
-    <string name="webhook_status_title">Webhook relay (Optional)</string>
-    <string name="webhook_status_optional_desc">PayHook captures transactions locally even without a webhook. Add an HTTPS endpoint only if you want real-time server forwarding.</string>
-    <string name="webhook_status_active_desc">Real-time HTTPS forwarding is enabled for newly captured payments.</string>
+    <!-- Webhook Configuration & Settings Tab -->
+    <string name="webhook_page_title">Settings</string>
+    <string name="webhook_page_subtitle">Manage your website connection, alerts, and app lock.</string>
+    <string name="webhook_delivery_label">Delivery success</string>
+    <string name="webhook_delivery_local">Local only</string>
+    <string name="webhook_delivery_ready">100%</string>
+    <string name="webhook_website_label">Website</string>
+    <string name="webhook_not_configured">Not configured</string>
+    <string name="webhook_speed_label">Delivery speed</string>
+    <string name="webhook_speed_instant">Instant</string>
+    <string name="webhook_needs_retry_fmt">%1$d needs retry</string>
+    <string name="webhook_all_delivered">All delivered</string>
+    <string name="webhook_btn_retry_failed">Retry failed (%1$d)</string>
+    <string name="webhook_status_title">Website connection</string>
     <string name="webhook_badge_optional">Optional · Off</string>
-    <string name="webhook_badge_active">Active</string>
+    <string name="webhook_badge_active">Connected</string>
     <string name="btn_disable_webhook">Remove webhook</string>
     <string name="dialog_disable_webhook_title">Remove Webhook Configuration</string>
     <string name="dialog_disable_webhook_message">Stop forwarding payments to your server? Local payment capture will continue normally.</string>
 
-    <string name="webhook_import_title">Quick setup</string>
-    <string name="webhook_import_subtitle">Scan your dashboard QR code or paste a PayHook config link.</string>
     <string name="btn_scan_qr">Scan QR</string>
     <string name="btn_paste_config">Paste config</string>
 
-    <string name="webhook_endpoint_title">Endpoint credentials</string>
-    <string name="hint_webhook_url">Webhook URL (HTTPS)</string>
-    <string name="hint_secret_key">Webhook secret (PAYTM_WEBHOOK_SECRET)</string>
-    <string name="btn_save">Save &amp; activate</string>
+    <string name="webhook_endpoint_title">Website connection</string>
+    <string name="hint_webhook_url">Website link</string>
+    <string name="hint_webhook_url_placeholder">https://api.myshop.in/webhooks/upi-relay</string>
+    <string name="hint_secret_key">Security key</string>
+    <string name="hint_secret_key_placeholder">whsec_live_…</string>
+    <string name="error_invalid_https_url">Enter a valid HTTPS URL</string>
+    <string name="btn_save">Save changes</string>
     <string name="btn_test">Send test</string>
+    <string name="webhook_test_sent_fmt">Test payment ₹%1$s sent · Connected!</string>
 
-    <string name="webhook_heartbeat_title">Heartbeat monitor</string>
-    <string name="pref_heartbeat">Heartbeat ping (every 15m)</string>
-    <string name="pref_heartbeat_desc">Sends periodic health pings so your server knows this device is online.</string>
-    <string name="hint_heartbeat_url">Heartbeat URL (HTTPS)</string>
-
-    <!-- Settings Tab -->
+    <!-- Settings Permissions & Toggles -->
     <string name="system_health_title">Permissions needed</string>
     <string name="perm_notif_title">Notification access</string>
-    <string name="perm_notif_desc">Reads UPI payment alerts from Paytm &amp; merchant apps.</string>
+    <string name="perm_notif_desc">Reads incoming payment notifications automatically.</string>
     <string name="perm_sms_title">SMS UTR merge</string>
     <string name="perm_sms_desc">Extracts 12-digit UTRs from bank credit SMS.</string>
     <string name="perm_battery_title">Background power</string>
@@ -128,24 +167,108 @@
     <string name="btn_grant">Grant</string>
     <string name="btn_fix">Fix</string>
 
-    <string name="system_security_title">Security &amp; filtering</string>
+    <string name="settings_alerts_security_title">Alerts &amp; security</string>
+    <string name="source_upi_title">UPI app alerts</string>
+    <string name="source_upi_desc">GPay, PhonePe, Paytm &amp; BHIM</string>
+    <string name="source_sms_title">Bank SMS alerts</string>
+    <string name="source_sms_desc">Backup when app alerts delay</string>
     <string name="pref_sms_antispoof">Block personal SMS numbers</string>
-    <string name="pref_sms_antispoof_desc">Accept only verified DLT bank sender headers.</string>
-    <string name="pref_biometric_lock">Biometric &amp; device lock</string>
-    <string name="pref_biometric_lock_desc">Require authentication before showing credentials or logs.</string>
+    <string name="pref_sms_antispoof_desc">Accept only verified DLT bank sender headers</string>
+    <string name="pref_biometric_lock">Biometric lock</string>
+    <string name="pref_biometric_lock_desc">Require fingerprint or face</string>
 
     <string name="system_data_title">Transaction data</string>
     <string name="data_export_title">Export transaction logs</string>
-    <string name="data_export_desc">Save filtered or full history as CSV or JSON.</string>
+    <string name="data_export_desc">Save filtered or full history as CSV or JSON</string>
     <string name="data_clear_title">Clear transaction history</string>
-    <string name="data_clear_desc">Delete all stored payment and SMS logs from this device.</string>
+    <string name="data_clear_desc">Delete all stored payment logs from this device</string>
+
+    <!-- Connected Devices Screen -->
+    <string name="connected_devices_title">Connected devices</string>
+    <string name="btn_pair_device">Add device</string>
+    <string name="btn_join_device">Pair device</string>
+    <string name="shared_tab_title">Shared payment feed</string>
+    <string name="shared_tab_count_fmt">%1$d synced</string>
+    <string name="devices_active_count_fmt">%1$d active devices</string>
+    <string name="devices_one_active">1 active device</string>
+    <string name="devices_paired_store">Paired to store</string>
+    <string name="devices_count_badge_fmt">%1$d devices</string>
+    <string name="shared_tab_viewer_subtitle">View only · Storefront device</string>
+    <string name="shared_tab_owner_subtitle">Owner · Main phone</string>
+    <string name="shared_tab_owner_paused_subtitle">Owner · Auto-publish paused</string>
+    <string name="shared_tab_relay_subtitle">Receive &amp; View · Paired device</string>
+    <string name="shared_badge_live">Live sync</string>
+    <string name="store_group_label">Store group</string>
+    <string name="authorized_devices_title">Authorized devices</string>
+    <string name="device_this_device_title">This device</string>
+    <string name="badge_this_device">This device</string>
+    <string name="badge_online">Online</string>
+    <string name="badge_pending_pair">Pending</string>
+    <string name="badge_revoked">Revoked</string>
+    <string name="device_active_now">Active now</string>
+    <string name="device_full_access">Full access</string>
+    <string name="device_receive_view">Receive &amp; View</string>
+    <string name="device_view_only">View only</string>
+    <string name="btn_sync_now">Sync all</string>
+    <string name="btn_role_device">Role</string>
+    <string name="btn_rename_device">Rename</string>
+    <string name="btn_remove_device">Remove</string>
+    <string name="dialog_change_role_title">Device permission</string>
+    <string name="role_changed_toast_fmt">Updated %1$s to %2$s</string>
+    <string name="paired_webhook_managed_title">Website connection managed by owner</string>
+    <string name="paired_webhook_managed_desc">Captured payments sync straight to your store owner\'s ecosystem.</string>
+    <string name="paired_viewer_managed_desc">This device has view-only access to the store\'s live payment feed.</string>
+    <string name="btn_copy_code">Copy</string>
+    <string name="btn_copied_code">Copied</string>
+    <string name="pairing_new_device_title">Add user device</string>
+    <string name="pairing_device_name_hint">Device name (e.g. Counter Tab 1)</string>
+    <string name="pairing_role_relay">Receive &amp; View</string>
+    <string name="pairing_role_viewer">View only</string>
+    <string name="pairing_generate_btn">Generate pairing code</string>
+    <string name="pairing_code_expires">Valid for 24 hours</string>
+    <string name="pairing_code_help">Enter this code on a user phone to pair it to your store and track payments per device.</string>
+    <string name="pairing_join_title">Pair with store code</string>
+    <string name="pairing_join_desc">Enter the pairing code generated on the owner phone.</string>
+    <string name="pairing_code_input_hint">Pairing code (e.g. PHK-8492)</string>
+    <string name="pairing_join_btn">Connect with code</string>
+    <string name="rename_device_title">Rename device</string>
+    <string name="rename_device_hint">Friendly device name</string>
+    <string name="dialog_remove_device_title">Remove Device</string>
+    <string name="dialog_remove_device_message">Remove %1$s from authorized devices?</string>
+    <string name="shared_empty_title">No shared transactions yet</string>
+    <string name="shared_empty_body">Transactions published by your store devices will appear here in real time.</string>
+    <string name="shared_settings_title">Connected devices</string>
+    <string name="settings_devices_synced_fmt">%1$d phones synced</string>
+    <string name="settings_devices_one">1 phone active</string>
+    <string name="shared_owner_signed_out">Owner publishing not connected</string>
+    <string name="shared_owner_signed_out_desc">Sign in as owner to manage user devices and sync payments across phones.</string>
+    <string name="shared_owner_signed_in_fmt">Publishing as %1$s</string>
+    <string name="shared_owner_signed_in_desc">Primary relay connected to live sync.</string>
+    <string name="btn_owner_connect">Owner sign in</string>
+    <string name="btn_owner_sign_out">Sign out</string>
+    <string name="pref_shared_publish">Auto-publish my transactions</string>
+    <string name="pref_shared_publish_desc">Send captured transactions to the shared payment feed.</string>
+    <string name="shared_clear_title">Clear public feed</string>
+    <string name="shared_clear_desc">Remove all transactions from the shared payment feed.</string>
+    <string name="hint_owner_email">Owner email</string>
+    <string name="hint_owner_password">Password (min 6 chars)</string>
+    <string name="shared_error_title">Unable to load shared feed</string>
+    <string name="dialog_owner_signin_title">Owner account</string>
+    <string name="dialog_owner_signin_message">Sign in or create the owner account to manage devices and sync.</string>
+    <string name="btn_register_new">Register new</string>
+    <string name="btn_sign_in">Sign in</string>
+    <string name="dialog_owner_signout_title">Disconnect Owner Account</string>
+    <string name="dialog_owner_signout_message">Stop auto-publishing from this device and switch to read-only mode?</string>
+    <string name="dialog_clear_shared_title">Clear Public Transactions Feed</string>
+    <string name="dialog_clear_shared_message">Remove all entries from the shared payment feed for all users?</string>
+    <string name="btn_clear_confirm">Clear</string>
 
     <!-- Transaction Bottom Sheet -->
     <string name="sheet_label_status">Status</string>
     <string name="sheet_label_time">Captured</string>
     <string name="sheet_label_sender">Paid by</string>
     <string name="sheet_label_utr">UPI Ref (UTR)</string>
-    <string name="sheet_label_source">Source</string>
+    <string name="sheet_label_device">Received on</string>
     <string name="sheet_label_order">Matched order</string>
     <string name="sheet_label_retries">Retries</string>
     <string name="sheet_label_error">Delivery error</string>
@@ -154,22 +277,42 @@
     <string name="btn_close">Close</string>
 
     <!-- Lock Screen -->
-    <string name="lock_title">PayHook locked</string>
-    <string name="lock_subtitle">Verify your identity to view webhook credentials and payment logs.</string>
-    <string name="btn_unlock">Unlock PayHook</string>
+    <string name="lock_title">Unlock PayHook</string>
+    <string name="lock_subtitle">Unlock to view payments</string>
+    <string name="btn_unlock">Unlock with fingerprint</string>
+    <string name="btn_unlock_face">Unlock with face</string>
+    <string name="btn_unlock_pin">Use phone PIN</string>
+    <string name="lock_footer_note">App lock keeps your payment history private</string>
 
     <!-- Foreground Service -->
     <string name="notif_channel_name">PayHook Background Service</string>
     <string name="notif_service_title">PayHook Active</string>
-    <string name="notif_service_text">Listening for UPI &amp; SMS credit transactions</string>
+    <string name="notif_service_text">Listening for incoming payment alerts</string>
 
     <!-- Content Descriptions -->
     <string name="cd_app_logo">PayHook logo</string>
     <string name="cd_status_indicator">Service status indicator</string>
+    <string name="cd_refresh">Refresh</string>
+    <string name="cd_back">Back to Settings</string>
+    <string name="cd_toggle_secret">Reveal security key</string>
     <string name="cd_notif_permission">Notification access status</string>
     <string name="cd_sms_permission">SMS UTR access status</string>
     <string name="cd_battery_status">Battery optimization status</string>
     <string name="cd_more_actions">More transaction actions</string>
-    <string name="cd_source_icon">Transaction source icon</string>
+    <string name="cd_source_icon">Device icon</string>
     <string name="cd_copy_utr">Copy UTR</string>
+    <string name="cd_dismiss_update">Dismiss update</string>
+
+    <!-- In-App Updates -->
+    <string name="update_available_fmt">Update available · v%1$s</string>
+    <string name="update_required_fmt">Update required · v%1$s</string>
+    <string name="update_default_notes">New version ready to download and install</string>
+    <string name="update_downloading_fmt">Downloading update… %1$d%%</string>
+    <string name="update_verifying">Verifying APK…</string>
+    <string name="update_ready_to_install">Verified and ready to install</string>
+    <string name="update_failed_retry">Download failed — tap Retry</string>
+    <string name="btn_update_now">Update</string>
+    <string name="btn_install_now">Install</string>
+    <string name="btn_retry_update">Retry</string>
+    <string name="update_allow_install_toast">Enable \"Allow from this source\" for PayHook to install updates</string>
 </resources>

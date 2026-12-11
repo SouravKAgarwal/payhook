@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Bold Geometric 3-Node Webhook Relay Icon (Filled) -->
+    <!-- Top Hub Node -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M12,2.3A3.4,3.4 0 1,1 12,9.1A3.4,3.4 0 1,1 12,2.3Z" />
+    <!-- Bottom-Left Node -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M5.8,14.0A3.4,3.4 0 1,1 5.8,20.8A3.4,3.4 0 1,1 5.8,14.0Z" />
+    <!-- Bottom-Right Node -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M18.2,14.0A3.4,3.4 0 1,1 18.2,20.8A3.4,3.4 0 1,1 18.2,14.0Z" />
+    <!-- Solid Relay Arms -->
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9.4,7.4L11.4,8.6L8.0,14.8L6.0,13.6Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M14.6,7.4L18.0,13.6L16.0,14.8L12.6,8.6Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M8.8,16.2H15.2V18.6H8.8Z" />
+</vector>

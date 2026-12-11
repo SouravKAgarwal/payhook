@@ -20,10 +20,15 @@
         <item name="colorSurfaceContainerLow">@color/md_theme_surfaceContainerLow</item>
         <item name="colorSurfaceContainer">@color/md_theme_surfaceContainer</item>
         <item name="colorSurfaceContainerHigh">@color/md_theme_surfaceContainerHigh</item>
+        <item name="colorSurfaceContainerHighest">@color/md_theme_surfaceContainerHighest</item>
+        <item name="colorSurfaceVariant">@color/md_theme_surfaceVariant</item>
         <item name="colorOnSurface">@color/md_theme_onSurface</item>
         <item name="colorOnSurfaceVariant">@color/md_theme_onSurfaceVariant</item>
         <item name="colorOutline">@color/md_theme_outline</item>
         <item name="colorOutlineVariant">@color/md_theme_outlineVariant</item>
+        <item name="colorSurfaceInverse">@color/md_theme_inverseSurface</item>
+        <item name="colorOnSurfaceInverse">@color/md_theme_inverseOnSurface</item>
+        <item name="colorPrimaryInverse">@color/md_theme_inversePrimary</item>
 
         <item name="colorError">@color/md_theme_error</item>
         <item name="colorOnError">@color/md_theme_onError</item>
@@ -31,10 +36,122 @@
         <item name="colorOnErrorContainer">@color/md_theme_onErrorContainer</item>
 
         <item name="android:windowBackground">@color/md_theme_surface</item>
+        <item name="android:fontFamily">@font/instrument_sans</item>
+        <item name="fontFamily">@font/instrument_sans</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.PayHook.BottomSheet</item>
     </style>
 
     <style name="Theme.PaytmWebhookBridge" parent="Base.Theme.PaytmWebhookBridge" />
+
+    <!-- PayHook Design System Typography Tokens (Crisp Bold Hierarchy) -->
+    <style name="TextAppearance.PayHook.DisplayLgMobile" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:letterSpacing">-0.015</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.HeadlineLg" parent="TextAppearance.Material3.HeadlineMedium">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:letterSpacing">-0.012</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.HeadlineMd" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:letterSpacing">-0.008</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.HeaderBrand" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">19sp</item>
+        <item name="android:letterSpacing">-0.005</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.TitleLg" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.TitleMd" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.BodyLg" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">@font/instrument_sans_regular</item>
+        <item name="fontFamily">@font/instrument_sans_regular</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.BodyMd" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/instrument_sans_medium</item>
+        <item name="fontFamily">@font/instrument_sans_medium</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.LabelLg" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.005</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.LabelMd" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">@font/instrument_sans_semibold</item>
+        <item name="fontFamily">@font/instrument_sans_semibold</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0.015</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.LabelSm" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/instrument_sans_medium</item>
+        <item name="fontFamily">@font/instrument_sans_medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.015</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.LabelSmBold" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">@font/instrument_sans_bold</item>
+        <item name="fontFamily">@font/instrument_sans_bold</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0.015</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.MonoMd" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">@font/red_hat_mono_medium</item>
+        <item name="fontFamily">@font/red_hat_mono_medium</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="TextAppearance.PayHook.MonoSm" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">@font/red_hat_mono_medium</item>
+        <item name="fontFamily">@font/red_hat_mono_medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
 
     <style name="ThemeOverlay.PayHook.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.PayHook.BottomSheet</item>
@@ -62,11 +179,24 @@
         <item name="chipBackgroundColor">@color/chip_bg_selector</item>
         <item name="chipStrokeColor">@color/chip_stroke_selector</item>
         <item name="chipStrokeWidth">1dp</item>
-        <item name="chipCornerRadius">10dp</item>
-        <item name="chipMinHeight">34dp</item>
+        <item name="chipCornerRadius">999dp</item>
+        <item name="chipMinHeight">32dp</item>
+        <item name="chipStartPadding">12dp</item>
+        <item name="chipEndPadding">12dp</item>
         <item name="checkedIconVisible">false</item>
+        <item name="android:textAppearance">@style/TextAppearance.PayHook.LabelMd</item>
         <item name="android:textColor">@color/chip_text_selector</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="Widget.PayHook.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="trackTint">@color/switch_track_selector</item>
+        <item name="thumbTint">@color/switch_thumb_selector</item>
+        <item name="trackDecorationTint">@android:color/transparent</item>
+    </style>
+
+    <style name="Widget.PayHook.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@android:color/transparent</item>
+        <item name="android:width">0dp</item>
+        <item name="android:height">0dp</item>
     </style>
 </resources>

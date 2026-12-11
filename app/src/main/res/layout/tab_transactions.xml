@@ -1,201 +1,440 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/tabTransactionsRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:paddingTop="12dp">
+    android:background="?attr/colorSurface">
 
-    <!-- Shared Feed Header Banner -->
-    <com.google.android.material.card.MaterialCardView
-        style="@style/Widget.PayHook.Card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="12dp">
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintWidth_max="@dimen/content_max_width">
 
-        <LinearLayout
+        <com.google.android.material.appbar.AppBarLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="12dp">
+            android:background="@android:color/transparent"
+            android:stateListAnimator="@null"
+            app:elevation="0dp">
 
+            <!-- Collapsible Hero Section (scrolls out of the way in landscape / long lists) -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                android:orientation="vertical"
+                android:paddingTop="16dp"
+                app:layout_scrollFlags="scroll|enterAlways">
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- Permission Reminder Banner (only visible if Notification Access is missing) -->
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cardSetupBanner"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-medium"
-                    android:text="@string/shared_tab_title"
-                    android:textColor="?attr/colorOnSurface"
-                    android:textSize="15sp" />
+                    android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
+                    android:layout_marginBottom="12dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/status_pending_bg"
+                    app:cardCornerRadius="12dp"
+                    app:cardElevation="0dp"
+                    app:strokeWidth="0dp"
+                    tools:visibility="visible">
 
-                <TextView
-                    android:id="@+id/tvSharedRoleSubtitle"
-                    android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="44dp"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp">
+
+                        <ImageView
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
+                            android:contentDescription="@string/cd_status_indicator"
+                            android:src="@drawable/ic_warning"
+                            app:tint="@color/status_warn" />
+
+                        <TextView
+                            android:id="@+id/tvSetupBannerTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:text="@string/setup_banner_title"
+                            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                            android:textColor="@color/status_pending_text" />
+
+                        <TextView
+                            android:id="@+id/btnReviewSetup"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:text="@string/setup_banner_action"
+                            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                            android:textColor="@color/status_warn" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Today's Volume Hero Card -->
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.PayHook.Card"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/shared_tab_viewer_subtitle"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="12sp" />
+                    android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
+                    android:layout_marginBottom="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <!-- Top Row: Today's volume + Listener Toggle -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:baselineAligned="false"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/summary_todays_volume"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                                <TextView
+                                    android:id="@+id/tvSummaryTotalAmount"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:autoSizeMaxTextSize="32sp"
+                                    android:autoSizeMinTextSize="20sp"
+                                    android:autoSizeStepGranularity="1sp"
+                                    android:autoSizeTextType="uniform"
+                                    android:fontFeatureSettings="tnum"
+                                    android:maxLines="1"
+                                    android:textAppearance="@style/TextAppearance.PayHook.DisplayLgMobile"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="₹18,450.00" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="end"
+                                android:orientation="vertical">
+
+                                <com.google.android.material.materialswitch.MaterialSwitch
+                                    android:id="@+id/switchListener"
+                                    style="@style/Widget.PayHook.Switch"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:checked="true" />
+
+                                <TextView
+                                    android:id="@+id/tvListenerStatus"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="@string/listener_on"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
+                                    android:textColor="@color/status_ok" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- 2-Column Tonal Sub-Box -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:background="@drawable/bg_receipt_card"
+                            android:baselineAligned="false"
+                            android:orientation="horizontal"
+                            android:padding="12dp">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="12dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/summary_payments_today_label"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                                <TextView
+                                    android:id="@+id/tvSummaryStat1"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="14 received" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:id="@+id/tvSummaryStat2Label"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/summary_live_device_sync_label"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
+                                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                                <TextView
+                                    android:id="@+id/tvSummaryStat2"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:fontFeatureSettings="tnum"
+                                    android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
+                                    android:textColor="?attr/colorOnSurface"
+                                    tools:text="3 devices active" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSharedSyncNow"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="wrap_content"
-                android:layout_height="36dp"
-                android:layout_marginStart="8dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="12dp"
-                android:text="@string/btn_sync_now"
-                android:textSize="12sp"
-                android:visibility="gone"
-                app:cornerRadius="10dp"
-                tools:visibility="visible" />
-
-            <TextView
-                android:id="@+id/tvSharedCountBadge"
-                android:layout_width="wrap_content"
+            <!-- Pinned Filter Chips & Search Section -->
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/bg_source_chip"
-                android:fontFamily="sans-serif-medium"
-                android:fontFeatureSettings="tnum"
-                android:paddingHorizontal="9dp"
-                android:paddingVertical="4dp"
-                android:textColor="?attr/colorOnSecondaryContainer"
-                android:textSize="12sp"
-                tools:text="0" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
+                android:background="?attr/colorSurface"
+                android:orientation="vertical"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
 
-    <!-- Search Bar -->
-    <RelativeLayout
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginHorizontal="16dp"
-        android:layout_marginBottom="10dp"
-        android:background="@drawable/bg_search_box"
-        android:paddingHorizontal="12dp">
+                <!-- Unified Filter Chips Row -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="0dp"
+                    android:paddingEnd="@dimen/screen_horizontal_padding">
 
-        <ImageView
-            android:id="@+id/ivSharedSearchIcon"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_alignParentStart="true"
-            android:layout_centerVertical="true"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_search"
-            app:tint="?attr/colorOnSurfaceVariant" />
+                    <HorizontalScrollView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:clipToPadding="false"
+                        android:paddingStart="@dimen/screen_horizontal_padding"
+                        android:paddingEnd="8dp"
+                        android:scrollbars="none">
 
-        <ImageButton
-            android:id="@+id/btnClearSharedSearch"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_alignParentEnd="true"
-            android:layout_centerVertical="true"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/action_clear"
-            android:padding="6dp"
-            android:src="@drawable/ic_delete"
-            android:visibility="gone"
-            app:tint="?attr/colorOnSurfaceVariant" />
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/chipGroupFilters"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:chipSpacingHorizontal="8dp"
+                            app:selectionRequired="true"
+                            app:singleLine="true"
+                            app:singleSelection="true">
 
-        <EditText
-            android:id="@+id/etSearchShared"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_alignWithParentIfMissing="true"
-            android:layout_marginStart="8dp"
-            android:layout_toStartOf="@id/btnClearSharedSearch"
-            android:layout_toEndOf="@id/ivSharedSearchIcon"
-            android:background="@android:color/transparent"
-            android:hint="@string/hint_search_transactions"
-            android:imeOptions="actionSearch"
-            android:importantForAutofill="no"
-            android:inputType="text"
-            android:maxLines="1"
-            android:textColor="?attr/colorOnSurface"
-            android:textColorHint="?attr/colorOnSurfaceVariant"
-            android:textSize="13.5sp" />
-    </RelativeLayout>
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipAll"
+                                style="@style/Widget.PayHook.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:checked="true"
+                                android:text="@string/filter_all" />
 
-    <com.google.android.material.divider.MaterialDivider
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        app:dividerColor="?attr/colorOutlineVariant" />
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipThisDevice"
+                                style="@style/Widget.PayHook.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/filter_this_device_count" />
 
-    <!-- Full-Bleed Shared Transactions Feed -->
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="?attr/colorSurfaceContainerLowest">
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipShared"
+                                style="@style/Widget.PayHook.FilterChip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/filter_shared_count"
+                                android:visibility="gone"
+                                app:chipIcon="@drawable/ic_cloud_done"
+                                app:chipIconSize="15dp"
+                                app:chipIconTint="@color/status_ok" />
+                        </com.google.android.material.chip.ChipGroup>
+                    </HorizontalScrollView>
 
+                    <ImageButton
+                        android:id="@+id/btnToggleTxSearch"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:background="@drawable/bg_icon_circle"
+                        android:contentDescription="@string/hint_search_transactions"
+                        android:foreground="?attr/selectableItemBackgroundBorderless"
+                        android:padding="7dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_search"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <!-- Collapsible Search Input -->
+                <RelativeLayout
+                    android:id="@+id/layoutTxSearch"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginBottom="4dp"
+                    android:background="@drawable/bg_input_box"
+                    android:paddingHorizontal="12dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/ivSearchIcon"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_alignParentStart="true"
+                        android:layout_centerVertical="true"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <ImageButton
+                        android:id="@+id/btnClearSearch"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_alignParentEnd="true"
+                        android:layout_centerVertical="true"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/action_clear"
+                        android:padding="5dp"
+                        android:src="@drawable/ic_delete"
+                        android:visibility="gone"
+                        app:tint="?attr/colorOnSurfaceVariant" />
+
+                    <EditText
+                        android:id="@+id/etSearchTransactions"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:layout_alignWithParentIfMissing="true"
+                        android:layout_marginStart="8dp"
+                        android:layout_toStartOf="@id/btnClearSearch"
+                        android:layout_toEndOf="@id/ivSearchIcon"
+                        android:background="@android:color/transparent"
+                        android:hint="@string/hint_search_transactions"
+                        android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:textAppearance="@style/TextAppearance.PayHook.BodyMd"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                </RelativeLayout>
+            </LinearLayout>
+        </com.google.android.material.appbar.AppBarLayout>
+
+        <!-- Transaction Feed -->
         <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvSharedTransactions"
+            android:id="@+id/rvTransactions"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="ifContentScrolls"
             android:paddingBottom="16dp"
             android:visibility="gone"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior"
             tools:listitem="@layout/item_transaction" />
 
-        <LinearLayout
-            android:id="@+id/layoutSharedEmpty"
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/layoutEmptyState"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="28dp"
-            android:visibility="visible">
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:visibility="visible"
+            app:layout_behavior="@string/appbar_scrolling_view_behavior">
 
-            <FrameLayout
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:background="@drawable/bg_source_squircle">
-
-                <ImageView
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_nav_shared"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-            </FrameLayout>
-
-            <TextView
-                android:id="@+id/tvSharedEmptyTitle"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:fontFamily="sans-serif-medium"
-                android:text="@string/shared_empty_title"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="15.5sp" />
-
-            <TextView
-                android:id="@+id/tvSharedEmptyBody"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
                 android:gravity="center"
-                android:lineSpacingExtra="3dp"
-                android:text="@string/shared_empty_body"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13.5sp" />
-        </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+                android:orientation="vertical"
+                android:padding="28dp">
+
+                <FrameLayout
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_source_squircle">
+
+                    <ImageView
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_nav_activity"
+                        app:tint="?attr/colorPrimary" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvEmptyTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/empty_title"
+                    android:textAppearance="@style/TextAppearance.PayHook.TitleMd"
+                    android:textColor="?attr/colorOnSurface" />
+
+                <TextView
+                    android:id="@+id/tvEmptyBody"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/empty_logs"
+                    android:textAppearance="@style/TextAppearance.PayHook.BodyMd"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnEmptyTest"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="40dp"
+                    android:paddingHorizontal="20dp"
+                    android:paddingVertical="10dp"
+                    android:text="@string/btn_send_test"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
+                    android:visibility="gone"
+                    app:cornerRadius="999dp" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

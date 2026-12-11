@@ -1,0 +1,5 @@
+<resources>
+    <dimen name="header_horizontal_padding">24dp</dimen>
+    <dimen name="screen_horizontal_padding">24dp</dimen>
+    <dimen name="bottom_nav_horizontal_padding">24dp</dimen>
+</resources>

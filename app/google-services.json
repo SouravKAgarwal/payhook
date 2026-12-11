@@ -8,9 +8,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:299616560093:android:72b71575021038d5bf8c34",
+        "mobilesdk_app_id": "1:299616560093:android:240a9a32cfac5c62bf8c34",
         "android_client_info": {
-          "package_name": "com.codily.paymentwebhook"
+          "package_name": "com.codily.payhook"
         }
       },
       "oauth_client": [],

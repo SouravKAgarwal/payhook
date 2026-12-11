@@ -3,53 +3,65 @@
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
 
-    <!-- Cool Neutral Slate & Cobalt Material 3 Light Palette -->
-    <color name="md_theme_primary">#1D4ED8</color>
+    <!-- PayHook True Black & White Palette (Light) -->
+    <color name="md_theme_primary">#000000</color>
     <color name="md_theme_onPrimary">#FFFFFF</color>
-    <color name="md_theme_primaryContainer">#E8EFFD</color>
-    <color name="md_theme_onPrimaryContainer">#1E3A8A</color>
+    <color name="md_theme_primaryContainer">#18181B</color>
+    <color name="md_theme_onPrimaryContainer">#FFFFFF</color>
 
-    <color name="md_theme_secondary">#475569</color>
+    <color name="md_theme_secondary">#27272A</color>
     <color name="md_theme_onSecondary">#FFFFFF</color>
-    <color name="md_theme_secondaryContainer">#EEF1F6</color>
-    <color name="md_theme_onSecondaryContainer">#334155</color>
+    <color name="md_theme_secondaryContainer">#E4E4E7</color>
+    <color name="md_theme_onSecondaryContainer">#000000</color>
 
-    <color name="md_theme_tertiary">#0F766E</color>
+    <color name="md_theme_tertiary">#006D30</color>
     <color name="md_theme_onTertiary">#FFFFFF</color>
-    <color name="md_theme_tertiaryContainer">#E6F7F5</color>
-    <color name="md_theme_onTertiaryContainer">#115E59</color>
+    <color name="md_theme_tertiaryContainer">#00793F</color>
+    <color name="md_theme_onTertiaryContainer">#FFFFFF</color>
 
-    <color name="md_theme_surface">#F6F7F9</color>
+    <color name="md_theme_surface">#F4F4F5</color>
     <color name="md_theme_surfaceContainerLowest">#FFFFFF</color>
-    <color name="md_theme_surfaceContainerLow">#EFF2F6</color>
-    <color name="md_theme_surfaceContainer">#E6EAF0</color>
-    <color name="md_theme_surfaceContainerHigh">#DCE1EA</color>
-    <color name="md_theme_onSurface">#111827</color>
-    <color name="md_theme_onSurfaceVariant">#5B6472</color>
-    <color name="md_theme_outline">#94A3B8</color>
-    <color name="md_theme_outlineVariant">#E3E7EE</color>
+    <color name="md_theme_surfaceContainerLow">#F4F4F5</color>
+    <color name="md_theme_surfaceContainer">#E4E4E7</color>
+    <color name="md_theme_surfaceContainerHigh">#D4D4D8</color>
+    <color name="md_theme_surfaceContainerHighest">#E4E4E7</color>
+    <color name="md_theme_surfaceVariant">#F4F4F5</color>
+    <color name="md_theme_onSurface">#000000</color>
+    <color name="md_theme_onSurfaceVariant">#52525B</color>
+    <color name="md_theme_outline">#A1A1AA</color>
+    <color name="md_theme_outlineVariant">#E4E4E7</color>
 
-    <color name="md_theme_error">#DC2626</color>
+    <color name="md_theme_inverseSurface">#000000</color>
+    <color name="md_theme_inverseOnSurface">#FFFFFF</color>
+    <color name="md_theme_inversePrimary">#FFFFFF</color>
+    <color name="md_theme_heroDivider">#27272A</color>
+
+    <color name="qa_tile_bg">#000000</color>
+    <color name="qa_tile_stroke">#000000</color>
+    <color name="qa_tile_icon">#FFFFFF</color>
+
+    <color name="md_theme_error">#BA1A1A</color>
     <color name="md_theme_onError">#FFFFFF</color>
-    <color name="md_theme_errorContainer">#FEF2F2</color>
-    <color name="md_theme_onErrorContainer">#991B1B</color>
+    <color name="md_theme_errorContainer">#FFDAD6</color>
+    <color name="md_theme_onErrorContainer">#93000A</color>
 
-    <!-- Restrained Semantic Status Tokens (Light) -->
-    <color name="status_sent_bg">#ECFDF5</color>
-    <color name="status_sent_text">#047857</color>
+    <!-- Semantic Status Tokens (Light) -->
+    <color name="status_sent_bg">#D1FAE5</color>
+    <color name="status_sent_text">#064E3B</color>
 
-    <color name="status_pending_bg">#FFFBEB</color>
-    <color name="status_pending_text">#B45309</color>
+    <color name="status_pending_bg">#FEF3C7</color>
+    <color name="status_pending_text">#78350F</color>
 
-    <color name="status_failed_bg">#FEF2F2</color>
-    <color name="status_failed_text">#B91C1C</color>
+    <color name="status_failed_bg">#FEE2E2</color>
+    <color name="status_failed_text">#991B1B</color>
+    <color name="status_error_text">#B91C1C</color>
 
     <color name="status_ok">#059669</color>
-    <color name="status_ok_bg">#ECFDF5</color>
-    <color name="status_warn">#D97706</color>
-    <color name="status_warn_bg">#FFFBEB</color>
+    <color name="status_ok_bg">#D1FAE5</color>
+    <color name="status_warn">#B45309</color>
+    <color name="status_warn_bg">#FEF3C7</color>
 
     <!-- Credit Amount Tokens (Light) -->
     <color name="credit_amount">#059669</color>
-    <color name="credit_bg">#ECFDF5</color>
+    <color name="credit_bg">#D1FAE5</color>
 </resources>

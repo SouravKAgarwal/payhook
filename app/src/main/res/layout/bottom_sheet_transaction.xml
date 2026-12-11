@@ -33,12 +33,17 @@
                 android:id="@+id/tvSheetAmount"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
+                android:autoSizeMaxTextSize="32sp"
+                android:autoSizeMinTextSize="20sp"
+                android:autoSizeStepGranularity="1sp"
+                android:autoSizeTextType="uniform"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/credit_amount"
-                android:textSize="28sp"
-                tools:text="+₹1,850.00" />
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.PayHook.DisplayLgMobile"
+                android:textColor="?attr/colorOnSurface"
+                tools:text="₹1,850.00" />
 
             <LinearLayout
                 android:id="@+id/llSheetStatusBadge"
@@ -55,17 +60,16 @@
                     android:layout_width="6dp"
                     android:layout_height="6dp"
                     android:background="@drawable/bg_status_dot"
-                    android:backgroundTint="@color/status_sent_text" />
+                    android:backgroundTint="@color/status_ok" />
 
                 <TextView
                     android:id="@+id/tvSheetStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
-                    android:fontFamily="sans-serif-medium"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
                     android:textColor="@color/status_sent_text"
-                    android:textSize="12sp"
-                    tools:text="Captured" />
+                    tools:text="Synced" />
             </LinearLayout>
         </LinearLayout>
 
@@ -74,15 +78,16 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
+            android:fontFeatureSettings="tnum"
+            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
             android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="13sp"
             tools:text="03 Dec 2026, 07:42 PM" />
 
         <!-- Receipt Details Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="16dp"
             android:background="@drawable/bg_receipt_card"
             android:orientation="vertical"
             android:paddingHorizontal="14dp"
@@ -101,24 +106,23 @@
                     android:layout_width="108dp"
                     android:layout_height="wrap_content"
                     android:text="@string/sheet_label_sender"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp" />
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/tvSheetSender"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="sans-serif-medium"
                     android:gravity="end"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="14sp"
-                    tools:text="SUBASH DAS" />
+                    tools:text="Ananya Sharma" />
             </LinearLayout>
 
             <com.google.android.material.divider.MaterialDivider
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="1dp"
                 app:dividerColor="?attr/colorOutlineVariant" />
 
             <!-- UPI Ref (UTR) -->
@@ -134,19 +138,18 @@
                     android:layout_width="108dp"
                     android:layout_height="wrap_content"
                     android:text="@string/sheet_label_utr"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp" />
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/tvSheetUtr"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="monospace"
                     android:gravity="end"
+                    android:textAppearance="@style/TextAppearance.PayHook.MonoMd"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="13.5sp"
-                    tools:text="629717080596" />
+                    tools:text="434219881044" />
 
                 <ImageButton
                     android:id="@+id/btnCopyUtr"
@@ -162,10 +165,10 @@
 
             <com.google.android.material.divider.MaterialDivider
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="1dp"
                 app:dividerColor="?attr/colorOutlineVariant" />
 
-            <!-- Source -->
+            <!-- Received on (Device Name) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -177,20 +180,19 @@
                 <TextView
                     android:layout_width="108dp"
                     android:layout_height="wrap_content"
-                    android:text="@string/sheet_label_source"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:textSize="13sp" />
+                    android:text="@string/sheet_label_device"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <TextView
                     android:id="@+id/tvSheetSource"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="sans-serif-medium"
                     android:gravity="end"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="14sp"
-                    tools:text="Paytm for Business" />
+                    tools:text="Owner Pixel 8" />
             </LinearLayout>
 
             <!-- Matched Order -->
@@ -204,7 +206,7 @@
 
                 <com.google.android.material.divider.MaterialDivider
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="1dp"
                     app:dividerColor="?attr/colorOutlineVariant" />
 
                 <LinearLayout
@@ -219,18 +221,17 @@
                         android:layout_width="108dp"
                         android:layout_height="wrap_content"
                         android:text="@string/sheet_label_order"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <TextView
                         android:id="@+id/tvSheetOrder"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:fontFamily="sans-serif-medium"
                         android:gravity="end"
+                        android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
                         android:textColor="@color/credit_amount"
-                        android:textSize="14sp"
                         tools:text="#AUR-1042" />
                 </LinearLayout>
             </LinearLayout>
@@ -245,7 +246,7 @@
 
                 <com.google.android.material.divider.MaterialDivider
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="1dp"
                     app:dividerColor="?attr/colorOutlineVariant" />
 
                 <LinearLayout
@@ -260,23 +261,24 @@
                         android:layout_width="108dp"
                         android:layout_height="wrap_content"
                         android:text="@string/sheet_label_retries"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:textSize="13sp" />
+                        android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
 
                     <TextView
                         android:id="@+id/tvSheetRetries"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
                         android:gravity="end"
+                        android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
                         android:textColor="?attr/colorOnSurface"
-                        android:textSize="14sp"
                         tools:text="2" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Error Banner (only for real webhook failures) -->
+        <!-- Error Banner -->
         <LinearLayout
             android:id="@+id/rowSheetError"
             android:layout_width="match_parent"
@@ -284,30 +286,28 @@
             android:layout_marginTop="12dp"
             android:background="@drawable/bg_status_failed"
             android:orientation="vertical"
-            android:padding="12dp"
+            android:padding="14dp"
             android:visibility="gone"
             tools:visibility="visible">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="sans-serif-medium"
                 android:text="@string/sheet_label_error"
-                android:textColor="@color/status_failed_text"
-                android:textSize="12sp" />
+                android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                android:textColor="@color/status_failed_text" />
 
             <TextView
                 android:id="@+id/tvSheetError"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:fontFamily="monospace"
+                android:textAppearance="@style/TextAppearance.PayHook.MonoSm"
                 android:textColor="@color/status_failed_text"
-                android:textSize="12sp"
                 tools:text="HTTP 502 Bad Gateway" />
         </LinearLayout>
 
-        <!-- Actions -->
+        <!-- Pill Actions -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -317,14 +317,17 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnSheetRetry"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
-                android:layout_marginEnd="10dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingVertical="10dp"
                 android:text="@string/btn_retry_now"
+                android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
                 android:visibility="gone"
-                app:cornerRadius="12dp"
+                app:cornerRadius="999dp"
                 app:icon="@drawable/ic_replay"
                 tools:visibility="visible" />
 
@@ -332,12 +335,15 @@
                 android:id="@+id/btnSheetClose"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
-                android:layout_height="46dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
+                android:minHeight="44dp"
+                android:paddingVertical="10dp"
                 android:text="@string/btn_close"
-                app:cornerRadius="12dp" />
+                android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
+                app:cornerRadius="999dp" />
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

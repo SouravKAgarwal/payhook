@@ -9,8 +9,8 @@
             <InsightsFilterSettings>
               <option name="connection">
                 <ConnectionSetting>
-                  <option name="appId" value="com.codily.paymentwebhook" />
-                  <option name="mobileSdkAppId" value="1:299616560093:android:72b71575021038d5bf8c34" />
+                  <option name="appId" value="com.codily.payhook" />
+                  <option name="mobileSdkAppId" value="1:299616560093:android:240a9a32cfac5c62bf8c34" />
                   <option name="projectId" value="payhook-shared-20261203" />
                   <option name="projectNumber" value="299616560093" />
                 </ConnectionSetting>
