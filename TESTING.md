@@ -15,7 +15,7 @@ Latest verified run on `main`:
   - `Phase3ViewModelTest`, `TransactionParserAndWebhookTest` (parser & notification extraction)
   - `Phase4DesignSystemAndDiagnosticsTest`, `Phase4PairingTest` (token normalization, SHA-256 hashing, 5-min expiry, non-OWNER validation, idempotent same-UID claim rules)
   - `Phase5And6HardeningTest`, `Phase5DevicesTest` (device classification, `REVOKED` / `EXPIRED` states, pending sync progress)
-  - `Phase6UpiQrTest` (`UpiUriBuilder` optional/fixed amount & official base URI preservation, `BigDecimal` validation, `UpiQrImageDecoder`, ZXing round-trip, `QrViewModel` owner `shared_qr` sync → connected devices, Share PNG without `"Open Amount"` pill, zero-transaction-on-QR assertion)
+  - `Phase6UpiQrTest` (`UpiUriBuilder` optional/fixed amount & official base URI preservation, `BigDecimal` validation, `UpiQrImageDecoder`, ZXing round-trip, amount-free owner `shared_qr` sync and legacy amount handling, Share PNG without `"Open Amount"` pill, zero-transaction-on-QR assertion)
   - `Phase7RedesignTest` (greeting by hour, `HomeViewModel` merchant subtitle, `ActivityViewModel` date/source filters, `SettingsViewModel` merchant/retention state)
   - `Phase8RegressionAndSyncTest` (`FirebaseSyncWorker.syncPendingBatch` offline flush, transient retry, revoked stop-retry, `14`/`30`-day retention, v8 → v9 `merchant_profile.base_upi_uri` upgrade)
 - `:app:compileDebugAndroidTestKotlin`: compiled cleanly (`ExampleInstrumentedTest.kt` on-device v5→v8 SQLite upgrade & queue tests require a connected Android device/emulator)

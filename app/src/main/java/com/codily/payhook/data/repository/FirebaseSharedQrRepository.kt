@@ -8,6 +8,7 @@ import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.qr.QrSourceType
 import com.codily.payhook.domain.qr.SharedQrRecord
 import com.codily.payhook.domain.qr.SharedQrRepository
+import com.codily.payhook.domain.qr.UpiUriBuilder
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
@@ -37,25 +38,34 @@ class FirebaseSharedQrRepository @Inject constructor(
             deviceId: String,
             deviceName: String,
         ): Map<String, Any> {
+            val sharedQr = UpiUriBuilder.validateAndBuild(
+                rawUpiId = record.upiId,
+                rawPayeeName = record.payeeName,
+                rawAmount = "",
+                rawNote = record.note,
+                baseUpiUri = record.baseUpiUri ?: record.upiUri,
+            )
+            require(sharedQr.isValid) { "Cannot share an invalid merchant QR" }
+            val sharedUri = requireNotNull(sharedQr.uri) { "Cannot share a merchant QR without a URI" }
+            val sharedRequest = requireNotNull(sharedQr.request) { "Cannot share a merchant QR without payment details" }
             val map = linkedMapOf<String, Any>(
                 "ownerUid" to ownerUid,
-                "upiId" to record.upiId.trim(),
-                "payeeName" to record.payeeName.trim().take(80),
-                "upiUri" to record.upiUri.trim().take(2048),
-                "sourceType" to record.sourceType.name,
-                "isSignedQr" to record.isSignedQr,
+                "upiId" to sharedRequest.upiId.trim(),
+                "payeeName" to sharedRequest.payeeName.trim().take(80),
+                "upiUri" to sharedUri.trim().take(2048),
+                "sourceType" to sharedRequest.sourceType.name,
+                "isSignedQr" to sharedRequest.isSignedQr,
                 "updatedByDeviceId" to deviceId,
                 "updatedByDeviceName" to deviceName.take(60),
                 "updatedAt" to (if (record.updatedAt > 0L) record.updatedAt else System.currentTimeMillis()),
             )
-            record.baseUpiUri?.trim()?.takeIf { it.startsWith("upi://pay?") && it.length <= 2048 }?.let {
+            sharedUri.takeIf {
+                sharedRequest.sourceType == QrSourceType.UPLOADED && it.length <= 2048
+            }?.let {
                 map["baseUpiUri"] = it
             }
-            record.note?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            sharedRequest.note?.trim()?.takeIf { it.isNotEmpty() }?.let {
                 map["note"] = it.take(80)
-            }
-            record.amountMinor?.takeIf { it > 0L }?.let {
-                map["amountMinor"] = it
             }
             return map
         }

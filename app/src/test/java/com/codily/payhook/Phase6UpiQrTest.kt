@@ -9,6 +9,7 @@ import com.codily.payhook.core.sharing.QrShareManager
 import com.codily.payhook.data.qr.MerchantProfileRepository
 import com.codily.payhook.data.qr.UpiQrImageDecoder
 import com.codily.payhook.data.qr.ZxingQrGenerator
+import com.codily.payhook.data.repository.FirebaseSharedQrRepository
 import com.codily.payhook.domain.qr.QrSourceType
 import com.codily.payhook.domain.qr.SharedQrRecord
 import com.codily.payhook.domain.qr.SharedQrRepository
@@ -173,6 +174,28 @@ class Phase6UpiQrTest {
     }
 
     @Test
+    fun `shared QR payload strips amount from URI and base URI`() {
+        val fixedUri = "upi://pay?pa=shop@okaxis&pn=Shop&am=500.00&cu=INR"
+        val payload = FirebaseSharedQrRepository.toPayloadMap(
+            record = SharedQrRecord(
+                ownerUid = "owner-1",
+                upiId = "shop@okaxis",
+                payeeName = "Shop",
+                upiUri = fixedUri,
+                baseUpiUri = fixedUri,
+                amountMinor = 50000L,
+            ),
+            ownerUid = "owner-1",
+            deviceId = "device-1",
+            deviceName = "Device",
+        )
+
+        assertFalse((payload["upiUri"] as String).contains("am="))
+        assertFalse((payload["baseUpiUri"] as String).contains("am="))
+        assertFalse(payload.containsKey("amountMinor"))
+    }
+
+    @Test
     fun `zxingQrGenerator and image decoder round-trip standard and dark poster QRs`() {
         assertNull(ZxingQrGenerator().generate("", 512))
         assertNull(ZxingQrGenerator().generate("upi://pay?pa=shop@upi&pn=Shop&cu=INR", 0))
@@ -222,12 +245,14 @@ class Phase6UpiQrTest {
         assertTrue(fakeShared.publishedHistory.isNotEmpty())
         assertEquals(officialPayload, fakeShared.state.value?.upiUri)
 
-        // Owner sets fixed amount ₹500 -> synced to shared_qr cleanly
+        // Owner's fixed amount changes only this device's QR and is never published.
+        val publishedQrCount = fakeShared.publishedHistory.size
         ownerVm.onPresetAmountClicked("500")
         advanceUntilIdle()
         assertEquals("500.00", ownerVm.uiState.value.formattedAmount)
-        assertTrue(fakeShared.state.value?.upiUri?.contains("am=500.00") == true)
-        assertEquals(50000L, fakeShared.state.value?.amountMinor)
+        assertFalse(fakeShared.state.value?.upiUri?.contains("am=") == true)
+        assertNull(fakeShared.state.value?.amountMinor)
+        assertEquals(publishedQrCount, fakeShared.publishedHistory.size)
 
         // Connected non-owner device (RELAY/VIEWER) observes shared_qr live in read-only mode
         val viewerDb = TransactionQueueDb.createForTest(context, "phase6_qr_viewer_test.db")
@@ -239,11 +264,20 @@ class Phase6UpiQrTest {
         assertTrue(viewerVm.uiState.value.isReadOnlySharedQr)
         assertEquals("Sunrise Cafe", viewerVm.uiState.value.payeeName)
         assertEquals("cafe@okicici", viewerVm.uiState.value.upiId)
-        assertEquals("500.00", viewerVm.uiState.value.formattedAmount)
-        assertEquals(fakeShared.state.value?.upiUri, viewerVm.uiState.value.upiUri)
+        assertNull(viewerVm.uiState.value.formattedAmount)
+        assertFalse(viewerVm.uiState.value.upiUri?.contains("am=") == true)
         assertNotNull(viewerVm.uiState.value.qrBitmap)
 
-        // Owner clears amount -> connected device updates cleanly
+        // Legacy synchronized amounts are ignored, including amounts embedded in old QR URIs.
+        fakeShared.state.value = fakeShared.state.value?.copy(
+            upiUri = "upi://pay?pa=cafe@okicici&pn=Sunrise%20Cafe&am=500.00&cu=INR",
+            amountMinor = 50000L,
+        )
+        advanceUntilIdle()
+        assertNull(viewerVm.uiState.value.formattedAmount)
+        assertFalse(viewerVm.uiState.value.upiUri?.contains("am=") == true)
+
+        // Owner clearing its local amount does not change the QR shared with connected devices.
         ownerVm.resetAmount()
         advanceUntilIdle()
         assertNull(ownerVm.uiState.value.formattedAmount)

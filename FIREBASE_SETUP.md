@@ -74,13 +74,14 @@ ecosystems/
       upiUri: "upi://pay?..."
       baseUpiUri: "upi://pay?..."
       note: "<optional>"
-      amountMinor: <optionalPaiseLong>
       sourceType: "UPLOADED" | "GENERATED"
       isSignedQr: <boolean>
       updatedByDeviceId: "<DEVICE_ID>"
       updatedByDeviceName: "<Device Name>"
       updatedAt: <epochMs>
 ```
+
+`shared_qr` contains the amount-free merchant QR only. Older `amountMinor` fields are ignored by clients and omitted by new writes.
 
 Legacy paths (`pairing_codes`, `pairing_tokens`, `rate_limits`) are permanently locked (`.read: false`, `.write: false`) in `database.rules.json`.
 

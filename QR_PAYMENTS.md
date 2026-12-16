@@ -13,7 +13,7 @@ PayHook's central **Collect** tab (`tab_collect.xml`, accessible via bottom navi
 - **`data/qr/ZxingQrGenerator.kt`:** Renders URIs into high-contrast black-on-white ZXing `Bitmap` QR matrices (`EncodeHintType.ERROR_CORRECTION = M`, quiet-zone margin `4`).
 - **`data/qr/MerchantProfileRepository.kt` & `data/repository/FirebaseSharedQrRepository.kt`:**
   - Owner persists merchant UPI ID, payee name, optional note, and `base_upi_uri` locally in SQLite (`payhook.db` table `merchant_profile`, v9).
-  - When signed in as Ecosystem Owner, active QR updates publish to `ecosystems/{ownerUid}/shared_qr` so connected `RELAY` and `VIEWER` devices receive the store's live QR automatically (read-only on non-owner devices).
+  - When signed in as Ecosystem Owner, the merchant QR publishes to `ecosystems/{ownerUid}/shared_qr` so connected `RELAY` and `VIEWER` devices receive it automatically (read-only on non-owner devices). Fixed amounts remain local to the device and are never included in the shared QR payload.
 - **`core/sharing/QrShareManager.kt`:**
   - **Share PNG:** Renders a clean share card (Payee Name, UPI ID, crisp QR bitmap, optional `₹amount` pill **only when an amount is specified**—no `"Open Amount UPI QR"` pill), writes temporarily to `cacheDir/qr_shares/`, and opens Android Sharesheet via `FileProvider`.
   - **Save Image:** Uses scoped `MediaStore.Images.Media` (`RELATIVE_PATH = Pictures/PayHook`) on Android 10+ (API 29+) or app-scoped external `DIRECTORY_PICTURES/PayHook` on API 26–28.
@@ -28,6 +28,7 @@ PayHook's central **Collect** tab (`tab_collect.xml`, accessible via bottom navi
   upi://pay?pa=merchant@okicici&pn=Merchant%20Name&am=500.00&cu=INR
   ```
   (with `&tn=...` appended only when an optional payment note is non-blank)
+- A fixed amount changes only the current device's generated QR. Connected devices receive the merchant QR without an amount, including when reading older shared records that contained a fixed amount.
 
 ## Important Product Boundary
 

@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.math.BigDecimal
 import javax.inject.Inject
 
 private data class QrCombinedInputs(
@@ -214,40 +213,40 @@ class QrViewModel private constructor(
         }
         lastRemoteSharedUri = sharedQr.upiUri
 
-        val resolvedUri: String
-        val resolvedFormattedAmount: String?
-        val resolvedAmountInput: String
-        val resolvedIsSigned: Boolean
+        val openAmountQr = UpiUriBuilder.validateAndBuild(
+            rawUpiId = sharedQr.upiId,
+            rawPayeeName = sharedQr.payeeName,
+            rawAmount = "",
+            rawNote = sharedQr.note,
+            baseUpiUri = sharedQr.baseUpiUri ?: sharedQr.upiUri,
+        )
+        val openAmountRequest = openAmountQr.request
+        val openAmountUri = openAmountQr.uri
+        if (!openAmountQr.isValid || openAmountRequest == null || openAmountUri == null) {
+            _uiState.update {
+                QrUiState(
+                    isProfileLoaded = true,
+                    isPairedDevice = true,
+                    connectedDeviceCount = snap.deviceCount,
+                    validationErrors = openAmountQr.errors,
+                )
+            }
+            return
+        }
 
-        if (effectiveOverride != null) {
-            val built = UpiUriBuilder.validateAndBuild(
+        val localQr = effectiveOverride?.let { amount ->
+            UpiUriBuilder.validateAndBuild(
                 rawUpiId = sharedQr.upiId,
                 rawPayeeName = sharedQr.payeeName,
-                rawAmount = effectiveOverride,
+                rawAmount = amount,
                 rawNote = sharedQr.note,
-                baseUpiUri = sharedQr.baseUpiUri ?: sharedQr.upiUri,
-            )
-            if (built.isValid && built.uri != null && built.request != null) {
-                resolvedUri = built.uri
-                resolvedFormattedAmount = built.formattedAmount
-                resolvedAmountInput = built.formattedAmount.orEmpty()
-                resolvedIsSigned = built.request.isSignedQr
-            } else {
-                resolvedUri = sharedQr.upiUri
-                resolvedFormattedAmount = sharedQr.amountMinor?.takeIf { it > 0L }?.let {
-                    BigDecimal.valueOf(it, 2).toPlainString()
-                }
-                resolvedAmountInput = resolvedFormattedAmount.orEmpty()
-                resolvedIsSigned = sharedQr.isSignedQr
-            }
-        } else {
-            resolvedUri = sharedQr.upiUri
-            resolvedFormattedAmount = sharedQr.amountMinor?.takeIf { it > 0L }?.let {
-                BigDecimal.valueOf(it, 2).toPlainString()
-            }
-            resolvedAmountInput = resolvedFormattedAmount.orEmpty()
-            resolvedIsSigned = sharedQr.isSignedQr
+                baseUpiUri = openAmountUri,
+            ).takeIf { it.isValid && it.uri != null && it.request != null }
         }
+        val resolvedUri = localQr?.uri ?: openAmountUri
+        val resolvedFormattedAmount = localQr?.formattedAmount
+        val resolvedAmountInput = localQr?.formattedAmount ?: effectiveOverride.orEmpty()
+        val resolvedIsSigned = localQr?.request?.isSignedQr ?: openAmountRequest.isSignedQr
 
         _uiState.update {
             QrUiState(
@@ -255,7 +254,7 @@ class QrViewModel private constructor(
                 upiId = sharedQr.upiId,
                 payeeName = sharedQr.payeeName,
                 defaultNote = sharedQr.note.orEmpty(),
-                baseUpiUri = sharedQr.baseUpiUri,
+                baseUpiUri = openAmountUri,
                 sourceType = sharedQr.sourceType,
                 isSignedQr = resolvedIsSigned,
                 amountInput = resolvedAmountInput,
@@ -370,23 +369,33 @@ class QrViewModel private constructor(
 
         val ownerUid = snap.ownerUid
         if (snap.isOwner && !snap.isPairedUser && !ownerUid.isNullOrBlank()) {
-            val sig = "${ownerUid}|${built.uri}|${built.request.sourceType.name}"
+            val sharedBuild = UpiUriBuilder.validateAndBuild(
+                rawUpiId = profile.upiId,
+                rawPayeeName = profile.payeeName,
+                rawAmount = "",
+                rawNote = inputs.noteInput,
+                baseUpiUri = profile.baseUpiUri,
+            )
+            val sharedRequest = sharedBuild.request
+            val sharedUri = sharedBuild.uri
+            if (!sharedBuild.isValid || sharedRequest == null || sharedUri == null) return
+
+            val sig = "${ownerUid}|$sharedUri|${sharedRequest.sourceType.name}"
             if (sig != lastPublishedSignature) {
-                // Brief debounce prevents redundant Firebase writes while typing digits
+                // Brief debounce prevents redundant Firebase writes while merchant QR details change
                 delay(300L)
                 _uiState.update { it.copy(isSyncingToDevices = true) }
                 syncStateFlow.value = syncStateFlow.value.copy(isSyncing = true)
 
                 val record = SharedQrRecord(
                     ownerUid = ownerUid,
-                    upiId = built.request.upiId,
-                    payeeName = built.request.payeeName,
-                    upiUri = built.uri,
-                    baseUpiUri = built.request.baseUpiUri,
-                    note = built.request.note,
-                    amountMinor = built.request.amountMinor,
-                    sourceType = built.request.sourceType,
-                    isSignedQr = built.request.isSignedQr,
+                    upiId = sharedRequest.upiId,
+                    payeeName = sharedRequest.payeeName,
+                    upiUri = sharedUri,
+                    baseUpiUri = sharedRequest.baseUpiUri,
+                    note = sharedRequest.note,
+                    sourceType = sharedRequest.sourceType,
+                    isSignedQr = sharedRequest.isSignedQr,
                     updatedByDeviceId = snap.myDeviceId,
                     updatedByDeviceName = snap.myDeviceName,
                     updatedAt = System.currentTimeMillis(),

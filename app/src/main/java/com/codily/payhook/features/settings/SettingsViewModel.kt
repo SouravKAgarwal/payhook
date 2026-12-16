@@ -214,7 +214,7 @@ class SettingsViewModel @Inject constructor(
                     val built = UpiUriBuilder.validateAndBuild(
                         rawUpiId = saved.upiId,
                         rawPayeeName = saved.payeeName,
-                        rawAmount = parsed?.formattedAmount,
+                        rawAmount = "",
                         rawNote = saved.defaultNote,
                         baseUpiUri = saved.baseUpiUri,
                     )
@@ -227,7 +227,6 @@ class SettingsViewModel @Inject constructor(
                                 upiUri = built.uri,
                                 baseUpiUri = built.request.baseUpiUri,
                                 note = built.request.note,
-                                amountMinor = built.request.amountMinor,
                                 sourceType = if (parsed != null) QrSourceType.UPLOADED else QrSourceType.GENERATED,
                                 isSignedQr = built.request.isSignedQr,
                                 updatedByDeviceId = snap.myDeviceId,
