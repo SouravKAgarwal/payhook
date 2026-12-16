@@ -40,6 +40,7 @@ class KeepAliveService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var connectivityManager: ConnectivityManager
     private var networkCallbackRegistered = false
+    private var updateObserver: SharedObserverHandle? = null
 
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -86,6 +87,9 @@ class KeepAliveService : Service() {
             transactionRepository.pruneOldTransactions(SecurePrefs.getRetentionDays(this@KeepAliveService))
         }
         FirebaseSyncScheduler.enqueuePendingSync(applicationContext)
+        if (updateObserver == null) {
+            updateObserver = AppUpdateManager.observeUpdates(applicationContext) { }
+        }
 
         return START_STICKY
     }
@@ -99,6 +103,8 @@ class KeepAliveService : Service() {
             }
             networkCallbackRegistered = false
         }
+        AppUpdateManager.removeObserver(updateObserver)
+        updateObserver = null
         serviceScope.cancel()
         super.onDestroy()
     }

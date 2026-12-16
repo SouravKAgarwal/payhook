@@ -34,6 +34,7 @@ object SecurePrefs {
     private const val KEY_PAIRED_CODE = "paired_code"
     private const val KEY_PAIRED_OWNER_UID = "paired_owner_uid"
     private const val KEY_RETENTION_DAYS = "local_retention_days"
+    private const val KEY_LAST_NOTIFIED_UPDATE_VERSION = "last_notified_update_version_code"
 
     @Volatile
     private var legacyWebhookCleaned = false
@@ -172,6 +173,15 @@ object SecurePrefs {
         }
         appPrefs(context.applicationContext).edit(commit = true) {
             putInt(KEY_RETENTION_DAYS, safeDays)
+        }
+    }
+
+    fun getLastNotifiedUpdateVersionCode(context: Context): Long =
+        appPrefs(context.applicationContext).getLong(KEY_LAST_NOTIFIED_UPDATE_VERSION, -1L)
+
+    fun setLastNotifiedUpdateVersionCode(context: Context, versionCode: Long) {
+        appPrefs(context.applicationContext).edit(commit = true) {
+            putLong(KEY_LAST_NOTIFIED_UPDATE_VERSION, versionCode)
         }
     }
 

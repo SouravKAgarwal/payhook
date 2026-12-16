@@ -1,13 +1,19 @@
 package com.codily.payhook
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.textfield.TextInputLayout
 import org.robolectric.Shadows.shadowOf
@@ -15,6 +21,7 @@ import org.robolectric.shadows.ShadowDialog
 import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.databinding.ActivityMainBinding
 import com.codily.payhook.databinding.IncludeConnectedOwnerCardBinding
+import com.codily.payhook.databinding.IncludeConnectedPairingDrawerBinding
 import com.codily.payhook.databinding.IncludeQrPreviewBinding
 import com.codily.payhook.databinding.IncludeSettingsAlertsBinding
 import com.codily.payhook.databinding.IncludeTransactionsHeaderBinding
@@ -380,6 +387,228 @@ class UiFlowsAndRedesignTest {
         assertEquals("Phone · Pixel 8", devicesBinding.tvThisDeviceModel.text.toString())
         assertEquals(View.VISIBLE, ownerCardBinding.btnDisconnectStore.visibility)
         assertEquals(View.GONE, ownerCardBinding.btnOwnerAccountAction.visibility)
+    }
+
+    @Test
+    fun `home tab renders up to 5 recent transactions and 5 loading skeletons`() {
+        val homeBinding = TabHomeBinding.inflate(LayoutInflater.from(activity))
+        val controller = HomeTabController(
+            context = activity,
+            binding = homeBinding,
+            onNavigateTab = {},
+            onJumpToMissingSetup = {},
+            onOpenCollect = {},
+            onOpenConnectedDevices = {},
+            onExportLogs = {},
+            onTransactionClick = {},
+            onUpdateActionClick = {},
+        ).apply { bind() }
+
+        controller.showLoading()
+        // 5 skeletons + 4 MaterialDividers = 9 child views
+        assertEquals(9, homeBinding.llHomeRecentList.childCount)
+
+        val now = System.currentTimeMillis()
+        val transactions = (1..7).map { index ->
+            DisplayTransaction(
+                stableId = "tx_$index",
+                amount = 100.0 * index,
+                senderName = "Sender $index",
+                sourceApp = "Paytm",
+                upiRefNumber = "41234567890$index",
+                status = TransactionQueueDb.CAPTURE_CAPTURED,
+                createdAt = now - index * 60_000L,
+                deviceName = "Counter 1",
+                deviceId = "DEV-1",
+                isLocal = true,
+                amountMinor = 100_00L * index,
+                captureStatus = TransactionQueueDb.CAPTURE_CAPTURED,
+                syncStatus = TransactionQueueDb.SYNC_SYNCED,
+            )
+        }
+
+        controller.render(HomeUiState(mergedTransactions = transactions, isOnline = true))
+        // 5 rows + 4 MaterialDividers = 9 children
+        assertEquals(9, homeBinding.llHomeRecentList.childCount)
+        assertEquals("Sender 1", homeBinding.llHomeRecentList.getChildAt(0).findViewById<TextView>(R.id.tvRecentSender).text.toString())
+        assertEquals("Sender 5", homeBinding.llHomeRecentList.getChildAt(8).findViewById<TextView>(R.id.tvRecentSender).text.toString())
+    }
+
+    @Test
+    fun `voice payment alert converts numbers to full words instead of year or digits`() {
+        assertEquals(
+            "Received one thousand eight hundred forty rupees from Rahul",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(1840.0, "Rahul"),
+        )
+        assertEquals(
+            "Received forty thousand rupees from Priya",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(40000.0, "Priya"),
+        )
+        assertEquals(
+            "Received one rupee from Aman",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(1.0, "Aman"),
+        )
+        assertEquals(
+            "Received one hundred twenty five rupees and fifty paise from Dev",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(125.50, "Dev"),
+        )
+        assertEquals(
+            "Received one lakh fifty thousand rupees from Store",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(150000.0, "Store"),
+        )
+        assertEquals(
+            "Received fifty paise from Ravi",
+            PaymentAlertNotifier.buildPaymentSpeechUtterance(0.50, "Ravi"),
+        )
+    }
+
+    @Test
+    fun `payment notification formats exact two lines with and without UTR`() {
+        val (titleWithUtr, bodyWithUtr) = PaymentAlertNotifier.buildNotificationTitleAndBody(
+            context = activity,
+            amount = 1840.0,
+            senderName = "Rahul",
+            deviceName = "Counter 1",
+            utr = "412345678901",
+        )
+        assertEquals("Received ₹1,840.00 from Rahul", titleWithUtr)
+        assertEquals("Deposited in Counter 1's account with UTR 412345678901", bodyWithUtr)
+
+        val (titleNoUtr, bodyNoUtr) = PaymentAlertNotifier.buildNotificationTitleAndBody(
+            context = activity,
+            amount = 500.0,
+            senderName = "ABC",
+            deviceName = "Sourav",
+            utr = null,
+        )
+        assertEquals("Received ₹500.00 from ABC", titleNoUtr)
+        assertEquals("Deposited in Sourav's account", bodyNoUtr)
+    }
+
+    @Test
+    fun `app update notification fires once per version code and opens home`() {
+        shadowOf(activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        SecurePrefs.setLastNotifiedUpdateVersionCode(activity, -1L)
+
+        val updateV10 = AppUpdateInfo(
+            latestVersionCode = 999_001L,
+            latestVersionName = "9.9.1",
+            minSupportedVersionCode = 1L,
+            apkUrl = "https://example.com/payhook-v991.apk",
+            sha256 = "a".repeat(64),
+            releaseNotes = "Voice alert improvements",
+        )
+        assertTrue(AppUpdateManager.maybeNotifyUpdateAvailable(activity, updateV10))
+        // Second trigger for same versionCode must be deduplicated
+        assertFalse(AppUpdateManager.maybeNotifyUpdateAvailable(activity, updateV10))
+
+        val nm = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val posted = shadowOf(nm).getNotification(2002)
+        assertEquals("Update available · v9.9.1", posted.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Voice alert improvements", posted.extras.getString(Notification.EXTRA_TEXT))
+
+        val updateV11 = updateV10.copy(latestVersionCode = 999_002L, latestVersionName = "9.9.2")
+        assertTrue(AppUpdateManager.maybeNotifyUpdateAvailable(activity, updateV11))
+    }
+
+    @Test
+    fun `redesigned pairing sheet uses bottom sheet role cards, qr stage, and join-admin switcher`() {
+        var createdRole: String? = null
+        val devicesBinding = ScreenConnectedDevicesBinding.inflate(LayoutInflater.from(activity))
+        val ownerCardBinding = IncludeConnectedOwnerCardBinding.bind(devicesBinding.root.findViewById(R.id.cardOwnerAccount))
+        val controller = ConnectedDevicesController(
+            activity = activity,
+            binding = devicesBinding,
+            onBack = {},
+            onCreatePairingToken = { name, role, cb ->
+                createdRole = role
+                cb(
+                    Result.success(
+                        ConnectedDeviceItem(
+                            deviceId = "DEV-NEW",
+                            deviceName = name,
+                            model = "Pixel 8",
+                            role = role,
+                            status = "PENDING",
+                            pairingCode = "PHK842910",
+                            ownerUid = "owner-1",
+                        )
+                    )
+                )
+            },
+            onClaimPairingToken = { _, _, _ -> },
+            onSignInOwner = { _, _, _, _ -> },
+            onSignOutOwner = {},
+            onDisconnectStore = {},
+            onRenameDevice = { _, _, _ -> },
+            onUpdateDeviceRole = { _, _, _ -> },
+            onRevokeDevice = { _, _ -> },
+            onSetPublishEnabled = {},
+            onClearSharedFeed = {},
+            onScanPairingQr = {},
+        ).apply { bind() }
+
+        // 1. Owner flow: form -> role card -> generated QR stage -> invite another
+        controller.render(
+            DevicesUiState(
+                isLoading = false,
+                myDeviceId = "DEV-OWNER",
+                myDeviceName = "Main Counter",
+                isOwner = true,
+            )
+        )
+        devicesBinding.btnPairDevice.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val ownerSheet = ShadowDialog.getLatestDialog() as BottomSheetDialog
+        val sheetContainer = ownerSheet.findViewById<android.view.ViewGroup>(
+            com.google.android.material.R.id.design_bottom_sheet
+        )!!
+        val drawerBinding = IncludeConnectedPairingDrawerBinding.bind(sheetContainer.getChildAt(0))
+
+        assertEquals(View.VISIBLE, drawerBinding.layoutOwnerAddDevice.visibility)
+        assertEquals(View.VISIBLE, drawerBinding.layoutInviteForm.visibility)
+        assertEquals(View.GONE, drawerBinding.layoutGeneratedCodeBox.visibility)
+
+        drawerBinding.cardRoleViewer.performClick()
+        drawerBinding.etNewDeviceName.setText("Counter 2")
+        drawerBinding.btnGeneratePairingCode.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("VIEWER", createdRole)
+        assertEquals(View.GONE, drawerBinding.layoutInviteForm.visibility)
+        assertEquals(View.VISIBLE, drawerBinding.layoutGeneratedCodeBox.visibility)
+        assertEquals("Invite ready for Counter 2", drawerBinding.tvInvitedDeviceSummary.text.toString())
+
+        drawerBinding.btnCreateAnotherInvite.performClick()
+        assertEquals(View.VISIBLE, drawerBinding.layoutInviteForm.visibility)
+        assertEquals(View.GONE, drawerBinding.layoutGeneratedCodeBox.visibility)
+        ownerSheet.dismiss()
+
+        // 2. Signed-out flow: Join Store vs Admin Sign In tabs
+        controller.render(
+            DevicesUiState(
+                isLoading = false,
+                myDeviceId = "DEV-TEAM",
+                myDeviceName = "Staff Phone",
+                isOwner = false,
+                isPairedUser = false,
+            )
+        )
+        devicesBinding.btnPairDevice.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, drawerBinding.layoutOwnerSignInForm.visibility)
+        assertEquals(View.VISIBLE, drawerBinding.layoutJoinStoreSection.visibility)
+        assertEquals(View.GONE, drawerBinding.layoutAdminSignInSection.visibility)
+
+        drawerBinding.segAdminSignIn.performClick()
+        assertEquals(View.GONE, drawerBinding.layoutJoinStoreSection.visibility)
+        assertEquals(View.VISIBLE, drawerBinding.layoutAdminSignInSection.visibility)
+        ownerSheet.dismiss()
+
+        ownerCardBinding.btnOwnerAccountAction.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, drawerBinding.layoutAdminSignInSection.visibility)
     }
 
     @Suppress("DiscouragedApi")

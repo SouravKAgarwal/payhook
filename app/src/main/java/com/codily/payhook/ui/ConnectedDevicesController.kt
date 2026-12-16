@@ -3,14 +3,14 @@ package com.codily.payhook.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.View
 import android.widget.EditText
 import android.widget.PopupMenu
-import android.widget.ScrollView
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.codily.payhook.ConnectedDeviceAdapter
 import com.codily.payhook.ConnectedDeviceItem
@@ -20,6 +20,9 @@ import com.codily.payhook.R
 import com.codily.payhook.databinding.IncludeConnectedPairingDrawerBinding
 import com.codily.payhook.databinding.ScreenConnectedDevicesBinding
 import com.codily.payhook.features.devices.DevicesUiState
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 
@@ -44,7 +47,9 @@ class ConnectedDevicesController(
     private var lastState: DevicesUiState = DevicesUiState()
     private var scannedPairingPayload: String? = null
     private val pairingBinding = IncludeConnectedPairingDrawerBinding.inflate(activity.layoutInflater)
-    private var pairingDialog: AlertDialog? = null
+    private var pairingDialog: BottomSheetDialog? = null
+    private var selectedInviteRole: String = "RELAY"
+    private var adminSignInTabSelected: Boolean = false
 
     private val deviceAdapter = ConnectedDeviceAdapter(
         onRoleClick = { device -> showChangeDeviceRoleDialog(device) },
@@ -60,22 +65,36 @@ class ConnectedDevicesController(
         val drawer = pairingBinding
         val ownerCard = binding.cardOwnerAccount
 
+        drawer.btnPairingClose.setOnClickListener { dismissPairingDialog() }
+        drawer.cardRoleRelay.setOnClickListener { selectInviteRole("RELAY") }
+        drawer.cardRoleViewer.setOnClickListener { selectInviteRole("VIEWER") }
+        drawer.segJoinStore.setOnClickListener { selectNonOwnerTab(adminTab = false) }
+        drawer.segAdminSignIn.setOnClickListener { selectNonOwnerTab(adminTab = true) }
+        drawer.btnCreateAnotherInvite.setOnClickListener {
+            showOwnerInviteFormStage()
+            drawer.etNewDeviceName.requestFocus()
+        }
+        drawer.etNewDeviceName.doAfterTextChanged { drawer.tilNewDeviceName.error = null }
+        drawer.etJoinPairingCode.doAfterTextChanged { drawer.tilJoinPairingCode.error = null }
+        drawer.etInlineOwnerEmail.doAfterTextChanged { drawer.tilInlineOwnerEmail.error = null }
+        drawer.etInlineOwnerPassword.doAfterTextChanged { drawer.tilInlineOwnerPassword.error = null }
+
         binding.btnPairDevice.setOnClickListener {
-            showPairingDialog()
             if (lastState.isOwner) {
-                drawer.layoutGeneratedCodeBox.visibility = View.GONE
-                drawer.ivGeneratedPairingQr.visibility = View.GONE
+                showOwnerInviteFormStage()
+                showPairingDialog(openAdminTab = false)
                 drawer.etNewDeviceName.requestFocus()
             } else {
+                showPairingDialog(openAdminTab = false)
                 drawer.etJoinPairingCode.requestFocus()
             }
         }
 
         drawer.btnGeneratePairingCode.setOnClickListener {
-            val name = drawer.etNewDeviceName.text.toString().trim()
-            val role = if (drawer.chipGroupNewDeviceRole.checkedChipId == R.id.chipRoleRelay) "RELAY" else "VIEWER"
+            val name = drawer.etNewDeviceName.text?.toString()?.trim().orEmpty()
+            val role = selectedInviteRole
             if (name.isEmpty()) {
-                Toast.makeText(activity, "Enter a device name", Toast.LENGTH_SHORT).show()
+                drawer.tilNewDeviceName.error = "Enter a device name"
                 return@setOnClickListener
             }
             setPairingGenerationLoading(loading = true)
@@ -83,8 +102,15 @@ class ConnectedDevicesController(
                 setPairingGenerationLoading(false)
                 result.onSuccess { created ->
                     drawer.etNewDeviceName.setText("")
+                    drawer.tilNewDeviceName.error = null
                     val token = created.pairingCode.orEmpty()
-                    drawer.tvGeneratedPairingCode.text = com.codily.payhook.Formatters.formatPairingTokenForDisplay(token)
+                    drawer.tvInvitedDeviceSummary.text = activity.getString(
+                        R.string.pairing_ready_for_fmt,
+                        created.deviceName,
+                    )
+                    drawer.tvGeneratedPairingCode.text =
+                        com.codily.payhook.Formatters.formatPairingTokenForDisplay(token)
+                    drawer.layoutInviteForm.visibility = View.GONE
                     drawer.layoutGeneratedCodeBox.visibility = View.VISIBLE
                     drawer.btnCopyPairingCode.setText(R.string.btn_copy_code)
 
@@ -168,7 +194,7 @@ class ConnectedDevicesController(
                     }
                     .show()
             } else {
-                showPairingDialog()
+                showPairingDialog(openAdminTab = true)
                 drawer.etInlineOwnerEmail.requestFocus()
             }
         }
@@ -220,23 +246,122 @@ class ConnectedDevicesController(
         ViewCompat.setStateDescription(switch, fullDesc)
     }
 
-    private fun showPairingDialog() {
-        val dialog = pairingDialog ?: run {
-            val scrollView = ScrollView(activity).apply {
-                isFillViewport = true
-                addView(pairingBinding.root)
-            }
-            MaterialAlertDialogBuilder(activity)
-                .setView(scrollView)
-                .setNegativeButton(android.R.string.cancel, null)
-                .create()
-                .also { created ->
-                    created.setOnDismissListener { pairingBinding.root.visibility = View.GONE }
-                    pairingDialog = created
-                }
+    internal fun showPairingDialog(openAdminTab: Boolean = false) {
+        val drawer = pairingBinding
+        val isOwner = lastState.isOwner
+        drawer.tvPairingSheetTitle.setText(
+            if (isOwner) R.string.pairing_new_device_title else R.string.pairing_join_title
+        )
+        drawer.tvPairingSheetSubtitle.setText(
+            if (isOwner) R.string.pairing_sheet_owner_subtitle else R.string.pairing_sheet_join_subtitle
+        )
+        drawer.layoutOwnerAddDevice.visibility = if (isOwner) View.VISIBLE else View.GONE
+        drawer.layoutOwnerSignInForm.visibility = if (isOwner) View.GONE else View.VISIBLE
+        if (isOwner) {
+            selectInviteRole(selectedInviteRole)
+        } else {
+            selectNonOwnerTab(openAdminTab)
+        }
+
+        val dialog = pairingDialog ?: BottomSheetDialog(activity).apply {
+            setContentView(pairingBinding.root)
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+            behavior.skipCollapsed = true
+            pairingDialog = this
         }
         pairingBinding.root.visibility = View.VISIBLE
         dialog.show()
+        dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+    }
+
+    private fun showOwnerInviteFormStage() {
+        val drawer = pairingBinding
+        drawer.layoutInviteForm.visibility = View.VISIBLE
+        drawer.layoutGeneratedCodeBox.visibility = View.GONE
+        drawer.tilNewDeviceName.error = null
+        selectInviteRole(selectedInviteRole)
+    }
+
+    internal fun selectInviteRole(role: String) {
+        selectedInviteRole = if (role == "VIEWER") "VIEWER" else "RELAY"
+        val drawer = pairingBinding
+        val density = activity.resources.displayMetrics.density
+        val activeStroke = (1.5f * density).toInt().coerceAtLeast(2)
+        val inactiveStroke = (1f * density).toInt().coerceAtLeast(1)
+
+        val primary = MaterialColors.getColor(drawer.cardRoleRelay, androidx.appcompat.R.attr.colorPrimary)
+        val primaryContainer = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorPrimaryContainer,
+        )
+        val onPrimaryContainer = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorOnPrimaryContainer,
+        )
+        val surfaceContainerLow = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorSurfaceContainerLow,
+        )
+        val outlineVariant = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorOutlineVariant,
+        )
+        val onSurface = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorOnSurface,
+        )
+        val onSurfaceVariant = MaterialColors.getColor(
+            drawer.cardRoleRelay,
+            com.google.android.material.R.attr.colorOnSurfaceVariant,
+        )
+
+        val relaySelected = selectedInviteRole == "RELAY"
+        drawer.cardRoleRelay.setCardBackgroundColor(if (relaySelected) primaryContainer else surfaceContainerLow)
+        drawer.cardRoleRelay.strokeColor = if (relaySelected) primary else outlineVariant
+        drawer.cardRoleRelay.strokeWidth = if (relaySelected) activeStroke else inactiveStroke
+        drawer.ivRoleRelayCheck.visibility = if (relaySelected) View.VISIBLE else View.INVISIBLE
+        drawer.ivRoleRelayIcon.imageTintList = ColorStateList.valueOf(
+            if (relaySelected) onPrimaryContainer else onSurfaceVariant
+        )
+        drawer.tvRoleRelayTitle.setTextColor(if (relaySelected) onPrimaryContainer else onSurface)
+        drawer.tvRoleRelayDesc.setTextColor(if (relaySelected) onPrimaryContainer else onSurfaceVariant)
+
+        drawer.cardRoleViewer.setCardBackgroundColor(if (!relaySelected) primaryContainer else surfaceContainerLow)
+        drawer.cardRoleViewer.strokeColor = if (!relaySelected) primary else outlineVariant
+        drawer.cardRoleViewer.strokeWidth = if (!relaySelected) activeStroke else inactiveStroke
+        drawer.ivRoleViewerCheck.visibility = if (!relaySelected) View.VISIBLE else View.INVISIBLE
+        drawer.ivRoleViewerIcon.imageTintList = ColorStateList.valueOf(
+            if (!relaySelected) onPrimaryContainer else onSurfaceVariant
+        )
+        drawer.tvRoleViewerTitle.setTextColor(if (!relaySelected) onPrimaryContainer else onSurface)
+        drawer.tvRoleViewerDesc.setTextColor(if (!relaySelected) onPrimaryContainer else onSurfaceVariant)
+    }
+
+    internal fun selectNonOwnerTab(adminTab: Boolean) {
+        adminSignInTabSelected = adminTab
+        val drawer = pairingBinding
+        drawer.layoutJoinStoreSection.visibility = if (adminTab) View.GONE else View.VISIBLE
+        drawer.layoutAdminSignInSection.visibility = if (adminTab) View.VISIBLE else View.GONE
+
+        val onPrimaryContainer = MaterialColors.getColor(
+            drawer.layoutNonOwnerSegments,
+            com.google.android.material.R.attr.colorOnPrimaryContainer,
+        )
+        val onSurfaceVariant = MaterialColors.getColor(
+            drawer.layoutNonOwnerSegments,
+            com.google.android.material.R.attr.colorOnSurfaceVariant,
+        )
+        if (adminTab) {
+            drawer.segJoinStore.setBackgroundResource(0)
+            drawer.segJoinStore.setTextColor(onSurfaceVariant)
+            drawer.segAdminSignIn.setBackgroundResource(R.drawable.bg_segment_active)
+            drawer.segAdminSignIn.setTextColor(onPrimaryContainer)
+        } else {
+            drawer.segJoinStore.setBackgroundResource(R.drawable.bg_segment_active)
+            drawer.segJoinStore.setTextColor(onPrimaryContainer)
+            drawer.segAdminSignIn.setBackgroundResource(0)
+            drawer.segAdminSignIn.setTextColor(onSurfaceVariant)
+        }
     }
 
     private fun dismissPairingDialog() {

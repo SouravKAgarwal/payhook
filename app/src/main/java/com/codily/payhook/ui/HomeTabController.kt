@@ -90,10 +90,10 @@ class HomeTabController(
     fun showLoading() {
         binding.llHomeRecentList.removeAllViews()
         val inflater = LayoutInflater.from(context)
-        for (i in 0 until 3) {
+        for (i in 0 until 5) {
             val skeleton = inflater.inflate(R.layout.item_home_recent_skeleton, binding.llHomeRecentList, false)
             binding.llHomeRecentList.addView(skeleton)
-            if (i < 2) {
+            if (i < 4) {
                 val divider = MaterialDivider(context).apply {
                     dividerColor = MaterialColors.getColor(
                         binding.llHomeRecentList,
@@ -173,7 +173,7 @@ class HomeTabController(
         }
 
         binding.llHomeRecentList.removeAllViews()
-        val recent = state.mergedTransactions.take(3)
+        val recent = state.mergedTransactions.take(5)
         if (recent.isEmpty()) {
             binding.tvHomeRecentEmpty.visibility = View.VISIBLE
             return

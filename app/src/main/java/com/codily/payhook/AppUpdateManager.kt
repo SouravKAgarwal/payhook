@@ -1,12 +1,20 @@
 package com.codily.payhook
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.google.firebase.database.DataSnapshot
@@ -45,6 +53,8 @@ object AppUpdateManager {
     private const val NODE_UPDATE = "update"
     private const val UPDATES_SUBDIR = "updates"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+    private const val UPDATE_CHANNEL_ID = "payhook_app_updates"
+    private const val UPDATE_NOTIF_ID = 2002
 
     private val SHA256_REGEX = Regex("^[0-9a-fA-F]{64}$")
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -129,6 +139,9 @@ object AppUpdateManager {
                 } else {
                     null
                 }
+                if (available != null) {
+                    maybeNotifyUpdateAvailable(appContext, available)
+                }
                 mainHandler.post { onUpdate(available) }
             }
 
@@ -146,6 +159,78 @@ object AppUpdateManager {
             handle.query.removeEventListener(handle.listener)
         } catch (_: Exception) {
         }
+    }
+
+    @Synchronized
+    fun maybeNotifyUpdateAvailable(context: Context, info: AppUpdateInfo): Boolean {
+        val appContext = context.applicationContext
+        val installed = getInstalledVersionCode(appContext)
+        if (!isUpdateAvailable(installed, info)) return false
+
+        val lastNotified = SecurePrefs.getLastNotifiedUpdateVersionCode(appContext)
+        if (info.latestVersionCode <= lastNotified) return false
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+
+        ensureUpdateChannel(appContext)
+
+        val mandatory = isMandatoryUpdate(installed, info)
+        val title = appContext.getString(
+            if (mandatory) R.string.update_required_fmt else R.string.update_available_fmt,
+            info.latestVersionName,
+        )
+        val body = info.releaseNotes.trim().ifEmpty {
+            appContext.getString(R.string.notif_update_body_fmt, info.latestVersionName)
+        }
+
+        val launchIntent = Intent(appContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(MainActivity.EXTRA_OPEN_TAB, R.id.nav_home)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            appContext,
+            UPDATE_NOTIF_ID,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val notification = NotificationCompat.Builder(appContext, UPDATE_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .build()
+
+        val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return false
+        nm.notify(UPDATE_NOTIF_ID, notification)
+        SecurePrefs.setLastNotifiedUpdateVersionCode(appContext, info.latestVersionCode)
+        return true
+    }
+
+    private fun ensureUpdateChannel(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val existing = nm.getNotificationChannel(UPDATE_CHANNEL_ID)
+        if (existing != null) return
+        val channel = NotificationChannel(
+            UPDATE_CHANNEL_ID,
+            context.getString(R.string.notif_update_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.notif_update_channel_desc)
+        }
+        nm.createNotificationChannel(channel)
     }
 
     fun parseUpdateSnapshot(snapshot: DataSnapshot): AppUpdateInfo? {

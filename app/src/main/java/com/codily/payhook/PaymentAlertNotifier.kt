@@ -134,13 +134,13 @@ object PaymentAlertNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val formattedAmount = Formatters.formatAmount(amount)
-        val title = context.getString(R.string.notif_payment_title_fmt, formattedAmount, senderName)
-        val body = if (!utr.isNullOrBlank()) {
-            context.getString(R.string.notif_payment_body_utr_fmt, deviceName, utr)
-        } else {
-            context.getString(R.string.notif_payment_body_fmt, deviceName)
-        }
+        val (title, body) = buildNotificationTitleAndBody(
+            context = context,
+            amount = amount,
+            senderName = senderName,
+            deviceName = deviceName,
+            utr = utr,
+        )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
@@ -170,13 +170,109 @@ object PaymentAlertNotifier {
         manager.createNotificationChannel(channel)
     }
 
-    private fun speakPayment(context: Context, amount: Double, senderName: String) {
-        val spokenAmount = if (amount % 1.0 == 0.0) {
-            amount.toLong().toString()
+    internal fun buildNotificationTitleAndBody(
+        context: Context,
+        amount: Double,
+        senderName: String,
+        deviceName: String,
+        utr: String?,
+    ): Pair<String, String> {
+        val formattedAmount = Formatters.formatAmount(amount)
+        val cleanSender = senderName.trim().ifEmpty { "Unknown" }
+        val cleanDevice = deviceName.trim().ifEmpty { context.getString(R.string.app_name) }
+        val title = context.getString(R.string.notif_payment_title_fmt, formattedAmount, cleanSender)
+        val body = if (!utr.isNullOrBlank()) {
+            context.getString(R.string.notif_payment_body_utr_fmt, cleanDevice, utr.trim())
         } else {
-            "%.2f".format(Locale.US, amount)
+            context.getString(R.string.notif_payment_body_fmt, cleanDevice)
         }
-        val utterance = "Received rupees $spokenAmount from $senderName"
+        return title to body
+    }
+
+    internal fun buildPaymentSpeechUtterance(amount: Double, senderName: String): String {
+        val cleanSender = senderName.trim().ifEmpty { "Unknown" }
+        return "Received ${amountToSpokenWords(amount)} from $cleanSender"
+    }
+
+    /**
+     * Converts a numeric rupee amount into explicit English words (Indian numbering scale)
+     * so TTS speaks "one thousand eight hundred forty rupees" or "forty thousand rupees"
+     * instead of reading years ("eighteen forty") or trailing zeros ("forty o o o").
+     */
+    internal fun amountToSpokenWords(amount: Double): String {
+        if (!amount.isFinite() || amount <= 0.0) return "zero rupees"
+        val totalPaise = java.math.BigDecimal.valueOf(amount)
+            .setScale(2, java.math.RoundingMode.HALF_UP)
+            .movePointRight(2)
+            .toBigInteger()
+        val rupees = totalPaise.divide(java.math.BigInteger.valueOf(100L)).toLong()
+        val paise = totalPaise.mod(java.math.BigInteger.valueOf(100L)).toInt()
+
+        val parts = mutableListOf<String>()
+        if (rupees > 0L) {
+            val rupeeUnit = if (rupees == 1L) "rupee" else "rupees"
+            parts += "${integerToWords(rupees)} $rupeeUnit"
+        }
+        if (paise > 0) {
+            val paiseUnit = if (paise == 1) "paisa" else "paise"
+            parts += "${integerToWords(paise.toLong())} $paiseUnit"
+        }
+        return if (parts.isEmpty()) "zero rupees" else parts.joinToString(" and ")
+    }
+
+    private fun integerToWords(value: Long): String {
+        if (value == 0L) return "zero"
+        val parts = mutableListOf<String>()
+        var remaining = value
+        if (remaining >= 10_000_000L) {
+            val crores = remaining / 10_000_000L
+            parts += "${integerToWords(crores)} crore"
+            remaining %= 10_000_000L
+        }
+        if (remaining >= 100_000L) {
+            val lakhs = remaining / 100_000L
+            parts += "${integerToWords(lakhs)} lakh"
+            remaining %= 100_000L
+        }
+        if (remaining >= 1_000L) {
+            val thousands = remaining / 1_000L
+            parts += "${belowThousandToWords(thousands.toInt())} thousand"
+            remaining %= 1_000L
+        }
+        if (remaining > 0L) {
+            parts += belowThousandToWords(remaining.toInt())
+        }
+        return parts.joinToString(" ")
+    }
+
+    private fun belowThousandToWords(n: Int): String {
+        val ones = arrayOf(
+            "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+            "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+            "seventeen", "eighteen", "nineteen",
+        )
+        val tens = arrayOf(
+            "", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety",
+        )
+        val parts = mutableListOf<String>()
+        val hundreds = n / 100
+        if (hundreds > 0) {
+            parts += "${ones[hundreds]} hundred"
+        }
+        val rem = n % 100
+        when {
+            rem in 1..19 -> parts += ones[rem]
+            rem >= 20 -> {
+                val tenWord = tens[rem / 10]
+                val oneRem = rem % 10
+                parts += if (oneRem > 0) "$tenWord ${ones[oneRem]}" else tenWord
+            }
+        }
+        return parts.joinToString(" ")
+    }
+
+    private fun speakPayment(context: Context, amount: Double, senderName: String) {
+        val utterance = buildPaymentSpeechUtterance(amount, senderName)
         mainHandler.post {
             val engine = tts
             if (engine != null && ttsReady) {
