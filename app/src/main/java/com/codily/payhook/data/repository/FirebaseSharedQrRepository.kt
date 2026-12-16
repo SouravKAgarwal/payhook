@@ -1,0 +1,171 @@
+package com.codily.payhook.data.repository
+
+import android.content.Context
+import com.codily.payhook.SecurePrefs
+import com.codily.payhook.SharedTransactionsSync
+import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.qr.QrSourceType
+import com.codily.payhook.domain.qr.SharedQrRecord
+import com.codily.payhook.domain.qr.SharedQrRepository
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.suspendCancellableCoroutine
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.resume
+
+@Singleton
+class FirebaseSharedQrRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val firebaseClients: FirebaseClients,
+    private val authRepository: AuthRepository,
+) : SharedQrRepository {
+
+    companion object {
+        const val NODE_SHARED_QR = "shared_qr"
+
+        internal fun toPayloadMap(
+            record: SharedQrRecord,
+            ownerUid: String,
+            deviceId: String,
+            deviceName: String,
+        ): Map<String, Any> {
+            val map = linkedMapOf<String, Any>(
+                "ownerUid" to ownerUid,
+                "upiId" to record.upiId.trim(),
+                "payeeName" to record.payeeName.trim().take(80),
+                "upiUri" to record.upiUri.trim().take(2048),
+                "sourceType" to record.sourceType.name,
+                "isSignedQr" to record.isSignedQr,
+                "updatedByDeviceId" to deviceId,
+                "updatedByDeviceName" to deviceName.take(60),
+                "updatedAt" to (if (record.updatedAt > 0L) record.updatedAt else System.currentTimeMillis()),
+            )
+            record.baseUpiUri?.trim()?.takeIf { it.startsWith("upi://pay?") && it.length <= 2048 }?.let {
+                map["baseUpiUri"] = it
+            }
+            record.note?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                map["note"] = it.take(80)
+            }
+            record.amountMinor?.takeIf { it > 0L }?.let {
+                map["amountMinor"] = it
+            }
+            return map
+        }
+
+        internal fun parseSnapshot(snapshot: DataSnapshot, fallbackOwnerUid: String): SharedQrRecord? {
+            if (!snapshot.exists()) return null
+            val upiId = snapshot.child("upiId").getValue(String::class.java)?.trim().orEmpty()
+            val payeeName = snapshot.child("payeeName").getValue(String::class.java)?.trim().orEmpty()
+            val upiUri = snapshot.child("upiUri").getValue(String::class.java)?.trim().orEmpty()
+            if (upiId.isEmpty() || payeeName.isEmpty() || !upiUri.startsWith("upi://pay?")) {
+                return null
+            }
+            val ownerUid = snapshot.child("ownerUid").getValue(String::class.java)?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: fallbackOwnerUid
+            val baseUpiUri = snapshot.child("baseUpiUri").getValue(String::class.java)?.trim()
+                ?.takeIf { it.startsWith("upi://pay?") }
+            val note = snapshot.child("note").getValue(String::class.java)?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val amountMinor = snapshot.child("amountMinor").getValue(Long::class.java)
+                ?.takeIf { it > 0L }
+            val sourceType = when (snapshot.child("sourceType").getValue(String::class.java)) {
+                QrSourceType.UPLOADED.name -> QrSourceType.UPLOADED
+                else -> QrSourceType.GENERATED
+            }
+            val isSignedQr = snapshot.child("isSignedQr").getValue(Boolean::class.java) ?: false
+            val updatedByDeviceId = snapshot.child("updatedByDeviceId").getValue(String::class.java).orEmpty()
+            val updatedByDeviceName = snapshot.child("updatedByDeviceName").getValue(String::class.java).orEmpty()
+            val updatedAt = snapshot.child("updatedAt").getValue(Long::class.java) ?: 0L
+
+            return SharedQrRecord(
+                ownerUid = ownerUid,
+                upiId = upiId,
+                payeeName = payeeName,
+                upiUri = upiUri,
+                baseUpiUri = baseUpiUri,
+                note = note,
+                amountMinor = amountMinor,
+                sourceType = sourceType,
+                isSignedQr = isSignedQr,
+                updatedByDeviceId = updatedByDeviceId,
+                updatedByDeviceName = updatedByDeviceName,
+                updatedAt = updatedAt,
+            )
+        }
+    }
+
+    override fun observeSharedQr(ownerUid: String?): Flow<SharedQrRecord?> {
+        val cleanOwnerUid = ownerUid?.trim()?.takeIf { it.isNotEmpty() } ?: return flowOf(null)
+        val root = firebaseClients.databaseRefOrNull() ?: return flowOf(null)
+        return callbackFlow {
+            val ref = SharedTransactionsSync.ecosystemRef(root, cleanOwnerUid).child(NODE_SHARED_QR)
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    trySend(parseSnapshot(snapshot, cleanOwnerUid))
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    trySend(null)
+                }
+            }
+            ref.addValueEventListener(listener)
+            awaitClose { ref.removeEventListener(listener) }
+        }
+    }
+
+    override suspend fun publishSharedQr(record: SharedQrRecord): Result<Unit> {
+        val user = firebaseClients.authOrNull()?.currentUser
+        if (user == null || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
+            return Result.failure(IllegalStateException("Only ecosystem owner can share a QR"))
+        }
+        val root = firebaseClients.databaseRefOrNull()
+            ?: return Result.failure(IllegalStateException("Firebase Database unavailable"))
+
+        val payload = toPayloadMap(
+            record = record,
+            ownerUid = user.uid,
+            deviceId = SecurePrefs.getDeviceId(context),
+            deviceName = SecurePrefs.getDeviceName(context),
+        )
+        return suspendCancellableCoroutine { cont ->
+            SharedTransactionsSync.ecosystemRef(root, user.uid)
+                .child(NODE_SHARED_QR)
+                .setValue(payload)
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+                .addOnFailureListener { e ->
+                    if (cont.isActive) cont.resume(Result.failure(e))
+                }
+        }
+    }
+
+    override suspend fun clearSharedQr(): Result<Unit> {
+        val user = firebaseClients.authOrNull()?.currentUser
+        if (user == null || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
+            return Result.failure(IllegalStateException("Only ecosystem owner can clear shared QR"))
+        }
+        val root = firebaseClients.databaseRefOrNull()
+            ?: return Result.failure(IllegalStateException("Firebase Database unavailable"))
+
+        return suspendCancellableCoroutine { cont ->
+            SharedTransactionsSync.ecosystemRef(root, user.uid)
+                .child(NODE_SHARED_QR)
+                .removeValue()
+                .addOnSuccessListener {
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+                .addOnFailureListener { e ->
+                    if (cont.isActive) cont.resume(Result.failure(e))
+                }
+        }
+    }
+}

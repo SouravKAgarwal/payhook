@@ -1,0 +1,64 @@
+name: PayHook CI Checks
+
+on:
+  pull_request:
+    branches: [main, master]
+  push:
+    branches: [main, master]
+
+jobs:
+  android-checks:
+    name: Android Build, Lint & Unit Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+          cache: 'gradle'
+
+      - name: Run unit tests, compile androidTests, lint & assemble debug
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --no-daemon
+
+      - name: Verify release signing fails closed without keystore secrets
+        run: |
+          if ./gradlew :app:verifyReleaseSigning --no-daemon; then
+            echo "::error::verifyReleaseSigning unexpectedly succeeded without release credentials!"
+            exit 1
+          fi
+          echo "Verified release signing guard fails closed when secrets are absent."
+
+  firebase-rules-checks:
+    name: Firebase RTDB Security Rules Emulator Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: firebase-tests/package-lock.json
+
+      - name: Set up JDK 21 for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install RTDB rules test dependencies
+        working-directory: firebase-tests
+        run: npm ci
+
+      - name: Run RTDB security rules emulator tests
+        run: npx -y firebase-tools@latest emulators:exec --only auth,database --project payhook-shared-20261203 "node --test firebase-tests/rtdb.rules.test.mjs"

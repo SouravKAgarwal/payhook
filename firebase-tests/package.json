@@ -1,0 +1,15 @@
+{
+  "name": "payhook-rtdb-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test rtdb.rules.test.mjs",
+    "test:emulator": "npx -y firebase-tools@latest emulators:exec --config ../firebase.json --only auth,database --project payhook-shared-20261203 \"node --test rtdb.rules.test.mjs\""
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4"
+  }
+}

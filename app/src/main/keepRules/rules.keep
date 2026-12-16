@@ -1,0 +1,27 @@
+# Project R8 / ProGuard keep rules
+
+-keep class com.codily.payhook.TransactionData { *; }
+-keep class com.codily.payhook.TransactionRecord { *; }
+-keep class com.codily.payhook.MerchantProfileRecord { *; }
+-keep class com.codily.payhook.SharedTransactionItem { *; }
+-keep class com.codily.payhook.ConnectedDeviceItem { *; }
+-keep class com.codily.payhook.AppUpdateInfo { *; }
+-keep class com.codily.payhook.DisplayTransaction { *; }
+-keep class com.codily.payhook.domain.qr.UpiPaymentRequest { *; }
+
+# Keep AndroidManifest & WorkManager components explicitly
+-keep class com.codily.payhook.PayHookApplication { *; }
+-keep class com.codily.payhook.MainActivity { *; }
+-keep class com.codily.payhook.OnboardingActivity { *; }
+-keep class com.codily.payhook.KeepAliveService { *; }
+-keep class com.codily.payhook.PaytmNotificationListener { *; }
+-keep class com.codily.payhook.SmsReceiver { *; }
+-keep class com.codily.payhook.BootReceiver { *; }
+-keep class com.codily.payhook.data.sync.FirebaseSyncWorker { *; }
+
+# Firebase RTDB / Auth safety
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepclassmembers class com.google.firebase.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

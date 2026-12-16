@@ -1,0 +1,138 @@
+package com.codily.payhook.data.repository
+
+import android.content.Context
+import android.util.Log
+import com.codily.payhook.PaymentAlertNotifier
+import com.codily.payhook.SecurePrefs
+import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.domain.auth.AuthRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class FirebaseAuthRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val firebaseClients: FirebaseClients,
+) : AuthRepository {
+
+    companion object {
+        private const val TAG = "FirebaseAuthRepository"
+    }
+
+    private val _activeOwnerUid = MutableStateFlow(computeActiveEcosystemOwnerUid())
+    override val activeOwnerUid: StateFlow<String?> = _activeOwnerUid.asStateFlow()
+
+    override fun isOwnerAuthenticated(): Boolean {
+        val user = firebaseClients.authOrNull()?.currentUser ?: return false
+        return !user.isAnonymous
+    }
+
+    override fun currentOwnerEmail(): String? {
+        val user = firebaseClients.authOrNull()?.currentUser ?: return null
+        return if (user.isAnonymous) null else user.email
+    }
+
+    override fun currentUserUid(): String? {
+        return firebaseClients.authOrNull()?.currentUser?.uid
+    }
+
+    override fun getActiveEcosystemOwnerUid(): String? = computeActiveEcosystemOwnerUid()
+
+    override fun refreshSession() {
+        _activeOwnerUid.value = computeActiveEcosystemOwnerUid()
+    }
+
+    private fun computeActiveEcosystemOwnerUid(): String? {
+        val user = firebaseClients.authOrNull()?.currentUser
+        if (user != null && !user.isAnonymous) {
+            return user.uid
+        }
+        return SecurePrefs.getPairedOwnerUid(context).takeIf { it.isNotBlank() }
+    }
+
+    override fun ensureViewerSignedIn(onReady: (Boolean) -> Unit) {
+        val auth = firebaseClients.authOrNull()
+        if (auth == null) {
+            onReady(false)
+            return
+        }
+        if (auth.currentUser != null) {
+            refreshSession()
+            onReady(true)
+            return
+        }
+        auth.signInAnonymously()
+            .addOnSuccessListener {
+                refreshSession()
+                onReady(true)
+            }
+            .addOnFailureListener { e ->
+                Log.w(TAG, "Anonymous sign-in failed: ${e.javaClass.simpleName}")
+                onReady(false)
+            }
+    }
+
+    override fun signInOwner(
+        email: String,
+        password: String,
+        createAccount: Boolean,
+        onResult: (Result<String>) -> Unit,
+    ) {
+        val auth = firebaseClients.authOrNull()
+        if (auth == null) {
+            onResult(Result.failure(IllegalStateException("Firebase not initialized")))
+            return
+        }
+
+        val task = if (createAccount) {
+            auth.createUserWithEmailAndPassword(email.trim(), password)
+        } else {
+            auth.signInWithEmailAndPassword(email.trim(), password)
+        }
+
+        task.addOnSuccessListener { result ->
+            val uid = result.user?.uid
+            val userEmail = result.user?.email ?: email.trim()
+            if (uid == null) {
+                onResult(Result.failure(IllegalStateException("Missing user UID")))
+                return@addOnSuccessListener
+            }
+            SecurePrefs.clearPairing(context)
+            SecurePrefs.setSharedFeedPublishEnabled(context, enabled = true)
+            refreshSession()
+            onResult(Result.success(userEmail))
+        }.addOnFailureListener { e ->
+            onResult(Result.failure(e))
+        }
+    }
+
+    override fun signOutOwner(onComplete: () -> Unit) {
+        SecurePrefs.setSharedFeedPublishEnabled(context, enabled = false)
+        SecurePrefs.clearPairing(context)
+        PaymentAlertNotifier.resetBaseline()
+        val auth = firebaseClients.authOrNull()
+        if (auth == null) {
+            refreshSession()
+            onComplete()
+            return
+        }
+        auth.signOut()
+        auth.signInAnonymously()
+            .addOnCompleteListener {
+                refreshSession()
+                onComplete()
+            }
+    }
+
+    override fun disconnectPairedStore(onComplete: () -> Unit) {
+        SecurePrefs.clearPairing(context)
+        SecurePrefs.setSharedFeedPublishEnabled(context, enabled = false)
+        PaymentAlertNotifier.resetBaseline()
+        refreshSession()
+        onComplete()
+    }
+}

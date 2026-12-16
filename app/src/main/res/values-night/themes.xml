@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.PaytmWebhookBridge" parent="Base.Theme.PaytmWebhookBridge" />
+</resources>

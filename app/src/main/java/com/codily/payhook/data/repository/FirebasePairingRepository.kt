@@ -1,0 +1,408 @@
+package com.codily.payhook.data.repository
+
+import android.content.Context
+import android.os.Build
+import com.codily.payhook.ConnectedDeviceItem
+import com.codily.payhook.InvitationClaimDecision
+import com.codily.payhook.InvitationClaimSnapshot
+import com.codily.payhook.PairingInvitationRules
+import com.codily.payhook.PairingQrHelper
+import com.codily.payhook.SecurePrefs
+import com.codily.payhook.SharedTransactionsSync
+import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.pairing.PairingRepository
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.ServerValue
+import com.google.firebase.database.Transaction
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class FirebasePairingRepository @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val firebaseClients: FirebaseClients,
+    private val authRepository: AuthRepository,
+) : PairingRepository {
+
+    companion object {
+        private const val NODE_INVITATIONS = "invitations"
+        private const val NODE_INVITATION_LOOKUP = "invitation_lookup"
+        private const val NODE_MEMBERS = "members"
+    }
+
+    override fun createPairingToken(
+        deviceName: String,
+        role: String,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    ) {
+        val user = firebaseClients.authOrNull()?.currentUser
+        if (user == null || user.isAnonymous) {
+            onResult(Result.failure(IllegalStateException("Owner sign-in required")))
+            return
+        }
+        val cleanName = deviceName.trim().take(40)
+        if (cleanName.isEmpty()) {
+            onResult(Result.failure(IllegalArgumentException("Enter a device name")))
+            return
+        }
+        val cleanRole = if (role == "RELAY") "RELAY" else "VIEWER"
+        val root = firebaseClients.databaseRefOrNull()
+        if (root == null) {
+            onResult(Result.failure(IllegalStateException("Firebase Database unavailable")))
+            return
+        }
+
+        val rawToken = PairingQrHelper.generatePairingToken()
+        val tokenHash = PairingQrHelper.hashPairingToken(rawToken)
+            ?: run {
+                onResult(Result.failure(IllegalStateException("Unable to hash pairing token")))
+                return
+            }
+        val deviceId = "DEV-${UUID.randomUUID().toString().replace("-", "").take(12).uppercase(Locale.US)}"
+        val now = System.currentTimeMillis()
+        val expiresAt = now + PairingInvitationRules.INVITATION_TTL_MS
+
+        val invitationPayload = hashMapOf<String, Any>(
+            "tokenHash" to tokenHash,
+            "ownerUid" to user.uid,
+            "deviceId" to deviceId,
+            "deviceName" to cleanName,
+            "role" to cleanRole,
+            "status" to "ACTIVE",
+            "createdAt" to now,
+            "expiresAt" to expiresAt,
+        )
+        val lookupPayload = hashMapOf<String, Any>(
+            "ownerUid" to user.uid,
+            "expiresAt" to expiresAt,
+        )
+        val devicePayload = hashMapOf<String, Any>(
+            "deviceId" to deviceId,
+            "deviceName" to cleanName,
+            "model" to "Pending pairing",
+            "role" to cleanRole,
+            "status" to "PENDING",
+            "ownerUid" to user.uid,
+            "invitationTokenHash" to tokenHash,
+            "expiresAt" to expiresAt,
+            "createdAt" to now,
+        )
+
+        val updates = hashMapOf<String, Any>(
+            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/$NODE_INVITATIONS/$tokenHash" to invitationPayload,
+            "$NODE_INVITATION_LOOKUP/$tokenHash" to lookupPayload,
+            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/${SharedTransactionsSync.NODE_DEVICES}/$deviceId" to devicePayload,
+        )
+
+        root.updateChildren(updates)
+            .addOnSuccessListener {
+                onResult(
+                    Result.success(
+                        ConnectedDeviceItem(
+                            deviceId = deviceId,
+                            deviceName = cleanName,
+                            model = "Pending pairing",
+                            role = cleanRole,
+                            status = "PENDING",
+                            pairingCode = rawToken,
+                            ownerUid = user.uid,
+                            createdAt = now,
+                            tokenHash = tokenHash,
+                            expiresAt = expiresAt,
+                        )
+                    )
+                )
+            }
+            .addOnFailureListener { err ->
+                onResult(Result.failure(err))
+            }
+    }
+
+    override fun claimPairingToken(
+        rawToken: String,
+        customDeviceName: String?,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    ) {
+        val payload = PairingQrHelper.parsePairingPayload(rawToken)
+        val tokenHash = payload?.token?.let { PairingQrHelper.hashPairingToken(it) }
+        if (payload == null || tokenHash == null) {
+            onResult(Result.failure(IllegalArgumentException("Enter a valid pairing token or scan the pairing QR code")))
+            return
+        }
+
+        authRepository.ensureViewerSignedIn { ready ->
+            val user = firebaseClients.authOrNull()?.currentUser
+            val root = firebaseClients.databaseRefOrNull()
+            if (!ready || user == null || root == null) {
+                onResult(Result.failure(IllegalStateException("Unable to connect to Firebase")))
+                return@ensureViewerSignedIn
+            }
+
+            resolveOwnerUid(root, tokenHash, payload.ownerUid) { ownerResult ->
+                ownerResult.onSuccess { ownerUid ->
+                    claimAgainstOwner(
+                        root = root,
+                        ownerUid = ownerUid,
+                        tokenHash = tokenHash,
+                        claimerUid = user.uid,
+                        customDeviceName = customDeviceName,
+                        onResult = onResult,
+                    )
+                }.onFailure { err ->
+                    onResult(Result.failure(err))
+                }
+            }
+        }
+    }
+
+    private fun resolveOwnerUid(
+        root: DatabaseReference,
+        tokenHash: String,
+        hintOwnerUid: String?,
+        onResult: (Result<String>) -> Unit,
+    ) {
+        val cleanHint = hintOwnerUid?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanHint != null) {
+            onResult(Result.success(cleanHint))
+            return
+        }
+        root.child(NODE_INVITATION_LOOKUP).child(tokenHash).get()
+            .addOnSuccessListener { snap ->
+                val ownerUid = snap.child("ownerUid").getValue(String::class.java)?.trim()
+                val expiresAt = snap.child("expiresAt").getValue(Long::class.java) ?: 0L
+                when {
+                    ownerUid.isNullOrEmpty() ->
+                        onResult(Result.failure(IllegalStateException("Pairing invitation not found or expired")))
+                    expiresAt > 0L && expiresAt < System.currentTimeMillis() ->
+                        onResult(Result.failure(IllegalStateException("This pairing invitation has expired")))
+                    else -> onResult(Result.success(ownerUid))
+                }
+            }
+            .addOnFailureListener { err ->
+                onResult(Result.failure(err))
+            }
+    }
+
+    private fun claimAgainstOwner(
+        root: DatabaseReference,
+        ownerUid: String,
+        tokenHash: String,
+        claimerUid: String,
+        customDeviceName: String?,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    ) {
+        val invRef = SharedTransactionsSync.ecosystemRef(root, ownerUid)
+            .child(NODE_INVITATIONS)
+            .child(tokenHash)
+
+        var rejectionReason: String? = null
+        var sawRealSnapshot = false
+
+        invRef.runTransaction(object : Transaction.Handler {
+            override fun doTransaction(currentData: MutableData): Transaction.Result {
+                if (currentData.value == null) {
+                    // Wait for Firebase server value on first optimistic null pass.
+                    return Transaction.success(currentData)
+                }
+                sawRealSnapshot = true
+                val snapshot = parseMutableInvitation(tokenHash, ownerUid, currentData)
+                if (snapshot == null) {
+                    rejectionReason = "Malformed pairing invitation"
+                    return Transaction.abort()
+                }
+                val decision = PairingInvitationRules.evaluateClaim(
+                    snapshot = snapshot,
+                    claimerUid = claimerUid,
+                    nowMillis = System.currentTimeMillis(),
+                )
+                return when (decision) {
+                    is InvitationClaimDecision.ProceedToClaim -> {
+                        currentData.child("status").value = "CLAIMED"
+                        currentData.child("claimedBy").value = claimerUid
+                        currentData.child("claimedAt").value = ServerValue.TIMESTAMP
+                        Transaction.success(currentData)
+                    }
+                    is InvitationClaimDecision.AlreadyClaimedByCaller -> {
+                        Transaction.success(currentData)
+                    }
+                    is InvitationClaimDecision.Rejected -> {
+                        rejectionReason = decision.reason
+                        Transaction.abort()
+                    }
+                }
+            }
+
+            override fun onComplete(
+                error: DatabaseError?,
+                committed: Boolean,
+                currentData: DataSnapshot?,
+            ) {
+                if (error != null) {
+                    val friendly = if (error.code == DatabaseError.PERMISSION_DENIED) {
+                        IllegalStateException("Pairing invitation not found, expired, or already claimed")
+                    } else {
+                        error.toException()
+                    }
+                    onResult(Result.failure(friendly))
+                    return
+                }
+                val reason = rejectionReason
+                if (!committed) {
+                    onResult(Result.failure(IllegalStateException(reason ?: "Unable to claim invitation")))
+                    return
+                }
+                if (!sawRealSnapshot && (currentData == null || !currentData.exists())) {
+                    onResult(Result.failure(IllegalStateException("Pairing invitation not found")))
+                    return
+                }
+                val finalInv = currentData?.let { parseSnapshotInvitation(tokenHash, ownerUid, it) }
+                if (finalInv == null) {
+                    onResult(Result.failure(IllegalStateException("Pairing invitation disappeared")))
+                    return
+                }
+                completeMembershipAndDeviceRegistration(
+                    root = root,
+                    invitation = finalInv,
+                    claimerUid = claimerUid,
+                    customDeviceName = customDeviceName,
+                    onResult = onResult,
+                )
+            }
+        })
+    }
+
+    private fun completeMembershipAndDeviceRegistration(
+        root: DatabaseReference,
+        invitation: InvitationClaimSnapshot,
+        claimerUid: String,
+        customDeviceName: String?,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    ) {
+        val now = System.currentTimeMillis()
+        val effectiveName = customDeviceName?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
+            ?: invitation.deviceName.ifBlank { SecurePrefs.getDeviceName(context) }.take(40)
+        val model = (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40)
+        val ownerUid = invitation.ownerUid
+        val deviceId = invitation.deviceId
+        val role = if (invitation.role == "RELAY") "RELAY" else "VIEWER"
+
+        val memberPayload = hashMapOf<String, Any>(
+            "uid" to claimerUid,
+            "ownerUid" to ownerUid,
+            "role" to role,
+            "status" to "ONLINE",
+            "deviceId" to deviceId,
+            "invitationTokenHash" to invitation.tokenHash,
+            "joinedAt" to now,
+        )
+        val devicePayload = hashMapOf<String, Any>(
+            "deviceId" to deviceId,
+            "deviceName" to effectiveName,
+            "model" to model,
+            "role" to role,
+            "status" to "ONLINE",
+            "authUid" to claimerUid,
+            "ownerUid" to ownerUid,
+            "invitationTokenHash" to invitation.tokenHash,
+            "createdAt" to (invitation.createdAt.takeIf { it > 0L } ?: now),
+            "lastSeenAt" to now,
+        )
+
+        val updates = hashMapOf<String, Any>(
+            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/$ownerUid/$NODE_MEMBERS/$claimerUid" to memberPayload,
+            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/$ownerUid/${SharedTransactionsSync.NODE_DEVICES}/$deviceId" to devicePayload,
+        )
+
+        root.updateChildren(updates)
+            .addOnSuccessListener {
+                SecurePrefs.setDeviceId(context, deviceId)
+                SecurePrefs.setDeviceName(context, effectiveName)
+                SecurePrefs.setPairedDeviceRole(context, role)
+                SecurePrefs.setPairedOwnerUid(context, ownerUid)
+                SecurePrefs.setSharedFeedPublishEnabled(context, role == "RELAY")
+                authRepository.refreshSession()
+
+                onResult(
+                    Result.success(
+                        ConnectedDeviceItem(
+                            deviceId = deviceId,
+                            deviceName = effectiveName,
+                            model = model,
+                            role = role,
+                            status = "ONLINE",
+                            authUid = claimerUid,
+                            ownerUid = ownerUid,
+                            createdAt = invitation.createdAt,
+                            lastSeenAt = now,
+                            tokenHash = invitation.tokenHash,
+                        )
+                    )
+                )
+            }
+            .addOnFailureListener { err ->
+                onResult(Result.failure(err))
+            }
+    }
+
+    private fun parseMutableInvitation(
+        tokenHash: String,
+        fallbackOwnerUid: String,
+        data: MutableData,
+    ): InvitationClaimSnapshot? {
+        val map = data.value as? Map<*, *> ?: return null
+        val ownerUid = (map["ownerUid"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackOwnerUid
+        val deviceId = (map["deviceId"] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val deviceName = (map["deviceName"] as? String)?.trim().orEmpty()
+        val role = (map["role"] as? String)?.trim().orEmpty()
+        val status = (map["status"] as? String)?.trim().orEmpty()
+        val createdAt = (map["createdAt"] as? Number)?.toLong() ?: 0L
+        val expiresAt = (map["expiresAt"] as? Number)?.toLong() ?: 0L
+        val claimedBy = (map["claimedBy"] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+        return InvitationClaimSnapshot(
+            tokenHash = tokenHash,
+            ownerUid = ownerUid,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            role = role,
+            status = status,
+            createdAt = createdAt,
+            expiresAt = expiresAt,
+            claimedBy = claimedBy,
+        )
+    }
+
+    private fun parseSnapshotInvitation(
+        tokenHash: String,
+        fallbackOwnerUid: String,
+        snap: DataSnapshot,
+    ): InvitationClaimSnapshot? {
+        val ownerUid = snap.child("ownerUid").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: fallbackOwnerUid
+        val deviceId = snap.child("deviceId").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return null
+        val deviceName = snap.child("deviceName").getValue(String::class.java)?.trim().orEmpty()
+        val role = snap.child("role").getValue(String::class.java)?.trim().orEmpty()
+        val status = snap.child("status").getValue(String::class.java)?.trim().orEmpty()
+        val createdAt = snap.child("createdAt").getValue(Long::class.java) ?: 0L
+        val expiresAt = snap.child("expiresAt").getValue(Long::class.java) ?: 0L
+        val claimedBy = snap.child("claimedBy").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() }
+        return InvitationClaimSnapshot(
+            tokenHash = tokenHash,
+            ownerUid = ownerUid,
+            deviceId = deviceId,
+            deviceName = deviceName,
+            role = role,
+            status = status,
+            createdAt = createdAt,
+            expiresAt = expiresAt,
+            claimedBy = claimedBy,
+        )
+    }
+}

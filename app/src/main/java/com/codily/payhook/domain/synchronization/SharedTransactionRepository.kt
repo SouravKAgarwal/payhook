@@ -1,0 +1,28 @@
+package com.codily.payhook.domain.synchronization
+
+import com.codily.payhook.SharedTransactionItem
+import com.codily.payhook.TransactionRecord
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Synchronizes captured transactions across paired ecosystem devices in Firebase Realtime Database.
+ */
+interface SharedTransactionRepository {
+    fun buildTransactionKey(record: TransactionRecord): String
+
+    fun publishIfEnabled(record: TransactionRecord)
+
+    fun publishBatch(
+        records: List<TransactionRecord>,
+        onResult: (Result<Int>) -> Unit,
+    )
+
+    fun deleteTransactions(
+        keys: Collection<String>,
+        onResult: (Result<Unit>) -> Unit,
+    )
+
+    fun clearSharedFeed(onResult: (Result<Unit>) -> Unit)
+
+    fun observeSharedTransactions(): Flow<List<SharedTransactionItem>>
+}

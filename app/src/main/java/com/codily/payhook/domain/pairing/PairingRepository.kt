@@ -1,0 +1,20 @@
+package com.codily.payhook.domain.pairing
+
+import com.codily.payhook.ConnectedDeviceItem
+
+/**
+ * Handles cryptographic pairing invitation creation and one-time claims via Firebase RTDB.
+ */
+interface PairingRepository {
+    fun createPairingToken(
+        deviceName: String,
+        role: String,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    )
+
+    fun claimPairingToken(
+        rawToken: String,
+        customDeviceName: String?,
+        onResult: (Result<ConnectedDeviceItem>) -> Unit,
+    )
+}

@@ -1,0 +1,44 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Build, cache, and output folders
+.gradle/
+/build/
+/captures/
+/dist/
+/release/
+.externalNativeBuild/
+.cxx/
+.kotlin/
+
+# IDE and local environment config
+*.iml
+/.idea/
+/local.properties
+local.properties
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~
+*.hprof
+
+# Keystores, signing secrets, and service accounts
+*.jks
+*.keystore
+*.p12
+keystore.properties
+firebase-service-account.json
+
+# Firebase CLI / Emulator artifacts and Node dependencies
+firebase-tests/node_modules/
+.firebase/
+firebase-export-*/
+*-debug.log
+*.log
+
+# Local assistant scratch
+.claude/
