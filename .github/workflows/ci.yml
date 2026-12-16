@@ -25,7 +25,7 @@ jobs:
       - name: Run unit tests, compile androidTests, lint & assemble debug
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --no-daemon
+          ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug -x :app:processDebugGoogleServices --no-daemon
 
       - name: Verify release signing fails closed without keystore secrets
         run: |
