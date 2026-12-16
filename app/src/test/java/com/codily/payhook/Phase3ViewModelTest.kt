@@ -10,6 +10,7 @@ import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import com.codily.payhook.features.activity.ActivityViewModel
+import com.codily.payhook.features.activity.DateRangeFilter
 import com.codily.payhook.features.devices.DevicesViewModel
 import com.codily.payhook.features.home.HomeViewModel
 import com.codily.payhook.features.settings.SettingsViewModel
@@ -125,7 +126,7 @@ class Phase3ViewModelTest {
     }
 
     @Test
-    fun `activityViewModel filters transactions by device and query and enforces viewer restriction`() = runTest {
+    fun `activityViewModel filters transactions by source app, status, query, and clears filters`() = runTest {
         val txLocal = DisplayTransaction(
             stableId = "loc_1",
             amount = 1200.0,
@@ -178,11 +179,11 @@ class Phase3ViewModelTest {
 
         assertEquals(2, vm.uiState.value.filteredTransactions.size)
 
-        vm.setThisDeviceOnly(true)
+        vm.setSourceAppFilter("Paytm")
         advanceUntilIdle()
         assertEquals(listOf("loc_1"), vm.uiState.value.filteredTransactions.map { it.stableId })
 
-        vm.setThisDeviceOnly(false)
+        vm.setSourceAppFilter(null)
         vm.setSearchQuery("priya")
         advanceUntilIdle()
         assertEquals(listOf("rem_2"), vm.uiState.value.filteredTransactions.map { it.stableId })
@@ -195,18 +196,17 @@ class Phase3ViewModelTest {
         advanceUntilIdle()
         assertEquals(0, vm.uiState.value.filteredTransactions.size)
         vm.setStatusFilter(null)
-        advanceUntilIdle()
 
-        // Viewer accounts cannot isolate to "this device only"
-        vm.setSearchQuery("")
-        vm.setThisDeviceOnly(true)
-        snapshotFlow.value = snapshotFlow.value.copy(isOwner = false, isViewer = true)
+        vm.setDateRangeFilter(DateRangeFilter.TODAY)
+        vm.setSourceAppFilter("PhonePe")
+        vm.setSearchQuery("priya")
         advanceUntilIdle()
-        assertFalse(vm.uiState.value.thisDeviceOnly)
+        vm.clearFilters()
+        advanceUntilIdle()
+        assertEquals(DateRangeFilter.ALL, vm.uiState.value.dateRangeFilter)
+        assertEquals(null, vm.uiState.value.sourceAppFilter)
+        assertEquals("", vm.uiState.value.searchQuery)
         assertEquals(2, vm.uiState.value.filteredTransactions.size)
-
-        vm.setListenerPaused(true)
-        verify { preferencesRepository.setListenerPaused(true) }
         collectJob.cancel()
     }
 
@@ -301,6 +301,9 @@ class Phase3ViewModelTest {
         assertFalse(state.bankSmsEnabled)
         assertTrue(state.soundboxEnabled)
         assertTrue(state.biometricLock)
+
+        vm.setListenerPaused(true)
+        verify { preferencesRepository.setListenerPaused(true) }
 
         vm.clearLocalLogs()
         advanceUntilIdle()

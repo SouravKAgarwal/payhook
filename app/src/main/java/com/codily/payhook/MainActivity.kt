@@ -16,20 +16,24 @@ import android.provider.Settings
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.codily.payhook.data.repository.SharedEcosystemCoordinator
 import com.codily.payhook.databinding.ActivityMainBinding
+import com.codily.payhook.databinding.IncludeSettingsPermissionsBinding
 import com.codily.payhook.features.activity.ActivityViewModel
 import com.codily.payhook.features.devices.DevicesViewModel
 import com.codily.payhook.features.home.HomeViewModel
@@ -55,6 +59,12 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : AppCompatActivity() {
 
+    enum class BackAction {
+        COLLAPSE_SEARCH,
+        GO_HOME,
+        EXIT_APP,
+    }
+
     companion object {
         const val LOCK_GRACE_PERIOD_MS = 60_000L
         const val EXTRA_OPEN_TAB = "extra_open_tab"
@@ -69,6 +79,21 @@ class MainActivity : AppCompatActivity() {
                 (!isUnlockedThisSession ||
                     ((lastBackgroundedElapsedMs > 0L) &&
                         ((nowElapsedMs - lastBackgroundedElapsedMs) >= LOCK_GRACE_PERIOD_MS)))
+        }
+
+        fun resolveBackAction(
+            isLocked: Boolean,
+            currentTabId: Int,
+            isActivitySearchOpen: Boolean,
+        ): BackAction {
+            if (isLocked) return BackAction.EXIT_APP
+            if (currentTabId == R.id.nav_transactions && isActivitySearchOpen) {
+                return BackAction.COLLAPSE_SEARCH
+            }
+            if (currentTabId != R.id.nav_home) {
+                return BackAction.GO_HOME
+            }
+            return BackAction.EXIT_APP
         }
     }
 
@@ -94,8 +119,33 @@ class MainActivity : AppCompatActivity() {
     private var pendingInstallAfterUnknownSources = false
     private var prefsLoaded = false
     private var prefsBoundToSettings = false
+    private var currentTabId: Int = R.id.nav_home
+    private var activePermissionsDialog: AlertDialog? = null
+    private var activePermissionsBinding: IncludeSettingsPermissionsBinding? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val isLocked = binding.lockOverlay.lockOverlay.isVisible
+            val searchOpen = ::transactionsController.isInitialized && transactionsController.isSearchOpen()
+            when (resolveBackAction(isLocked, currentTabId, searchOpen)) {
+                BackAction.COLLAPSE_SEARCH -> {
+                    if (::transactionsController.isInitialized) {
+                        transactionsController.collapseSearchIfOpen()
+                    }
+                    syncBackCallbackState()
+                }
+                BackAction.GO_HOME -> {
+                    binding.bottomNav.selectedItemId = R.id.nav_home
+                }
+                BackAction.EXIT_APP -> {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        }
+    }
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -113,6 +163,9 @@ class MainActivity : AppCompatActivity() {
             if (uri == null) return@registerForActivityResult
             qrViewModel.importQrFromUri(this, uri) { result ->
                 result.onSuccess {
+                    if (::qrController.isInitialized) {
+                        qrController.dismissMerchantProfileDialogIfShowing()
+                    }
                     Toast.makeText(this, R.string.collect_qr_uploaded_toast, Toast.LENGTH_SHORT).show()
                 }.onFailure { err ->
                     Toast.makeText(
@@ -186,6 +239,7 @@ class MainActivity : AppCompatActivity() {
 
         initControllers()
         setupShellListeners()
+        onBackPressedDispatcher.addCallback(this, backCallback)
         setupWindowInsets()
         handleOpenTabIntent(intent)
         requestPostNotificationPermissionIfNeeded()
@@ -205,6 +259,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         unregisterNetworkMonitor()
+        activePermissionsDialog?.dismiss()
+        activePermissionsDialog = null
+        activePermissionsBinding = null
         if (::settingsController.isInitialized) {
             settingsController.destroy()
         }
@@ -218,6 +275,8 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         lockController.enforceIfEnabled(prefsLoaded)
         lockController.suppressNextBackgroundLock = false
+        syncBackCallbackState()
+        refreshCapturePermissionsDialogIfShowing()
         if (pendingInstallAfterUnknownSources && AppUpdateManager.canRequestPackageInstalls(this)) {
             pendingInstallAfterUnknownSources = false
             availableUpdate?.let { startOrInstallUpdate(it) }
@@ -236,13 +295,19 @@ class MainActivity : AppCompatActivity() {
         lockController = BiometricLockController(
             activity = this,
             binding = binding.lockOverlay,
+            onLockStateChanged = { syncBackCallbackState() },
         ) {
             settingsViewModel.setBiometricLockEnabled(false)
             settingsController.setBiometricChecked(checked = false)
         }.apply { bindActions() }
 
         val jumpToSetup = {
-            binding.bottomNav.selectedItemId = R.id.nav_system
+            if (!PermissionHelper.isNotificationAccessGranted(this)) {
+                lockController.suppressNextBackgroundLock = true
+                PermissionHelper.openNotificationListenerSettings(this)
+            } else {
+                showCapturePermissionsDialog()
+            }
         }
 
         homeController = HomeTabController(
@@ -261,11 +326,11 @@ class MainActivity : AppCompatActivity() {
             context = this,
             binding = binding.tabTransactions,
             onJumpToMissingSetup = jumpToSetup,
-            onToggleListener = { isChecked -> handleListenerSwitch(isChecked) },
-            onFilterChanged = { thisDeviceOnly -> activityViewModel.setThisDeviceOnly(thisDeviceOnly) },
             onDateRangeChanged = { range -> activityViewModel.setDateRangeFilter(range) },
             onSourceAppFilterChanged = { app -> activityViewModel.setSourceAppFilter(app) },
             onSearchQueryChanged = { query -> activityViewModel.setSearchQuery(query) },
+            onClearFilters = { activityViewModel.clearFilters() },
+            onSearchVisibilityChanged = { syncBackCallbackState() },
             onTransactionClick = { tx -> showTransactionSheet(tx) },
         ).apply { bind() }
 
@@ -284,6 +349,7 @@ class MainActivity : AppCompatActivity() {
             },
             onThemeModeSelected = { mode -> settingsViewModel.setThemeMode(mode) },
             onOpenConnectedDevices = { binding.bottomNav.selectedItemId = R.id.nav_devices },
+            onOpenCapturePermissions = { showCapturePermissionsDialog() },
             onOpenSetupWizard = {
                 startActivity(
                     Intent(this, OnboardingActivity::class.java).apply {
@@ -318,6 +384,15 @@ class MainActivity : AppCompatActivity() {
             activity = this,
             binding = binding.tabCollect,
             onShareLaunched = { lockController.suppressNextBackgroundLock = true },
+            onScanMerchantQr = { startUpiQrScan() },
+            onUploadMerchantQr = {
+                lockController.suppressNextBackgroundLock = true
+                qrImagePickerLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+            },
+            onAmountChanged = { raw -> qrViewModel.onAmountInputChanged(raw) },
+            onResetAmount = { qrViewModel.resetAmount() },
             onSaveMerchantProfile = { upiId, payeeName, defaultNote, cb ->
                 qrViewModel.saveMerchantProfile(upiId, payeeName, defaultNote, cb)
             },
@@ -350,10 +425,9 @@ class MainActivity : AppCompatActivity() {
 
                 launch {
                     activityViewModel.uiState.collect { state ->
-                        transactionsController.syncListenerStatus(
+                        transactionsController.syncSetupBanner(
                             canListen = state.canListen,
                             notifGranted = state.notifGranted,
-                            paused = state.isListenerPaused,
                         )
                         transactionsController.showOfflineBanner(!state.isOnline)
                         if (state.isLoading) {
@@ -361,11 +435,6 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             transactionsController.render(
                                 mergedTransactions = state.mergedTransactions,
-                                isOwner = state.isOwner,
-                                isPairedUser = state.isPairedUser,
-                                isViewer = state.isViewer,
-                                deviceCount = state.deviceCount,
-                                myDeviceId = state.myDeviceId,
                             )
                         }
                     }
@@ -458,11 +527,12 @@ class MainActivity : AppCompatActivity() {
         binding.btnTopCollectQr.setOnClickListener {
             binding.bottomNav.selectedItemId = R.id.nav_collect
         }
+    }
 
-        binding.btnTopRefresh.setOnClickListener {
-            ecosystemCoordinator.refreshAll()
-            Toast.makeText(this, "Refreshed", Toast.LENGTH_SHORT).show()
-        }
+    private fun syncBackCallbackState() {
+        val isLocked = binding.lockOverlay.lockOverlay.isVisible
+        val searchOpen = ::transactionsController.isInitialized && transactionsController.isSearchOpen()
+        backCallback.isEnabled = resolveBackAction(isLocked, currentTabId, searchOpen) != BackAction.EXIT_APP
     }
 
     private fun handleOpenTabIntent(intent: Intent?) {
@@ -552,6 +622,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTab(itemId: Int) {
+        currentTabId = itemId
+        binding.btnTopCollectQr.visibility = if (itemId == R.id.nav_collect) View.GONE else View.VISIBLE
         val targetView = when (itemId) {
             R.id.nav_transactions -> binding.tabTransactions.root
             R.id.nav_collect -> binding.tabCollect.root
@@ -578,6 +650,7 @@ class MainActivity : AppCompatActivity() {
                 tab.visibility = View.GONE
             }
         }
+        syncBackCallbackState()
     }
 
     private fun handleListenerSwitch(isChecked: Boolean) {
@@ -585,13 +658,85 @@ class MainActivity : AppCompatActivity() {
             lockController.suppressNextBackgroundLock = true
             PermissionHelper.openNotificationListenerSettings(this)
         } else {
-            activityViewModel.setListenerPaused(paused = !isChecked)
+            settingsViewModel.setListenerPaused(paused = !isChecked)
             Toast.makeText(
                 this,
                 if (isChecked) "Listener resumed" else "Listener paused",
                 Toast.LENGTH_SHORT,
             ).show()
         }
+    }
+
+    private fun showCapturePermissionsDialog() {
+        val existing = activePermissionsDialog
+        if (existing != null && existing.isShowing) {
+            refreshCapturePermissionsDialogIfShowing()
+            return
+        }
+        val permBinding = IncludeSettingsPermissionsBinding.inflate(layoutInflater)
+        permBinding.root.visibility = View.VISIBLE
+        permBinding.tvPermissionsCardTitle.visibility = View.GONE
+        permBinding.cardSystemReadiness.strokeWidth = 0
+        permBinding.cardSystemReadiness.setCardBackgroundColor(Color.TRANSPARENT)
+        (permBinding.cardSystemReadiness.layoutParams as? android.view.ViewGroup.MarginLayoutParams)?.bottomMargin = 0
+
+        permBinding.rowNotifPermission.setOnClickListener {
+            lockController.suppressNextBackgroundLock = true
+            PermissionHelper.openNotificationListenerSettings(this)
+        }
+        permBinding.rowSmsPermission.setOnClickListener {
+            requestSmsPermissionsSafely()
+        }
+        permBinding.rowBatteryPermission.setOnClickListener {
+            lockController.suppressNextBackgroundLock = true
+            PermissionHelper.openBatteryOptimizationSettings(this)
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_permissions_dialog_title)
+            .setView(permBinding.root)
+            .setPositiveButton(R.string.btn_close, null)
+            .create()
+
+        dialog.setOnDismissListener {
+            if (activePermissionsDialog === dialog) {
+                activePermissionsDialog = null
+                activePermissionsBinding = null
+            }
+        }
+        activePermissionsDialog = dialog
+        activePermissionsBinding = permBinding
+        refreshCapturePermissionsDialogIfShowing()
+        dialog.show()
+    }
+
+    private fun refreshCapturePermissionsDialogIfShowing() {
+        val permBinding = activePermissionsBinding ?: return
+        val notifGranted = PermissionHelper.isNotificationAccessGranted(this)
+        val smsGranted = PermissionHelper.hasSmsPermissions(this)
+        val batteryIgnored = PermissionHelper.isBatteryOptimizationIgnored(this)
+
+        PermissionHelper.applyPermissionRowState(
+            this,
+            notifGranted,
+            permBinding.ivNotifStatusIcon,
+            permBinding.tvNotifActionBadge,
+            R.string.btn_grant,
+        )
+        PermissionHelper.applyPermissionRowState(
+            this,
+            smsGranted,
+            permBinding.ivSmsStatusIcon,
+            permBinding.tvSmsActionBadge,
+            R.string.btn_grant,
+        )
+        PermissionHelper.applyPermissionRowState(
+            this,
+            batteryIgnored,
+            permBinding.ivBatteryStatusIcon,
+            permBinding.tvBatteryActionBadge,
+            R.string.btn_fix,
+        )
     }
 
     private fun startQrPairingScan(onCodeFound: (String) -> Unit) {
@@ -636,6 +781,9 @@ class MainActivity : AppCompatActivity() {
                 }
                 qrViewModel.importScannedQrPayload(rawValue) { result ->
                     result.onSuccess {
+                        if (::qrController.isInitialized) {
+                            qrController.dismissMerchantProfileDialogIfShowing()
+                        }
                         Toast.makeText(this, R.string.collect_qr_uploaded_toast, Toast.LENGTH_SHORT).show()
                     }.onFailure { err ->
                         Toast.makeText(

@@ -2,10 +2,11 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/layoutTxHeaderBanners"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:paddingTop="8dp">
+    android:paddingTop="6dp">
 
     <!-- Offline Banner -->
     <com.google.android.material.card.MaterialCardView
@@ -13,7 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:visibility="gone"
         app:cardBackgroundColor="@color/status_warn"
         app:cardCornerRadius="12dp"
@@ -55,7 +56,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="10dp"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone"
@@ -99,145 +100,6 @@
                 android:text="@string/setup_banner_action"
                 android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
                 android:textColor="@color/status_warn" />
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-    <!-- Today's Volume Hero Card -->
-    <com.google.android.material.card.MaterialCardView
-        style="@style/Widget.PayHook.Card"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="@dimen/screen_horizontal_padding"
-        android:layout_marginBottom="12dp">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="16dp">
-
-            <!-- Top Row: Today's volume + Listener Toggle -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:baselineAligned="false"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="12dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/summary_todays_volume"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <TextView
-                        android:id="@+id/tvSummaryTotalAmount"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:autoSizeMaxTextSize="32sp"
-                        android:autoSizeMinTextSize="20sp"
-                        android:autoSizeStepGranularity="1sp"
-                        android:autoSizeTextType="uniform"
-                        android:fontFeatureSettings="tnum"
-                        android:maxLines="1"
-                        android:textAppearance="@style/TextAppearance.PayHook.DisplayLgMobile"
-                        android:textColor="?attr/colorOnSurface"
-                        tools:text="₹18,450.00" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="end"
-                    android:orientation="vertical">
-
-                    <com.google.android.material.materialswitch.MaterialSwitch
-                        android:id="@+id/switchListener"
-                        style="@style/Widget.PayHook.Switch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true" />
-
-                    <TextView
-                        android:id="@+id/tvListenerStatus"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/listener_on"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                        android:textColor="@color/status_ok" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <!-- 2-Column Tonal Sub-Box -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_receipt_card"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:padding="12dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="12dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/summary_payments_today_label"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <TextView
-                        android:id="@+id/tvSummaryStat1"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:fontFeatureSettings="tnum"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
-                        android:textColor="?attr/colorOnSurface"
-                        tools:text="14 received" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvSummaryStat2Label"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/summary_live_device_sync_label"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                        android:textColor="?attr/colorOnSurfaceVariant" />
-
-                    <TextView
-                        android:id="@+id/tvSummaryStat2"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:fontFeatureSettings="tnum"
-                        android:textAppearance="@style/TextAppearance.PayHook.LabelLg"
-                        android:textColor="?attr/colorOnSurface"
-                        tools:text="3 devices active" />
-                </LinearLayout>
-            </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 </LinearLayout>

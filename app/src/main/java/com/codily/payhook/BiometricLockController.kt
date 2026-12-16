@@ -15,6 +15,7 @@ import java.util.Locale
 class BiometricLockController(
     private val activity: AppCompatActivity,
     private val binding: LayoutLockOverlayBinding,
+    private val onLockStateChanged: (Boolean) -> Unit = {},
     private val onLockDisabledFallback: () -> Unit,
 ) {
 
@@ -112,12 +113,14 @@ class BiometricLockController(
         if (!shouldRelock) {
             lastBackgroundedElapsedMs = 0L
             binding.lockOverlay.visibility = View.GONE
+            onLockStateChanged(false)
             return
         }
         isUnlockedThisSession = false
         lastBackgroundedElapsedMs = 0L
         val modality = configureLockOverlayOptions()
         binding.lockOverlay.visibility = View.VISIBLE
+        onLockStateChanged(true)
         if (!isAuthPromptShowing) {
             val initialMode = if (modality == BiometricModality.NONE) {
                 UnlockMode.PIN
@@ -229,6 +232,7 @@ class BiometricLockController(
                     isUnlockedThisSession = true
                     lastBackgroundedElapsedMs = 0L
                     binding.lockOverlay.visibility = View.GONE
+                    onLockStateChanged(false)
                 }
 
                 override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
@@ -295,6 +299,7 @@ class BiometricLockController(
             isUnlockedThisSession = true
             lastBackgroundedElapsedMs = 0L
             binding.lockOverlay.visibility = View.GONE
+            onLockStateChanged(false)
             return
         }
 

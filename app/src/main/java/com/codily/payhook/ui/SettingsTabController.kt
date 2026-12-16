@@ -1,11 +1,16 @@
 package com.codily.payhook.ui
 
 import android.view.View
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import com.codily.payhook.R
+import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.databinding.TabSystemBinding
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsTabController(
@@ -20,13 +25,14 @@ class SettingsTabController(
     private val onBiometricLockToggled: (Boolean) -> Unit,
     private val onThemeModeSelected: (String) -> Unit,
     private val onOpenConnectedDevices: () -> Unit,
+    private val onOpenCapturePermissions: () -> Unit = {},
     private val onOpenSetupWizard: () -> Unit,
     private val onExportLogs: () -> Unit,
     private val onClearLogs: () -> Unit,
 ) {
 
     private var isBindingSwitches = false
-    private var isBindingAppearance = false
+    private var selectedThemeMode: String = ThemeHelper.MODE_SYSTEM
 
     fun bind() {
         val alerts = binding.cardSettingsAlerts
@@ -65,23 +71,26 @@ class SettingsTabController(
             onBiometricLockToggled(isChecked)
         }
 
-        binding.chipGroupAppearance.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (isBindingAppearance) return@setOnCheckedStateChangeListener
-            val mode = when (checkedIds.firstOrNull()) {
-                R.id.chipThemeLight -> com.codily.payhook.core.designsystem.ThemeHelper.MODE_LIGHT
-                R.id.chipThemeDark -> com.codily.payhook.core.designsystem.ThemeHelper.MODE_DARK
-                else -> com.codily.payhook.core.designsystem.ThemeHelper.MODE_SYSTEM
-            }
-            onThemeModeSelected(mode)
-        }
+        binding.segThemeSystem.setOnClickListener { selectThemeMode(ThemeHelper.MODE_SYSTEM) }
+        binding.segThemeLight.setOnClickListener { selectThemeMode(ThemeHelper.MODE_LIGHT) }
+        binding.segThemeDark.setOnClickListener { selectThemeMode(ThemeHelper.MODE_DARK) }
 
         binding.cardConnectedDevicesEntry.setOnClickListener { onOpenConnectedDevices() }
+        binding.rowCapturePermissions.setOnClickListener { onOpenCapturePermissions() }
         binding.rowSetupWizard.setOnClickListener { onOpenSetupWizard() }
         binding.rowExportLogs.setOnClickListener { onExportLogs() }
         binding.rowClearLogs.setOnClickListener { onClearLogs() }
 
+        syncThemeSelection(ThemeHelper.MODE_SYSTEM)
         bindAppVersion()
         updateAllSwitchStateDescriptions()
+    }
+
+    private fun selectThemeMode(mode: String) {
+        val normalized = ThemeHelper.normalizeMode(mode)
+        if (selectedThemeMode == normalized) return
+        syncThemeSelection(normalized)
+        onThemeModeSelected(normalized)
     }
 
     private fun bindAppVersion() {
@@ -133,7 +142,7 @@ class SettingsTabController(
         paymentAlertsEnabled: Boolean,
         soundboxEnabled: Boolean,
         biometricLock: Boolean,
-        themeMode: String = com.codily.payhook.core.designsystem.ThemeHelper.MODE_SYSTEM,
+        themeMode: String = ThemeHelper.MODE_SYSTEM,
     ) {
         syncAlertPreferences(
             smsAntiSpoof = smsAntiSpoof,
@@ -174,16 +183,67 @@ class SettingsTabController(
     }
 
     fun syncThemeSelection(themeMode: String) {
-        val targetId = when (com.codily.payhook.core.designsystem.ThemeHelper.normalizeMode(themeMode)) {
-            com.codily.payhook.core.designsystem.ThemeHelper.MODE_LIGHT -> R.id.chipThemeLight
-            com.codily.payhook.core.designsystem.ThemeHelper.MODE_DARK -> R.id.chipThemeDark
-            else -> R.id.chipThemeSystem
+        val normalized = ThemeHelper.normalizeMode(themeMode)
+        selectedThemeMode = normalized
+
+        val activeColor = MaterialColors.getColor(
+            binding.layoutAppearanceSegments,
+            com.google.android.material.R.attr.colorOnPrimaryContainer,
+        )
+        val inactiveColor = MaterialColors.getColor(
+            binding.layoutAppearanceSegments,
+            com.google.android.material.R.attr.colorOnSurfaceVariant,
+        )
+
+        applySegmentVisualState(
+            container = binding.segThemeSystem,
+            icon = binding.ivThemeSystemIcon,
+            label = binding.tvThemeSystemLabel,
+            labelRes = R.string.appearance_system,
+            selected = normalized == ThemeHelper.MODE_SYSTEM,
+            activeColor = activeColor,
+            inactiveColor = inactiveColor,
+        )
+        applySegmentVisualState(
+            container = binding.segThemeLight,
+            icon = binding.ivThemeLightIcon,
+            label = binding.tvThemeLightLabel,
+            labelRes = R.string.appearance_light,
+            selected = normalized == ThemeHelper.MODE_LIGHT,
+            activeColor = activeColor,
+            inactiveColor = inactiveColor,
+        )
+        applySegmentVisualState(
+            container = binding.segThemeDark,
+            icon = binding.ivThemeDarkIcon,
+            label = binding.tvThemeDarkLabel,
+            labelRes = R.string.appearance_dark,
+            selected = normalized == ThemeHelper.MODE_DARK,
+            activeColor = activeColor,
+            inactiveColor = inactiveColor,
+        )
+    }
+
+    private fun applySegmentVisualState(
+        container: LinearLayout,
+        icon: ImageView,
+        label: TextView,
+        labelRes: Int,
+        selected: Boolean,
+        activeColor: Int,
+        inactiveColor: Int,
+    ) {
+        container.isSelected = selected
+        if (selected) {
+            container.setBackgroundResource(R.drawable.bg_segment_active)
+        } else {
+            container.background = null
         }
-        if (binding.chipGroupAppearance.checkedChipId != targetId) {
-            isBindingAppearance = true
-            binding.chipGroupAppearance.check(targetId)
-            isBindingAppearance = false
-        }
+        val tint = if (selected) activeColor else inactiveColor
+        icon.setColorFilter(tint)
+        label.setTextColor(tint)
+        val name = activity.getString(labelRes)
+        ViewCompat.setStateDescription(container, if (selected) "$name, selected" else name)
     }
 
     fun setBiometricChecked(checked: Boolean) {
@@ -218,6 +278,9 @@ class SettingsTabController(
         alerts.divSettingsSmsSpoof.visibility = alertsVis
         alerts.rowSettingsSmsAntiSpoof.visibility = alertsVis
         alerts.divSettingsSpoofBio.visibility = alertsVis
+
+        binding.rowCapturePermissions.visibility = alertsVis
+        binding.divPermissionsSetup.visibility = alertsVis
     }
 
     fun updateDevicesSubtitle(isOwner: Boolean, isPairedUser: Boolean, totalActive: Int) {

@@ -17,6 +17,7 @@
         android:paddingBottom="8dp">
 
         <TextView
+            android:id="@+id/tvPermissionsCardTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:paddingHorizontal="16dp"
@@ -24,7 +25,8 @@
             android:paddingBottom="8dp"
             android:text="@string/system_health_title"
             android:textAppearance="@style/TextAppearance.PayHook.TitleMd"
-            android:textColor="?attr/colorOnSurface" />
+            android:textColor="?attr/colorOnSurface"
+            android:visibility="gone" />
 
         <!-- Notification Access -->
         <LinearLayout

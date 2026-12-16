@@ -174,16 +174,8 @@
             android:id="@+id/rowOwnerAccount"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
+            android:gravity="end|center_vertical"
             android:orientation="horizontal">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/shared_badge_live"
-                android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                android:textColor="?attr/colorOnSurfaceVariant" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnDisconnectStore"

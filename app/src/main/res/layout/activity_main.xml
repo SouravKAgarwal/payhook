@@ -60,19 +60,6 @@
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_qr_code"
                 app:tint="?attr/colorPrimary" />
-
-            <ImageButton
-                android:id="@+id/btnTopRefresh"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_icon_circle"
-                android:contentDescription="@string/cd_refresh"
-                android:foreground="?attr/selectableItemBackgroundBorderless"
-                android:padding="12dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_sync"
-                app:tint="?attr/colorOnSurface" />
         </LinearLayout>
 
         <com.google.android.material.divider.MaterialDivider

@@ -165,6 +165,10 @@ class SettingsViewModel @Inject constructor(
         preferencesRepository.setThemeMode(mode)
     }
 
+    fun setListenerPaused(paused: Boolean) {
+        preferencesRepository.setListenerPaused(paused)
+    }
+
     fun setRetentionDays(days: Int) {
         preferencesRepository.setRetentionDays(days)
     }

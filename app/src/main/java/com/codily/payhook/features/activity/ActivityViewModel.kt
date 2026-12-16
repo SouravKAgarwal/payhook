@@ -46,7 +46,6 @@ data class ActivityUiState(
     val mergedTransactions: List<DisplayTransaction> = emptyList(),
     val filteredTransactions: List<DisplayTransaction> = emptyList(),
     val stats: TransactionStats = TransactionStats(total = 0),
-    val thisDeviceOnly: Boolean = false,
     val statusFilter: String? = null,
     val dateRangeFilter: DateRangeFilter = DateRangeFilter.ALL,
     val sourceAppFilter: String? = null,
@@ -63,7 +62,6 @@ data class ActivityUiState(
 )
 
 private data class ActivityFiltersState(
-    val thisDeviceOnly: Boolean,
     val statusFilter: String?,
     val dateRangeFilter: DateRangeFilter,
     val sourceAppFilter: String?,
@@ -77,21 +75,18 @@ class ActivityViewModel @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : ViewModel() {
 
-    private val thisDeviceOnlyFlow = MutableStateFlow(false)
     private val statusFilterFlow = MutableStateFlow<String?>(null)
     private val dateRangeFilterFlow = MutableStateFlow(DateRangeFilter.ALL)
     private val sourceAppFilterFlow = MutableStateFlow<String?>(null)
     private val searchQueryFlow = MutableStateFlow("")
 
     private val filtersFlow = combine(
-        thisDeviceOnlyFlow,
         statusFilterFlow,
         dateRangeFilterFlow,
         sourceAppFilterFlow,
         searchQueryFlow,
-    ) { thisDeviceOnly, statusFilter, dateFilter, sourceFilter, query ->
+    ) { statusFilter, dateFilter, sourceFilter, query ->
         ActivityFiltersState(
-            thisDeviceOnly = thisDeviceOnly,
             statusFilter = statusFilter,
             dateRangeFilter = dateFilter,
             sourceAppFilter = sourceFilter,
@@ -103,10 +98,9 @@ class ActivityViewModel @Inject constructor(
         coordinator.snapshot,
         filtersFlow,
     ) { snap, filters ->
-        val effectiveThisDeviceOnly = if (snap.isViewer) false else filters.thisDeviceOnly
         val filtered = TransactionMerger.filter(
             items = snap.mergedTransactions,
-            thisDeviceOnly = effectiveThisDeviceOnly,
+            thisDeviceOnly = false,
             query = filters.query,
             currentDeviceId = snap.myDeviceId,
             statusFilter = filters.statusFilter,
@@ -118,7 +112,6 @@ class ActivityViewModel @Inject constructor(
             mergedTransactions = snap.mergedTransactions,
             filteredTransactions = filtered,
             stats = snap.stats,
-            thisDeviceOnly = effectiveThisDeviceOnly,
             statusFilter = filters.statusFilter,
             dateRangeFilter = filters.dateRangeFilter,
             sourceAppFilter = filters.sourceAppFilter,
@@ -139,8 +132,10 @@ class ActivityViewModel @Inject constructor(
         initialValue = ActivityUiState(),
     )
 
-    fun setThisDeviceOnly(thisDeviceOnly: Boolean) {
-        thisDeviceOnlyFlow.value = thisDeviceOnly
+    fun clearFilters() {
+        dateRangeFilterFlow.value = DateRangeFilter.ALL
+        sourceAppFilterFlow.value = null
+        searchQueryFlow.value = ""
     }
 
     fun setStatusFilter(status: String?) {

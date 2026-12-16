@@ -6,7 +6,7 @@ import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
+import android.view.inputmethod.InputMethodManager
 import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.recyclerview.widget.ConcatAdapter
@@ -22,18 +22,17 @@ import com.codily.payhook.UnifiedTransactionAdapter
 import com.codily.payhook.databinding.IncludeTransactionsHeaderBinding
 import com.codily.payhook.databinding.TabTransactionsBinding
 import com.codily.payhook.features.activity.DateRangeFilter
-import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class TransactionsTabController(
     private val context: Context,
     private val binding: TabTransactionsBinding,
     private val onJumpToMissingSetup: () -> Unit,
-    private val onToggleListener: (Boolean) -> Unit,
-    private val onFilterChanged: (Boolean) -> Unit = {},
     private val onDateRangeChanged: (DateRangeFilter) -> Unit = {},
     private val onSourceAppFilterChanged: (String?) -> Unit = {},
     private val onSearchQueryChanged: (String) -> Unit = {},
+    private val onClearFilters: () -> Unit = {},
+    private val onSearchVisibilityChanged: (Boolean) -> Unit = {},
     onTransactionClick: (DisplayTransaction) -> Unit,
 ) {
 
@@ -41,12 +40,9 @@ class TransactionsTabController(
     private val adapter = UnifiedTransactionAdapter(
         onClick = onTransactionClick,
     )
-    private var isBindingSwitch = false
     private val searchDebounceHandler = Handler(Looper.getMainLooper())
     private var searchDebounceRunnable: Runnable? = null
 
-    var isThisDeviceOnlySelected = false
-        private set
     var activeDateRange: DateRangeFilter = DateRangeFilter.ALL
         private set
     var activeSourceAppFilter: String? = null
@@ -55,8 +51,6 @@ class TransactionsTabController(
         private set
 
     private var lastMerged: List<DisplayTransaction> = emptyList()
-    private var lastIsViewer = false
-    private var lastDeviceId = ""
 
     fun bind() {
         binding.rvTransactions.layoutManager = LinearLayoutManager(context)
@@ -65,11 +59,12 @@ class TransactionsTabController(
 
         binding.btnToggleTxSearch.setOnClickListener {
             if (binding.layoutTxSearch.isVisible) {
-                binding.layoutTxSearch.isVisible = false
-                binding.etSearchTransactions.setText("")
+                collapseSearchIfOpen()
             } else {
                 binding.layoutTxSearch.isVisible = true
                 binding.etSearchTransactions.requestFocus()
+                showKeyboard(binding.etSearchTransactions)
+                onSearchVisibilityChanged(true)
             }
         }
 
@@ -90,23 +85,56 @@ class TransactionsTabController(
             binding.etSearchTransactions.setText("")
         }
 
-        binding.chipGroupFilters.setOnCheckedStateChangeListener { _, checkedIds ->
-            when (checkedIds.firstOrNull() ?: R.id.chipAll) {
-                R.id.chipThisDevice -> {
-                    isThisDeviceOnlySelected = true
-                }
-                else -> {
-                    isThisDeviceOnlySelected = false
-                }
-            }
-            onFilterChanged(isThisDeviceOnlySelected)
-            renderListOnly()
-            binding.rvTransactions.scrollToPosition(0)
-        }
-
         binding.chipFilterDate.setOnClickListener { showDateFilterDialog() }
         binding.chipFilterSourceApp.setOnClickListener { showSourceAppFilterDialog() }
+        binding.chipClearFilters.setOnClickListener { resetAllFilters() }
         updateExtraFilterChips()
+    }
+
+    fun isSearchOpen(): Boolean = binding.layoutTxSearch.isVisible
+
+    fun collapseSearchIfOpen(): Boolean {
+        if (!binding.layoutTxSearch.isVisible) return false
+        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        binding.layoutTxSearch.isVisible = false
+        if (binding.etSearchTransactions.text?.isNotEmpty() == true) {
+            binding.etSearchTransactions.setText("")
+        }
+        activeSearchQuery = ""
+        onSearchQueryChanged("")
+        hideKeyboard(binding.etSearchTransactions)
+        renderListOnly()
+        onSearchVisibilityChanged(false)
+        return true
+    }
+
+    private fun resetAllFilters() {
+        activeDateRange = DateRangeFilter.ALL
+        activeSourceAppFilter = null
+        activeSearchQuery = ""
+        searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        if (binding.layoutTxSearch.isVisible) {
+            binding.layoutTxSearch.isVisible = false
+            hideKeyboard(binding.etSearchTransactions)
+            onSearchVisibilityChanged(false)
+        }
+        if (binding.etSearchTransactions.text?.isNotEmpty() == true) {
+            binding.etSearchTransactions.setText("")
+        }
+        updateExtraFilterChips()
+        onClearFilters()
+        renderListOnly()
+        binding.rvTransactions.scrollToPosition(0)
+    }
+
+    private fun showKeyboard(view: View) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        view.post { imm?.showSoftInput(view, 0) }
+    }
+
+    private fun hideKeyboard(view: View) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
     private fun showDateFilterDialog() {
@@ -161,6 +189,10 @@ class TransactionsTabController(
             DateRangeFilter.LAST_30_DAYS -> context.getString(R.string.filter_date_30d)
         }
         binding.chipFilterSourceApp.text = activeSourceAppFilter ?: context.getString(R.string.filter_app_all)
+        val hasFilters = (activeDateRange != DateRangeFilter.ALL) ||
+            (activeSourceAppFilter != null) ||
+            activeSearchQuery.isNotBlank()
+        binding.chipClearFilters.visibility = if (hasFilters) View.VISIBLE else View.GONE
     }
 
     fun destroy() {
@@ -175,74 +207,75 @@ class TransactionsTabController(
         headerAdapter.updateOffline(show)
     }
 
-    private fun animateChipText(chip: com.google.android.material.chip.Chip, newText: CharSequence) {
-        if (chip.text?.toString() == newText.toString()) return
-        chip.animate().cancel()
-        chip.animate()
-            .alpha(0f)
-            .setDuration(100)
-            .withEndAction {
-                chip.text = newText
-                chip.animate()
-                    .alpha(1f)
-                    .setDuration(150)
-                    .start()
-            }
-            .start()
-    }
-
-    fun syncListenerStatus(canListen: Boolean, notifGranted: Boolean, paused: Boolean) {
-        headerAdapter.updateListenerState(canListen, notifGranted, paused)
+    fun syncSetupBanner(canListen: Boolean, notifGranted: Boolean) {
+        headerAdapter.updateSetupBanner(canListen && !notifGranted)
     }
 
     fun render(
         mergedTransactions: List<DisplayTransaction>,
-        isOwner: Boolean,
-        isPairedUser: Boolean,
-        isViewer: Boolean,
-        deviceCount: Int,
-        myDeviceId: String
     ) {
         lastMerged = mergedTransactions
-        lastIsViewer = isViewer
-        lastDeviceId = myDeviceId
-
-        val todayStart = Formatters.startOfTodayMillis()
-        val todayMerged = mergedTransactions.filter {
-            it.createdAt >= todayStart &&
-                it.captureStatus != TransactionQueueDb.CAPTURE_UNMATCHED
-        }
-        val heroAmountMinor = todayMerged.sumOf { it.amountMinor }
-        val heroCount = todayMerged.size
-
-        headerAdapter.updateSummary(
-            heroAmountMinor = heroAmountMinor,
-            heroCount = heroCount,
-            isOwner = isOwner,
-            isPairedUser = isPairedUser,
-            deviceCount = deviceCount,
-        )
-
-        val thisDeviceCount = mergedTransactions.count {
-            (it.deviceId.isNullOrBlank()) || (it.deviceId == myDeviceId)
-        }
-        animateChipText(binding.chipAll, context.getString(R.string.filter_all_count, mergedTransactions.size))
-        animateChipText(binding.chipThisDevice, context.getString(R.string.filter_this_device_count, thisDeviceCount))
-
-        if (isViewer) {
-            binding.chipThisDevice.visibility = View.GONE
-            if (isThisDeviceOnlySelected) {
-                isThisDeviceOnlySelected = false
-                binding.chipGroupFilters.check(R.id.chipAll)
-            }
-        } else {
-            binding.chipThisDevice.visibility = View.VISIBLE
-        }
-
         renderListOnly()
     }
 
+    private fun updateHeaderSummarySubtitle(filtered: List<DisplayTransaction>) {
+        val hasFilters = (activeDateRange != DateRangeFilter.ALL) ||
+            (activeSourceAppFilter != null) ||
+            activeSearchQuery.isNotBlank()
+        binding.chipClearFilters.visibility = if (hasFilters) View.VISIBLE else View.GONE
+
+        if (hasFilters) {
+            val matchingAmountMinor = filtered
+                .filter { it.captureStatus != TransactionQueueDb.CAPTURE_UNMATCHED }
+                .sumOf { it.amountMinor }
+            binding.tvActivitySummarySubtitle.text = context.resources.getQuantityString(
+                R.plurals.activity_summary_filtered,
+                filtered.size,
+                filtered.size,
+                Formatters.formatAmountMinor(matchingAmountMinor),
+            )
+            return
+        }
+
+        val todayStart = Formatters.startOfTodayMillis()
+        val todayMerged = lastMerged.filter {
+            (it.createdAt >= todayStart) &&
+                (it.captureStatus != TransactionQueueDb.CAPTURE_UNMATCHED)
+        }
+        if (todayMerged.isNotEmpty()) {
+            val todayAmountMinor = todayMerged.sumOf { it.amountMinor }
+            val countText = context.resources.getQuantityString(
+                R.plurals.summary_payments_count,
+                todayMerged.size,
+                todayMerged.size,
+            )
+            binding.tvActivitySummarySubtitle.text = context.getString(
+                R.string.activity_summary_today_fmt,
+                Formatters.formatAmountMinor(todayAmountMinor),
+                countText,
+            )
+        } else if (lastMerged.isNotEmpty()) {
+            binding.tvActivitySummarySubtitle.text = context.resources.getQuantityString(
+                R.plurals.activity_summary_total,
+                lastMerged.size,
+                lastMerged.size,
+            )
+        } else {
+            binding.tvActivitySummarySubtitle.setText(R.string.home_no_payments_today)
+        }
+    }
+
     private fun renderListOnly() {
+        val filtered = TransactionMerger.filter(
+            items = lastMerged,
+            thisDeviceOnly = false,
+            query = activeSearchQuery,
+            currentDeviceId = "",
+            sourceAppFilter = activeSourceAppFilter,
+            minTimestampMillis = activeDateRange.cutoffMillis(),
+        )
+        updateHeaderSummarySubtitle(filtered)
+
         if (lastMerged.isEmpty()) {
             adapter.submitEmpty(
                 titleRes = R.string.empty_title,
@@ -250,15 +283,6 @@ class TransactionsTabController(
             )
             return
         }
-
-        val filtered = TransactionMerger.filter(
-            items = lastMerged,
-            thisDeviceOnly = isThisDeviceOnlySelected,
-            query = activeSearchQuery,
-            currentDeviceId = lastDeviceId,
-            sourceAppFilter = activeSourceAppFilter,
-            minTimestampMillis = activeDateRange.cutoffMillis(),
-        )
 
         if (filtered.isEmpty()) {
             adapter.submitEmpty(
@@ -276,16 +300,7 @@ class TransactionsTabController(
 
         private var boundBinding: IncludeTransactionsHeaderBinding? = null
         private var isOffline = false
-        private var canListen = true
-        private var notifGranted = true
-        private var isPaused = false
-
-        private var hasSummary = false
-        private var heroAmountMinor = 0L
-        private var heroCount = 0
-        private var isOwner = false
-        private var isPairedUser = false
-        private var deviceCount = 1
+        private var showSetupBanner = false
 
         override fun getItemCount(): Int = 1
 
@@ -300,111 +315,23 @@ class TransactionsTabController(
 
         override fun onBindViewHolder(holder: HeaderViewHolder, position: Int) {
             boundBinding = holder.binding
-            applyAll(holder.binding)
+            applyBanners(holder.binding)
         }
 
         fun updateOffline(show: Boolean) {
             isOffline = show
-            boundBinding?.let(::applyOffline)
+            boundBinding?.let(::applyBanners)
         }
 
-        fun updateListenerState(canListen: Boolean, notifGranted: Boolean, paused: Boolean) {
-            this.canListen = canListen
-            this.notifGranted = notifGranted
-            this.isPaused = paused
-            boundBinding?.let(::applyListener)
+        fun updateSetupBanner(visible: Boolean) {
+            showSetupBanner = visible
+            boundBinding?.let(::applyBanners)
         }
 
-        fun updateSummary(
-            heroAmountMinor: Long,
-            heroCount: Int,
-            isOwner: Boolean,
-            isPairedUser: Boolean,
-            deviceCount: Int,
-        ) {
-            this.hasSummary = true
-            this.heroAmountMinor = heroAmountMinor
-            this.heroCount = heroCount
-            this.isOwner = isOwner
-            this.isPairedUser = isPairedUser
-            this.deviceCount = deviceCount
-            boundBinding?.let(::applySummary)
-        }
-
-        private fun applyAll(b: IncludeTransactionsHeaderBinding) {
-            applyOffline(b)
-            applyListener(b)
-            if (hasSummary) {
-                applySummary(b)
-            }
-        }
-
-        private fun applyOffline(b: IncludeTransactionsHeaderBinding) {
+        private fun applyBanners(b: IncludeTransactionsHeaderBinding) {
             b.cardOfflineBanner.visibility = if (isOffline) View.VISIBLE else View.GONE
-        }
-
-        private fun applyListener(b: IncludeTransactionsHeaderBinding) {
-            isBindingSwitch = true
-            b.switchListener.isChecked = canListen && notifGranted && !isPaused
-            isBindingSwitch = false
-
-            if (!canListen) {
-                val mutedColor = MaterialColors.getColor(
-                    b.tvListenerStatus,
-                    com.google.android.material.R.attr.colorOnSurfaceVariant,
-                )
-                b.switchListener.visibility = View.GONE
-                b.tvListenerStatus.setText(R.string.listener_view_only)
-                b.tvListenerStatus.setTextColor(mutedColor)
-                b.cardSetupBanner.visibility = View.GONE
-                return
-            }
-
-            b.switchListener.visibility = View.VISIBLE
-            when {
-                !notifGranted -> {
-                    b.tvListenerStatus.setText(R.string.listener_setup)
-                    b.tvListenerStatus.setTextColor(ContextCompat.getColor(context, R.color.status_warn))
-                    b.cardSetupBanner.visibility = View.VISIBLE
-                    b.tvSetupBannerTitle.setText(R.string.setup_banner_title)
-                }
-                isPaused -> {
-                    val mutedColor = MaterialColors.getColor(
-                        b.tvListenerStatus,
-                        com.google.android.material.R.attr.colorOnSurfaceVariant,
-                    )
-                    b.tvListenerStatus.setText(R.string.listener_paused)
-                    b.tvListenerStatus.setTextColor(mutedColor)
-                    b.cardSetupBanner.visibility = View.GONE
-                }
-                else -> {
-                    b.tvListenerStatus.setText(R.string.listener_on)
-                    b.tvListenerStatus.setTextColor(ContextCompat.getColor(context, R.color.status_ok))
-                    b.cardSetupBanner.visibility = View.GONE
-                }
-            }
-        }
-
-        private fun applySummary(b: IncludeTransactionsHeaderBinding) {
-            b.tvSummaryTotalAmount.text = context.getString(
-                R.string.tx_amount_fmt,
-                Formatters.formatAmountMinor(heroAmountMinor),
-            )
-            b.tvSummaryStat1.text = context.getString(R.string.summary_received_fmt, heroCount)
-
-            val neutralColor = MaterialColors.getColor(
-                b.tvSummaryStat2,
-                com.google.android.material.R.attr.colorOnSurface,
-            )
-
-            b.tvSummaryStat2Label.setText(R.string.summary_live_device_sync_label)
-            b.tvSummaryStat2.text = if (!isOwner && isPairedUser) {
-                context.getString(R.string.devices_paired_store)
-            } else {
-                val count = maxOf(1, deviceCount)
-                context.resources.getQuantityString(R.plurals.summary_synced_devices, count, count)
-            }
-            b.tvSummaryStat2.setTextColor(neutralColor)
+            b.cardSetupBanner.visibility = if (showSetupBanner) View.VISIBLE else View.GONE
+            b.layoutTxHeaderBanners.visibility = if (isOffline || showSetupBanner) View.VISIBLE else View.GONE
         }
 
         inner class HeaderViewHolder(
@@ -412,11 +339,6 @@ class TransactionsTabController(
         ) : RecyclerView.ViewHolder(binding.root) {
             init {
                 binding.cardSetupBanner.setOnClickListener { onJumpToMissingSetup() }
-                binding.switchListener.setOnCheckedChangeListener { _, isChecked ->
-                    if (!isBindingSwitch) {
-                        onToggleListener(isChecked)
-                    }
-                }
             }
         }
     }

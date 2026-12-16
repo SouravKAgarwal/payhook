@@ -46,6 +46,23 @@ class HomeTabController(
                 else -> "Good evening!"
             }
         }
+
+        fun formatGreeting(context: Context, hourOfDay: Int, deviceName: String): String {
+            val cleanName = deviceName.trim()
+            if (cleanName.isEmpty()) {
+                return context.getString(greetingResForHour(hourOfDay))
+            }
+            val baseRes = when (hourOfDay) {
+                in 5..11 -> R.string.home_greeting_morning_base
+                in 12..16 -> R.string.home_greeting_afternoon_base
+                else -> R.string.home_greeting_evening_base
+            }
+            return context.getString(
+                R.string.home_greeting_named_fmt,
+                context.getString(baseRes),
+                cleanName,
+            )
+        }
     }
 
     private var currentUpdate: AppUpdateInfo? = null
@@ -67,8 +84,6 @@ class HomeTabController(
         binding.qaCollect.setOnClickListener { onOpenCollect() }
         binding.qaDevices.setOnClickListener { onOpenConnectedDevices() }
         binding.qaExport.setOnClickListener { onExportLogs() }
-        binding.cardHomeCaptureStatus.setOnClickListener { onNavigateTab(R.id.nav_system) }
-        binding.cardHomeDeviceSync.setOnClickListener { onOpenConnectedDevices() }
         binding.llHomeSeeAll.setOnClickListener { onNavigateTab(R.id.nav_transactions) }
     }
 
@@ -111,14 +126,25 @@ class HomeTabController(
 
     fun render(state: HomeUiState) {
         val hour = LocalTime.now().hour
-        binding.tvHomeGreeting.setText(greetingResForHour(hour))
-        binding.tvHomeProfileSubtitle.text = state.myDeviceName
-            .takeIf { it.isNotBlank() }
-            ?: if (state.isPairedUser && !state.isOwner) {
-                context.getString(R.string.collect_qr_waiting_owner)
-            } else {
-                context.getString(R.string.home_profile_setup_prompt)
+        binding.tvHomeGreeting.text = formatGreeting(context, hour, state.myDeviceName)
+        val hasMerchantProfile = state.merchantPayeeName.isNotBlank() && state.merchantUpiId.isNotBlank()
+        when {
+            hasMerchantProfile -> {
+                binding.tvHomeProfileSubtitle.visibility = View.VISIBLE
+                binding.tvHomeProfileSubtitle.text = context.getString(
+                    R.string.home_profile_configured_fmt,
+                    state.merchantPayeeName,
+                    state.merchantUpiId,
+                )
             }
+            state.isPairedUser && !state.isOwner -> {
+                binding.tvHomeProfileSubtitle.visibility = View.GONE
+            }
+            else -> {
+                binding.tvHomeProfileSubtitle.visibility = View.VISIBLE
+                binding.tvHomeProfileSubtitle.setText(R.string.home_profile_setup_prompt)
+            }
+        }
 
         val todayStart = Formatters.startOfTodayMillis()
         val todayMerged = state.mergedTransactions.filter {
@@ -144,25 +170,6 @@ class HomeTabController(
             context.getString(R.string.home_last_payment_fmt, Formatters.formatTime(latestTime))
         } else {
             context.getString(R.string.home_no_payments_today)
-        }
-
-        binding.tvHomeCaptureStatusSub.setText(
-            when {
-                !state.canListen -> R.string.home_capture_view_only
-                !state.notifGranted -> R.string.home_capture_setup
-                state.isListenerPaused -> R.string.home_capture_paused
-                else -> R.string.home_capture_active
-            }
-        )
-
-        binding.tvHomeDeviceSyncSub.text = if (!state.isOwner && state.isPairedUser) {
-            context.getString(R.string.devices_paired_store)
-        } else {
-            context.resources.getQuantityString(
-                R.plurals.home_phones_active,
-                state.deviceCount,
-                state.deviceCount,
-            )
         }
 
         binding.llHomeRecentList.removeAllViews()

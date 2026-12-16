@@ -326,7 +326,10 @@ class ConnectedDevicesController(
         val ownerCard = binding.cardOwnerAccount
 
         binding.tvThisDeviceName.text = state.myDeviceName
-        binding.tvThisDeviceModel.text = state.myDeviceId
+        binding.tvThisDeviceModel.text = ConnectedDeviceAdapter.classifyDeviceType(
+            model = state.myDeviceModel,
+            status = "ONLINE",
+        )
         val thisDevice = state.devices.firstOrNull { it.deviceId == state.myDeviceId }
         val lastActiveAt = thisDevice?.lastSeenAt?.takeIf { it > 0L }
             ?: System.currentTimeMillis().takeIf { state.myDeviceId.isNotBlank() }
@@ -344,6 +347,7 @@ class ConnectedDevicesController(
         }
 
         if (isOwner) {
+            binding.btnPairDevice.visibility = View.VISIBLE
             binding.btnPairDevice.setText(R.string.btn_pair_device)
             drawer.layoutOwnerAddDevice.visibility = View.VISIBLE
             drawer.layoutOwnerSignInForm.visibility = View.GONE
@@ -362,6 +366,7 @@ class ConnectedDevicesController(
             isBindingSwitches = false
             updateSwitchStateDescription(ownerCard.switchSharedPublish, R.string.switch_shared_publish_desc, publishOn)
         } else {
+            binding.btnPairDevice.visibility = if (isPaired) View.GONE else View.VISIBLE
             binding.btnPairDevice.setText(R.string.btn_join_device)
             drawer.layoutOwnerAddDevice.visibility = View.GONE
             drawer.layoutOwnerSignInForm.visibility = View.VISIBLE

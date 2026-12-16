@@ -250,6 +250,21 @@ class Phase6UpiQrTest {
         assertEquals(officialPayload, viewerVm.uiState.value.upiUri)
         assertNull(viewerVm.uiState.value.formattedAmount)
 
+        // Team device can set a local bill amount without publishing back to Firebase
+        val publishCountBeforeTeamAmount = fakeShared.publishedHistory.size
+        viewerVm.onAmountInputChanged("250")
+        advanceUntilIdle()
+        assertEquals("250.00", viewerVm.uiState.value.formattedAmount)
+        assertTrue(viewerVm.uiState.value.upiUri?.contains("am=250.00") == true)
+        assertEquals(publishCountBeforeTeamAmount, fakeShared.publishedHistory.size)
+
+        // Team device clearing its local amount reverts to open QR without publishing
+        viewerVm.resetAmount()
+        advanceUntilIdle()
+        assertNull(viewerVm.uiState.value.formattedAmount)
+        assertEquals(officialPayload, viewerVm.uiState.value.upiUri)
+        assertEquals(publishCountBeforeTeamAmount, fakeShared.publishedHistory.size)
+
         // QR generation and sharing NEVER creates transactions
         assertEquals(0, db.getAllTransactions().size)
 

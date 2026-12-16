@@ -191,11 +191,17 @@
 
                     <TextView
                         android:id="@+id/tvHomeGreeting"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="@string/home_greeting_evening"
                         android:textAppearance="@style/TextAppearance.PayHook.HeadlineMd"
-                        android:textColor="?attr/colorOnSurface" />
+                        android:textColor="?attr/colorOnSurface"
+                        app:autoSizeMaxTextSize="23sp"
+                        app:autoSizeMinTextSize="17sp"
+                        app:autoSizeStepGranularity="1sp"
+                        app:autoSizeTextType="uniform" />
 
                     <TextView
                         android:id="@+id/tvHomeProfileSubtitle"
@@ -497,97 +503,6 @@
                                 android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
                                 android:textColor="?attr/colorOnSurface" />
                         </LinearLayout>
-                    </LinearLayout>
-                </LinearLayout>
-
-                <!-- Live Status Summary (2-Column Cards) -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="16dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
-
-                    <!-- Card 1: Capture status -->
-                    <LinearLayout
-                        android:id="@+id/cardHomeCaptureStatus"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_xl"
-                        android:clickable="true"
-                        android:contentDescription="@string/status_capture_desc"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_notification"
-                            app:tint="?attr/colorPrimary" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="@string/home_capture_status"
-                            android:textAppearance="@style/TextAppearance.PayHook.TitleMd"
-                            android:textColor="?attr/colorOnSurface" />
-
-                        <TextView
-                            android:id="@+id/tvHomeCaptureStatusSub"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:fontFeatureSettings="tnum"
-                            android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            tools:text="Active · UPI &amp; SMS" />
-                    </LinearLayout>
-
-                    <!-- Card 2: Device sync -->
-                    <LinearLayout
-                        android:id="@+id/cardHomeDeviceSync"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_card_xl"
-                        android:clickable="true"
-                        android:contentDescription="@string/status_device_sync_desc"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackground"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_phonelink_ring"
-                            app:tint="?attr/colorPrimary" />
-
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="@string/home_device_sync"
-                            android:textAppearance="@style/TextAppearance.PayHook.TitleMd"
-                            android:textColor="?attr/colorOnSurface" />
-
-                        <TextView
-                            android:id="@+id/tvHomeDeviceSyncSub"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:fontFeatureSettings="tnum"
-                            android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                            android:textColor="?attr/colorOnSurfaceVariant"
-                            tools:text="3 phones active" />
                     </LinearLayout>
                 </LinearLayout>
 

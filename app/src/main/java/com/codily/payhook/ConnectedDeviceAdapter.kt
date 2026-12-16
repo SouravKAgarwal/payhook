@@ -114,7 +114,7 @@ class ConnectedDeviceAdapter(
             val dev = row.device
 
             binding.tvDeviceItemName.text = dev.deviceName.ifBlank { dev.deviceId }
-            binding.tvDeviceItemSubtitle.text = dev.deviceId
+            binding.tvDeviceItemSubtitle.text = classifyDeviceType(dev.model, dev.status)
             binding.llDeviceStatusBadge.visibility =
                 if (dev.status == "PENDING") View.VISIBLE else View.GONE
             if (dev.status == "PENDING") {

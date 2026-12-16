@@ -1,25 +1,29 @@
 package com.codily.payhook.features.qr
 
 import android.app.Dialog
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.Intent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.widget.doAfterTextChanged
 import com.codily.payhook.R
 import com.codily.payhook.core.sharing.QrShareManager
+import com.codily.payhook.databinding.DialogMerchantProfileBinding
 import com.codily.payhook.databinding.DialogQrPreviewBinding
+import com.codily.payhook.databinding.DialogSetAmountBinding
 import com.codily.payhook.databinding.TabCollectBinding
-import com.codily.payhook.domain.qr.QrSourceType
 import com.codily.payhook.domain.qr.UpiUriBuilder
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class QrScreenController(
     private val activity: AppCompatActivity,
     private val binding: TabCollectBinding,
     private val onShareLaunched: () -> Unit = {},
+    private val onScanMerchantQr: () -> Unit = {},
+    private val onUploadMerchantQr: () -> Unit = {},
+    private val onAmountChanged: (String) -> Unit = {},
+    private val onResetAmount: () -> Unit = {},
     private val onSaveMerchantProfile: (
         upiId: String,
         payeeName: String,
@@ -29,55 +33,27 @@ class QrScreenController(
 ) {
 
     private var lastRenderedState: QrUiState = QrUiState()
-    private var editorExpanded = false
+    private var activeProfileDialog: AlertDialog? = null
 
     fun bind() {
-        val profileCard = binding.cardMerchantProfile
         val previewCard = binding.cardQrPreview
 
-        profileCard.btnEditMerchantProfile.setOnClickListener {
-            toggleEditor(!editorExpanded)
+        binding.btnEditMerchantProfile.setOnClickListener {
+            showMerchantProfileDialog()
         }
-        profileCard.btnSetupMerchantNow.setOnClickListener {
-            toggleEditor(true)
+        binding.btnSetupMerchantNow.setOnClickListener {
+            showMerchantProfileDialog()
         }
-        profileCard.btnCancelMerchantEdit.setOnClickListener {
-            toggleEditor(false)
+        binding.btnSetupScanQr.setOnClickListener {
+            onScanMerchantQr()
         }
-        profileCard.btnSaveMerchantProfile.setOnClickListener {
-            val payee = profileCard.etMerchantPayeeName.text?.toString().orEmpty()
-            val vpa = profileCard.etMerchantUpiId.text?.toString().orEmpty()
-            val defNote = profileCard.etMerchantDefaultNote.text?.toString()
-            val errors = UpiUriBuilder.validateMerchantProfile(vpa, payee, defNote)
-            profileCard.tilMerchantPayeeName.error = errors.payeeNameError
-            profileCard.tilMerchantUpiId.error = errors.upiIdError
-            profileCard.tilMerchantDefaultNote.error = errors.noteError
-            if (errors.hasErrors) return@setOnClickListener
-
-            profileCard.btnSaveMerchantProfile.isEnabled = false
-            onSaveMerchantProfile(vpa, payee, defNote) { result ->
-                profileCard.btnSaveMerchantProfile.isEnabled = true
-                result.onSuccess {
-                    toggleEditor(false)
-                    Toast.makeText(activity, R.string.collect_profile_saved, Toast.LENGTH_SHORT).show()
-                }.onFailure { err ->
-                    Toast.makeText(
-                        activity,
-                        err.message ?: "Unable to save merchant profile",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
+        binding.btnSetupUploadQr.setOnClickListener {
+            onUploadMerchantQr()
         }
 
-        val copyVpaAction = View.OnClickListener {
-            val vpa = lastRenderedState.upiId.trim()
-            if (vpa.isEmpty()) return@OnClickListener
-            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText("UPI ID", vpa))
-            Toast.makeText(activity, R.string.collect_upi_copied, Toast.LENGTH_SHORT).show()
+        previewCard.btnSetAmount.setOnClickListener {
+            showSetAmountDialog()
         }
-        previewCard.btnCopyUpiIdPreview.setOnClickListener(copyVpaAction)
 
         previewCard.ivUpiQrCode.setOnClickListener {
             val state = lastRenderedState
@@ -85,10 +61,7 @@ class QrScreenController(
             val dialogBinding = DialogQrPreviewBinding.inflate(activity.layoutInflater)
             dialogBinding.tvQrDialogMerchantName.text = state.payeeName
             dialogBinding.ivQrDialogImage.setImageBitmap(bitmap)
-            dialogBinding.tvQrDialogUpiId.text = activity.getString(
-                R.string.qr_dialog_upi_id_fmt,
-                state.upiId,
-            )
+            dialogBinding.tvQrDialogUpiId.text = state.upiId
             Dialog(activity).apply {
                 setContentView(dialogBinding.root)
                 window?.setBackgroundDrawableResource(android.R.color.transparent)
@@ -117,94 +90,172 @@ class QrScreenController(
         }
     }
 
-    private fun toggleEditor(expand: Boolean) {
-        editorExpanded = expand && !lastRenderedState.isReadOnlySharedQr
-        val profileCard = binding.cardMerchantProfile
-        profileCard.layoutMerchantEditor.visibility = if (editorExpanded) View.VISIBLE else View.GONE
-        if (editorExpanded) {
-            profileCard.etMerchantPayeeName.setText(lastRenderedState.payeeName)
-            profileCard.etMerchantUpiId.setText(lastRenderedState.upiId)
-            profileCard.etMerchantDefaultNote.setText(lastRenderedState.defaultNote)
-            profileCard.tilMerchantPayeeName.error = null
-            profileCard.tilMerchantUpiId.error = null
-            profileCard.tilMerchantDefaultNote.error = null
-        }
+    fun dismissMerchantProfileDialogIfShowing() {
+        activeProfileDialog?.dismiss()
+        activeProfileDialog = null
     }
 
-    fun openMerchantEditor() {
+    private fun showMerchantProfileDialog() {
         if (lastRenderedState.isReadOnlySharedQr) return
-        toggleEditor(true)
-        binding.scrollCollect.smoothScrollTo(0, 0)
-        binding.cardMerchantProfile.etMerchantPayeeName.requestFocus()
+        val dialogBinding = DialogMerchantProfileBinding.inflate(activity.layoutInflater)
+        dialogBinding.etMerchantPayeeName.setText(lastRenderedState.payeeName)
+        dialogBinding.etMerchantUpiId.setText(lastRenderedState.upiId)
+        dialogBinding.etMerchantDefaultNote.setText(lastRenderedState.defaultNote)
+
+        dialogBinding.etMerchantPayeeName.doAfterTextChanged { dialogBinding.tilMerchantPayeeName.error = null }
+        dialogBinding.etMerchantUpiId.doAfterTextChanged { dialogBinding.tilMerchantUpiId.error = null }
+        dialogBinding.etMerchantDefaultNote.doAfterTextChanged { dialogBinding.tilMerchantDefaultNote.error = null }
+
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.collect_edit_profile_dialog_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.btn_save, null)
+            .create()
+
+        dialogBinding.btnDialogScanQr.setOnClickListener {
+            onScanMerchantQr()
+        }
+        dialogBinding.btnDialogUploadQr.setOnClickListener {
+            onUploadMerchantQr()
+        }
+
+        dialog.setOnShowListener {
+            val saveButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            saveButton.setOnClickListener {
+                val payee = dialogBinding.etMerchantPayeeName.text?.toString().orEmpty()
+                val vpa = dialogBinding.etMerchantUpiId.text?.toString().orEmpty()
+                val defNote = dialogBinding.etMerchantDefaultNote.text?.toString()
+                val errors = UpiUriBuilder.validateMerchantProfile(vpa, payee, defNote)
+                dialogBinding.tilMerchantPayeeName.error = errors.payeeNameError
+                dialogBinding.tilMerchantUpiId.error = errors.upiIdError
+                dialogBinding.tilMerchantDefaultNote.error = errors.noteError
+                if (errors.hasErrors) return@setOnClickListener
+
+                saveButton.isEnabled = false
+                onSaveMerchantProfile(vpa, payee, defNote) { result ->
+                    saveButton.isEnabled = true
+                    result.onSuccess {
+                        dialog.dismiss()
+                        Toast.makeText(activity, R.string.collect_profile_saved, Toast.LENGTH_SHORT).show()
+                    }.onFailure { err ->
+                        Toast.makeText(
+                            activity,
+                            err.message ?: "Unable to save merchant profile",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                }
+            }
+        }
+        dialog.setOnDismissListener {
+            if (activeProfileDialog === dialog) {
+                activeProfileDialog = null
+            }
+        }
+        activeProfileDialog = dialog
+        dialog.show()
+    }
+
+    private fun showSetAmountDialog() {
+        val state = lastRenderedState
+        if (!state.isMerchantConfigured) return
+
+        val dialogBinding = DialogSetAmountBinding.inflate(activity.layoutInflater)
+        val initialText = state.formattedAmount ?: state.amountInput
+        dialogBinding.etSetAmount.setText(initialText)
+        dialogBinding.etSetAmount.setSelection(dialogBinding.etSetAmount.text?.length ?: 0)
+        dialogBinding.etSetAmount.doAfterTextChanged {
+            dialogBinding.tilSetAmount.error = null
+        }
+
+        val selectPreset = { amount: String ->
+            dialogBinding.etSetAmount.setText(amount)
+            dialogBinding.etSetAmount.setSelection(amount.length)
+            dialogBinding.tilSetAmount.error = null
+        }
+        dialogBinding.chipAmt100.setOnClickListener { selectPreset("100") }
+        dialogBinding.chipAmt200.setOnClickListener { selectPreset("200") }
+        dialogBinding.chipAmt500.setOnClickListener { selectPreset("500") }
+        dialogBinding.chipAmt1000.setOnClickListener { selectPreset("1000") }
+
+        val builder = MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.collect_set_amount_dialog_title)
+            .setView(dialogBinding.root)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.collect_set_amount_apply, null)
+
+        if (!state.formattedAmount.isNullOrBlank()) {
+            builder.setNeutralButton(R.string.collect_set_amount_clear) { _, _ ->
+                onResetAmount()
+            }
+        }
+
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            val applyButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            applyButton.setOnClickListener {
+                val raw = dialogBinding.etSetAmount.text?.toString()?.trim().orEmpty()
+                if (raw.isEmpty()) {
+                    onResetAmount()
+                    dialog.dismiss()
+                    return@setOnClickListener
+                }
+                val check = UpiUriBuilder.validateAndBuild(
+                    rawUpiId = state.upiId,
+                    rawPayeeName = state.payeeName,
+                    rawAmount = raw,
+                    rawNote = state.noteInput,
+                    baseUpiUri = state.baseUpiUri,
+                )
+                if (check.errors.amountError != null) {
+                    dialogBinding.tilSetAmount.error = check.errors.amountError
+                    return@setOnClickListener
+                }
+                onAmountChanged(raw)
+                dialog.dismiss()
+            }
+        }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.show()
+        dialogBinding.etSetAmount.requestFocus()
     }
 
     fun render(state: QrUiState) {
         lastRenderedState = state
-        val profileCard = binding.cardMerchantProfile
         val previewCard = binding.cardQrPreview
 
         if (state.isReadOnlySharedQr) {
-            profileCard.btnEditMerchantProfile.visibility = View.GONE
-            profileCard.layoutMerchantEditor.visibility = View.GONE
-            profileCard.layoutMerchantEmptyCta.visibility = View.GONE
-
-            if (state.isMerchantConfigured) {
-                profileCard.layoutMerchantSummary.visibility = View.VISIBLE
-                profileCard.tvCollectPayeeName.text = state.payeeName
-                profileCard.tvCollectUpiId.text = state.upiId
-                profileCard.tvCollectSourceTag.visibility = View.VISIBLE
-                profileCard.tvCollectSourceTag.setText(R.string.collect_mode_shared_badge)
-            } else {
-                profileCard.layoutMerchantSummary.visibility = View.GONE
-                profileCard.tvCollectSourceTag.visibility = View.GONE
-            }
+            binding.btnEditMerchantProfile.visibility = View.GONE
+            binding.cardMerchantSetup.visibility = View.GONE
+        } else if (state.isMerchantConfigured) {
+            binding.btnEditMerchantProfile.visibility = View.VISIBLE
+            binding.cardMerchantSetup.visibility = View.GONE
         } else {
-            profileCard.btnEditMerchantProfile.visibility = View.VISIBLE
+            binding.btnEditMerchantProfile.visibility = View.GONE
+            binding.cardMerchantSetup.visibility = View.VISIBLE
+        }
 
-            if (state.isMerchantConfigured) {
-                profileCard.layoutMerchantSummary.visibility = View.VISIBLE
-                profileCard.layoutMerchantEmptyCta.visibility = View.GONE
-                profileCard.tvCollectPayeeName.text = state.payeeName
-                profileCard.tvCollectUpiId.text = state.upiId
-                if (state.sourceType == QrSourceType.UPLOADED) {
-                    profileCard.tvCollectSourceTag.visibility = View.VISIBLE
-                    profileCard.tvCollectSourceTag.setText(R.string.collect_qr_uploaded_tag)
-                } else {
-                    profileCard.tvCollectSourceTag.visibility = View.GONE
-                }
-            } else {
-                profileCard.layoutMerchantSummary.visibility = View.GONE
-                profileCard.layoutMerchantEmptyCta.visibility = View.VISIBLE
-                profileCard.tvCollectSourceTag.visibility = View.GONE
-            }
+        previewCard.tvQrPayeeName.text = when {
+            state.isMerchantConfigured -> state.payeeName
+            state.isReadOnlySharedQr -> activity.getString(R.string.collect_qr_not_ready_title)
+            else -> activity.getString(R.string.collect_qr_configure_prompt)
         }
 
         val fixedAmount = state.formattedAmount
-        when {
-            !state.isMerchantConfigured && !state.isReadOnlySharedQr -> {
-                previewCard.tvQrModeBadge.visibility = View.VISIBLE
-                previewCard.tvQrModeBadge.setText(R.string.collect_mode_setup_needed)
-            }
-            !fixedAmount.isNullOrBlank() -> {
-                previewCard.tvQrModeBadge.visibility = View.VISIBLE
-                previewCard.tvQrModeBadge.text = activity.getString(
-                    R.string.collect_mode_fixed_badge_fmt,
-                    fixedAmount,
-                )
-            }
-            state.isReadOnlySharedQr && state.isMerchantConfigured -> {
-                previewCard.tvQrModeBadge.visibility = View.VISIBLE
-                previewCard.tvQrModeBadge.setText(R.string.collect_mode_shared_badge)
-            }
-            else -> {
-                previewCard.tvQrModeBadge.visibility = View.GONE
-            }
-        }
-
-        previewCard.tvQrPayeePreview.text = when {
-            state.isMerchantConfigured -> "${state.payeeName} · ${state.upiId}"
-            state.isReadOnlySharedQr -> activity.getString(R.string.collect_qr_waiting_owner)
-            else -> activity.getString(R.string.collect_qr_configure_prompt)
+        if (!fixedAmount.isNullOrBlank() && state.isMerchantConfigured) {
+            previewCard.tvQrModeBadge.visibility = View.VISIBLE
+            previewCard.tvQrModeBadge.text = activity.getString(
+                R.string.collect_mode_fixed_badge_fmt,
+                fixedAmount,
+            )
+            previewCard.btnSetAmount.text = activity.getString(
+                R.string.collect_amount_btn_fmt,
+                fixedAmount,
+            )
+        } else {
+            previewCard.tvQrModeBadge.visibility = View.GONE
+            previewCard.btnSetAmount.setText(R.string.collect_set_amount_btn)
         }
 
         previewCard.progressQrGenerating.visibility = if (state.isGenerating) View.VISIBLE else View.GONE
@@ -213,19 +264,21 @@ class QrScreenController(
             previewCard.ivUpiQrCode.setImageBitmap(bmp)
             previewCard.ivUpiQrCode.visibility = View.VISIBLE
             previewCard.layoutQrEmptyState.visibility = View.GONE
+            previewCard.tvQrUpiIdInsideBox.visibility = View.VISIBLE
+            previewCard.tvQrUpiIdInsideBox.text = state.upiId
+            previewCard.btnSetAmount.isEnabled = true
             previewCard.btnShareQr.isEnabled = true
-            previewCard.btnCopyUpiIdPreview.isEnabled = true
         } else {
             previewCard.ivUpiQrCode.setImageDrawable(null)
             previewCard.ivUpiQrCode.visibility = View.INVISIBLE
             previewCard.layoutQrEmptyState.visibility = View.VISIBLE
-            previewCard.tvQrEmptyMessage.text = when {
-                state.isReadOnlySharedQr -> activity.getString(R.string.collect_qr_waiting_owner)
-                !state.isMerchantConfigured -> activity.getString(R.string.collect_qr_empty_hint)
-                else -> activity.getString(R.string.collect_qr_empty_hint)
-            }
+            previewCard.tvQrUpiIdInsideBox.visibility = View.GONE
+            previewCard.tvQrEmptyMessage.setText(
+                if (state.isReadOnlySharedQr) R.string.collect_qr_not_ready_desc
+                else R.string.collect_qr_empty_hint
+            )
+            previewCard.btnSetAmount.isEnabled = false
             previewCard.btnShareQr.isEnabled = false
-            previewCard.btnCopyUpiIdPreview.isEnabled = state.upiId.isNotBlank()
         }
     }
 }

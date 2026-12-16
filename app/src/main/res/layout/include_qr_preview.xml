@@ -14,130 +14,165 @@
         android:orientation="vertical"
         android:padding="20dp">
 
+        <!-- Top: Business / Payee Name -->
+        <TextView
+            android:id="@+id/tvQrPayeeName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="2"
+            android:textAppearance="@style/TextAppearance.PayHook.TitleLg"
+            android:textColor="?attr/colorOnSurface"
+            tools:text="Sunrise Cafe" />
+
+        <!-- Fixed Amount Pill (only shown when an amount is entered) -->
         <TextView
             android:id="@+id/tvQrModeBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_status_sent"
+            android:fontFeatureSettings="tnum"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="6dp"
+            android:paddingVertical="5dp"
             android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
             android:textColor="@color/status_sent_text"
             android:visibility="gone"
-            tools:text="Amount ₹500.00 · Prefilled in UPI app"
+            tools:text="Amount ₹500.00"
             tools:visibility="visible" />
 
-        <FrameLayout
-            android:layout_width="300dp"
-            android:layout_height="300dp"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/bg_qr_card"
-            android:padding="14dp">
-
-            <ImageView
-                android:id="@+id/ivUpiQrCode"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="@android:color/white"
-                android:contentDescription="@string/cd_expand_upi_qr"
-                android:scaleType="fitCenter" />
-
-            <ProgressBar
-                android:id="@+id/progressQrGenerating"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_gravity="center"
-                android:visibility="gone" />
-
-            <LinearLayout
-                android:id="@+id/layoutQrEmptyState"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="12dp"
-                android:visibility="gone"
-                tools:visibility="gone">
-
-                <ImageView
-                    android:layout_width="40dp"
-                    android:layout_height="40dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_qr_code"
-                    app:tint="?attr/colorOnSurfaceVariant" />
-
-                <TextView
-                    android:id="@+id/tvQrEmptyMessage"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:text="@string/collect_qr_empty_hint"
-                    android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
-            </LinearLayout>
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/tvQrPayeePreview"
-            android:layout_width="wrap_content"
+        <!-- White QR Box: QR Code + UPI ID Only Below It -->
+        <LinearLayout
+            android:id="@+id/layoutQrBox"
+            android:layout_width="292dp"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:gravity="center"
-            android:textAppearance="@style/TextAppearance.PayHook.TitleMd"
-            android:textColor="?attr/colorOnSurface"
-            tools:text="Sunrise Cafe · cafe@okicici" />
+            android:background="@drawable/bg_qr_white_box"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="14dp">
 
+            <FrameLayout
+                android:layout_width="256dp"
+                android:layout_height="256dp">
+
+                <ImageView
+                    android:id="@+id/ivUpiQrCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/white"
+                    android:contentDescription="@string/cd_expand_upi_qr"
+                    android:scaleType="fitCenter" />
+
+                <ProgressBar
+                    android:id="@+id/progressQrGenerating"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/layoutQrEmptyState"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="12dp"
+                    android:visibility="gone"
+                    tools:visibility="gone">
+
+                    <ImageView
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_qr_code"
+                        app:tint="@color/qr_dialog_card_text" />
+
+                    <TextView
+                        android:id="@+id/tvQrEmptyMessage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:text="@string/collect_qr_empty_hint"
+                        android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
+                        android:textColor="@color/qr_dialog_card_text" />
+                </LinearLayout>
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvQrUpiIdInsideBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.PayHook.MonoMd"
+                android:textColor="@color/qr_dialog_card_text"
+                app:autoSizeMaxTextSize="15sp"
+                app:autoSizeMinTextSize="11sp"
+                app:autoSizeStepGranularity="1sp"
+                app:autoSizeTextType="uniform"
+                tools:text="cafe@okicici" />
+        </LinearLayout>
+
+        <!-- Compact Side-by-Side Actions (Icon + Text Close Together) -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:gravity="center"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnShareQr"
-                android:layout_width="0dp"
+                android:id="@+id/btnSetAmount"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:minHeight="44dp"
                 android:minWidth="0dp"
-                android:paddingHorizontal="8dp"
+                android:minHeight="40dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:text="@string/collect_set_amount_btn"
+                android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                android:textColor="?attr/colorOnSurface"
+                app:cornerRadius="999dp"
+                app:icon="@drawable/ic_rupee"
+                app:iconGravity="textStart"
+                app:iconPadding="4dp"
+                app:iconSize="16dp"
+                app:iconTint="?attr/colorPrimary"
+                app:strokeColor="?attr/colorOutlineVariant" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnShareQr"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minWidth="0dp"
+                android:minHeight="40dp"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="6dp"
                 android:text="@string/collect_share_qr"
                 android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
                 app:cornerRadius="999dp"
                 app:icon="@drawable/ic_share"
-                app:iconPadding="4dp"
-                app:iconSize="18dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCopyUpiIdPreview"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="44dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="8dp"
-                android:text="@string/collect_copy_upi_btn"
-                android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                android:textColor="?attr/colorOnSurface"
-                app:cornerRadius="999dp"
-                app:icon="@drawable/ic_copy"
-                app:iconPadding="4dp"
+                app:iconGravity="textStart"
+                app:iconPadding="6dp"
                 app:iconSize="16dp" />
         </LinearLayout>
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
             android:text="@string/collect_disclaimer"
             android:textAppearance="@style/TextAppearance.PayHook.LabelSm"

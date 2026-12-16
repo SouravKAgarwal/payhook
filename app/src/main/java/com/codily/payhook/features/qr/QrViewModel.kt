@@ -40,6 +40,7 @@ private data class QrCombinedInputs(
     val loaded: Boolean,
     val amountInput: String,
     val noteInput: String,
+    val localTeamAmountOverride: String?,
     val snapshot: EcosystemSnapshot,
     val sharedQr: SharedQrRecord?,
 )
@@ -110,9 +111,11 @@ class QrViewModel private constructor(
     private val isLoadedFlow = MutableStateFlow(false)
     private val amountInputFlow = MutableStateFlow("")
     private val noteInputFlow = MutableStateFlow("")
+    private val localTeamAmountOverrideFlow = MutableStateFlow<String?>(null)
     private val syncStateFlow = MutableStateFlow(QrSyncState())
     private var initializedNoteFromProfile = false
     private var lastPublishedSignature: String? = null
+    private var lastRemoteSharedUri: String? = null
 
     private val _uiState = MutableStateFlow(QrUiState())
     val uiState: StateFlow<QrUiState> = _uiState.asStateFlow()
@@ -143,8 +146,9 @@ class QrViewModel private constructor(
                     isLoadedFlow,
                     amountInputFlow,
                     noteInputFlow,
-                ) { profile, loaded, amountInput, noteInput ->
-                    arrayOf(profile, loaded, amountInput, noteInput)
+                    localTeamAmountOverrideFlow,
+                ) { profile, loaded, amountInput, noteInput, teamAmount ->
+                    arrayOf(profile, loaded, amountInput, noteInput, teamAmount)
                 },
                 snapshotSource,
                 sharedQrFlow,
@@ -154,6 +158,7 @@ class QrViewModel private constructor(
                     loaded = localArr[1] as Boolean,
                     amountInput = localArr[2] as String,
                     noteInput = localArr[3] as String,
+                    localTeamAmountOverride = localArr[4] as String?,
                     snapshot = snapshot,
                     sharedQr = sharedQr,
                 )
@@ -167,6 +172,7 @@ class QrViewModel private constructor(
                     renderSharedDeviceQr(
                         sharedQr = inputs.sharedQr,
                         snap = snap,
+                        localAmountOverride = inputs.localTeamAmountOverride,
                     )
                     return@collectLatest
                 }
@@ -179,8 +185,13 @@ class QrViewModel private constructor(
     private suspend fun renderSharedDeviceQr(
         sharedQr: SharedQrRecord?,
         snap: EcosystemSnapshot,
+        localAmountOverride: String?,
     ) {
         if (sharedQr == null) {
+            lastRemoteSharedUri = null
+            if (localTeamAmountOverrideFlow.value != null) {
+                localTeamAmountOverrideFlow.value = null
+            }
             _uiState.update {
                 QrUiState(
                     isProfileLoaded = true,
@@ -193,9 +204,51 @@ class QrViewModel private constructor(
             return
         }
 
-        val formattedAmt = sharedQr.amountMinor?.takeIf { it > 0L }?.let {
-            BigDecimal.valueOf(it, 2).toPlainString()
+        val effectiveOverride = if (lastRemoteSharedUri != null && lastRemoteSharedUri != sharedQr.upiUri) {
+            if (localTeamAmountOverrideFlow.value != null) {
+                localTeamAmountOverrideFlow.value = null
+            }
+            null
+        } else {
+            localAmountOverride
         }
+        lastRemoteSharedUri = sharedQr.upiUri
+
+        val resolvedUri: String
+        val resolvedFormattedAmount: String?
+        val resolvedAmountInput: String
+        val resolvedIsSigned: Boolean
+
+        if (effectiveOverride != null) {
+            val built = UpiUriBuilder.validateAndBuild(
+                rawUpiId = sharedQr.upiId,
+                rawPayeeName = sharedQr.payeeName,
+                rawAmount = effectiveOverride,
+                rawNote = sharedQr.note,
+                baseUpiUri = sharedQr.baseUpiUri ?: sharedQr.upiUri,
+            )
+            if (built.isValid && built.uri != null && built.request != null) {
+                resolvedUri = built.uri
+                resolvedFormattedAmount = built.formattedAmount
+                resolvedAmountInput = built.formattedAmount.orEmpty()
+                resolvedIsSigned = built.request.isSignedQr
+            } else {
+                resolvedUri = sharedQr.upiUri
+                resolvedFormattedAmount = sharedQr.amountMinor?.takeIf { it > 0L }?.let {
+                    BigDecimal.valueOf(it, 2).toPlainString()
+                }
+                resolvedAmountInput = resolvedFormattedAmount.orEmpty()
+                resolvedIsSigned = sharedQr.isSignedQr
+            }
+        } else {
+            resolvedUri = sharedQr.upiUri
+            resolvedFormattedAmount = sharedQr.amountMinor?.takeIf { it > 0L }?.let {
+                BigDecimal.valueOf(it, 2).toPlainString()
+            }
+            resolvedAmountInput = resolvedFormattedAmount.orEmpty()
+            resolvedIsSigned = sharedQr.isSignedQr
+        }
+
         _uiState.update {
             QrUiState(
                 isProfileLoaded = true,
@@ -204,13 +257,13 @@ class QrViewModel private constructor(
                 defaultNote = sharedQr.note.orEmpty(),
                 baseUpiUri = sharedQr.baseUpiUri,
                 sourceType = sharedQr.sourceType,
-                isSignedQr = sharedQr.isSignedQr,
-                amountInput = formattedAmt.orEmpty(),
+                isSignedQr = resolvedIsSigned,
+                amountInput = resolvedAmountInput,
                 noteInput = sharedQr.note.orEmpty(),
-                upiUri = sharedQr.upiUri,
-                formattedAmount = formattedAmt,
-                qrBitmap = it.qrBitmap?.takeIf { _ -> it.upiUri == sharedQr.upiUri },
-                isGenerating = it.upiUri != sharedQr.upiUri,
+                upiUri = resolvedUri,
+                formattedAmount = resolvedFormattedAmount,
+                qrBitmap = it.qrBitmap?.takeIf { _ -> it.upiUri == resolvedUri },
+                isGenerating = it.upiUri != resolvedUri,
                 isOwner = false,
                 isPairedDevice = true,
                 connectedDeviceCount = snap.deviceCount,
@@ -218,9 +271,9 @@ class QrViewModel private constructor(
             )
         }
 
-        val bitmap = repository.generateQrBitmap(sharedQr.upiUri, sizePx = 720)
+        val bitmap = repository.generateQrBitmap(resolvedUri, sizePx = 720)
         _uiState.update { current ->
-            if (current.upiUri == sharedQr.upiUri && current.isPairedDevice) {
+            if (current.upiUri == resolvedUri && current.isPairedDevice) {
                 current.copy(qrBitmap = bitmap, isGenerating = false)
             } else {
                 current
@@ -357,13 +410,27 @@ class QrViewModel private constructor(
         }
     }
 
+    private fun isPairedNonOwner(): Boolean {
+        val snap = (coordinator?.snapshot ?: fallbackSnapshotFlow).value
+        return snap.isPairedUser && !snap.isOwner
+    }
+
     fun onAmountInputChanged(raw: String) {
-        if (amountInputFlow.value == raw) return
-        amountInputFlow.value = raw
+        if (isPairedNonOwner()) {
+            if (localTeamAmountOverrideFlow.value == raw) return
+            localTeamAmountOverrideFlow.value = raw
+        } else {
+            if (amountInputFlow.value == raw) return
+            amountInputFlow.value = raw
+        }
     }
 
     fun onPresetAmountClicked(amountText: String) {
-        amountInputFlow.value = amountText
+        if (isPairedNonOwner()) {
+            localTeamAmountOverrideFlow.value = amountText
+        } else {
+            amountInputFlow.value = amountText
+        }
     }
 
     fun onNoteChanged(raw: String) {
@@ -372,7 +439,11 @@ class QrViewModel private constructor(
     }
 
     fun resetAmount() {
-        amountInputFlow.value = ""
+        if (isPairedNonOwner()) {
+            localTeamAmountOverrideFlow.value = ""
+        } else {
+            amountInputFlow.value = ""
+        }
     }
 
     fun saveMerchantProfile(

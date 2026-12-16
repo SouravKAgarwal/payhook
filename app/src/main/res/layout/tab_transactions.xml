@@ -6,65 +6,55 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- Pinned Filter Chips & Search Bar -->
+    <!-- Pinned Activity Header, Filter Chips & Search Bar -->
     <LinearLayout
         android:id="@+id/layoutTxPinnedControls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="?attr/colorSurface"
         android:orientation="vertical"
-        android:paddingTop="10dp"
+        android:paddingTop="14dp"
         android:paddingBottom="6dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintWidth_max="@dimen/content_max_width">
 
+        <!-- Page Heading + Search Toggle -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="0dp"
-            android:paddingEnd="@dimen/screen_horizontal_padding">
+            android:paddingHorizontal="@dimen/screen_horizontal_padding">
 
-            <com.codily.payhook.ui.SmoothHorizontalScrollView
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
                 android:layout_weight="1"
-                android:clipToPadding="false"
-                android:paddingStart="@dimen/screen_horizontal_padding"
-                android:paddingEnd="8dp"
-                android:scrollbars="none">
+                android:orientation="vertical">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupFilters"
+                <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:chipSpacingHorizontal="8dp"
-                    app:selectionRequired="true"
-                    app:singleLine="true"
-                    app:singleSelection="true">
+                    android:text="@string/nav_transactions"
+                    android:textAppearance="@style/TextAppearance.PayHook.HeadlineMd"
+                    android:textColor="?attr/colorOnSurface" />
 
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipAll"
-                        style="@style/Widget.PayHook.FilterChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:checked="true"
-                        android:contentDescription="@string/filter_all"
-                        android:text="@string/filter_all" />
-
-                    <com.google.android.material.chip.Chip
-                        android:id="@+id/chipThisDevice"
-                        style="@style/Widget.PayHook.FilterChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:contentDescription="@string/filter_this_device_count"
-                        android:text="@string/filter_this_device_count" />
-
-                </com.google.android.material.chip.ChipGroup>
-            </com.codily.payhook.ui.SmoothHorizontalScrollView>
+                <TextView
+                    android:id="@+id/tvActivitySummarySubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:fontFeatureSettings="tnum"
+                    android:maxLines="1"
+                    android:text="@string/home_no_payments_today"
+                    android:textAppearance="@style/TextAppearance.PayHook.BodyMd"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    tools:text="Today: ₹18,450.00 · 14 payments" />
+            </LinearLayout>
 
             <ImageButton
                 android:id="@+id/btnToggleTxSearch"
@@ -80,31 +70,51 @@
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
 
-        <!-- Date & Source App Filter Row -->
-        <LinearLayout
+        <!-- Single Compact Filter Row (Date + Source App + Clear) -->
+        <com.codily.payhook.ui.SmoothHorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:layout_marginTop="8dp"
+            android:clipToPadding="false"
             android:paddingHorizontal="@dimen/screen_horizontal_padding"
-            android:paddingTop="4dp">
+            android:scrollbars="none">
 
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterDate"
-                style="@style/Widget.Material3.Chip.Assist"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="@string/filter_date_all"
-                app:chipIcon="@drawable/ic_schedule"
-                app:chipIconSize="16dp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <com.google.android.material.chip.Chip
-                android:id="@+id/chipFilterSourceApp"
-                style="@style/Widget.Material3.Chip.Assist"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/filter_app_all" />
-        </LinearLayout>
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterDate"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="@string/filter_date_all"
+                    app:chipIcon="@drawable/ic_schedule"
+                    app:chipIconSize="16dp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipFilterSourceApp"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/filter_app_all" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chipClearFilters"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/filter_clear_all"
+                    android:visibility="gone"
+                    app:chipIcon="@drawable/ic_close"
+                    app:chipIconSize="16dp"
+                    tools:visibility="visible" />
+            </LinearLayout>
+        </com.codily.payhook.ui.SmoothHorizontalScrollView>
 
         <!-- Collapsible Search Input -->
         <RelativeLayout
@@ -161,7 +171,7 @@
         </RelativeLayout>
     </LinearLayout>
 
-    <!-- Single-Scroll Transaction Feed (Hero + List/Empty) -->
+    <!-- Single-Scroll Transaction Feed (Contextual Banners + List/Empty) -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvTransactions"
         android:layout_width="0dp"
