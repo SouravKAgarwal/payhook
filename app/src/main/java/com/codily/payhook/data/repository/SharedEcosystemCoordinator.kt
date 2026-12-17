@@ -161,16 +161,32 @@ class SharedEcosystemCoordinator @Inject constructor(
             }
         }
 
+        // App update metadata is public Firebase configuration. Observe it regardless
+        // of whether the user has signed in or completed device pairing.
+        startUpdateObserver()
+
         authRepository.ensureViewerSignedIn { ready ->
             refreshIdentityAndPermissions()
             if (ready) {
-                if (updateObserver == null) {
-                    updateObserver = AppUpdateManager.observeUpdates(context) { info ->
-                        _snapshot.update { it.copy(availableUpdate = info) }
-                    }
-                }
                 registerOrUpdateCurrentDevice()
             }
+        }
+    }
+
+
+    private fun startUpdateObserver() {
+        if (updateObserver != null) return
+
+        updateObserver = AppUpdateManager.observeUpdates(context) { info ->
+            Log.d(
+                TAG,
+                "Update metadata result: ${info?.latestVersionName ?: "no applicable update"}",
+            )
+            _snapshot.update { it.copy(availableUpdate = info) }
+        }
+
+        if (updateObserver == null) {
+            Log.w(TAG, "Update observer could not be created; check Firebase initialization")
         }
     }
 
