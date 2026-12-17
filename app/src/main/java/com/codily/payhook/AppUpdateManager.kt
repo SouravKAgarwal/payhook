@@ -134,11 +134,17 @@ object AppUpdateManager {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val parsed = parseUpdateSnapshot(snapshot)
-                val available = if (parsed != null && isUpdateAvailable(installedVersionCode, parsed)) {
-                    parsed
-                } else {
-                    null
+                val available = parsed?.takeIf {
+                    isUpdateAvailable(installedVersionCode, it)
                 }
+
+                Log.d(
+                    TAG,
+                    "Firebase update check: installed=$installedVersionCode, " +
+                        "remote=${parsed?.latestVersionCode ?: "invalid-or-missing"}, " +
+                        "available=${available != null}",
+                )
+
                 if (available != null) {
                     maybeNotifyUpdateAvailable(appContext, available)
                 }
@@ -146,7 +152,11 @@ object AppUpdateManager {
             }
 
             override fun onCancelled(error: DatabaseError) {
-                Log.w(TAG, "Update observer cancelled: ${SecurityRedactor.redactSensitiveData(error.message)}")
+                Log.w(
+                    TAG,
+                    "Update observer cancelled (${error.code}): " +
+                        SecurityRedactor.redactSensitiveData(error.message),
+                )
             }
         }
         ref.addValueEventListener(listener)
@@ -234,23 +244,44 @@ object AppUpdateManager {
     }
 
     fun parseUpdateSnapshot(snapshot: DataSnapshot): AppUpdateInfo? {
-        if (!snapshot.exists()) return null
-        val versionCode = snapshot.child("latestVersionCode").getValue(Long::class.java) ?: return null
-        val versionName = snapshot.child("latestVersionName").getValue(String::class.java)?.trim().orEmpty()
-        val minSupported = snapshot.child("minSupportedVersionCode").getValue(Long::class.java) ?: 1L
+        if (!snapshot.exists()) {
+            Log.w(TAG, "Firebase app_config/update node does not exist")
+            return null
+        }
+
+        val versionCode = snapshot.child("latestVersionCode").getValue(Long::class.java)
+        val versionName = snapshot.child("latestVersionName")
+            .getValue(String::class.java)?.trim().orEmpty()
+        val minSupported = snapshot.child("minSupportedVersionCode")
+            .getValue(Long::class.java) ?: 1L
         val apkUrl = snapshot.child("apkUrl").getValue(String::class.java)?.trim().orEmpty()
         val sha256 = snapshot.child("sha256").getValue(String::class.java)?.trim().orEmpty()
         val notes = snapshot.child("releaseNotes").getValue(String::class.java)?.trim().orEmpty()
-        if (versionName.isEmpty() || !isValidApkUrl(apkUrl) || !isValidSha256(sha256)) {
+
+        if (versionCode == null || versionCode <= 0L) {
+            Log.w(TAG, "Invalid or missing latestVersionCode in Firebase update metadata")
             return null
         }
+        if (versionName.isBlank()) {
+            Log.w(TAG, "Missing latestVersionName in Firebase update metadata")
+            return null
+        }
+        if (!isValidApkUrl(apkUrl)) {
+            Log.w(TAG, "Invalid or missing HTTPS apkUrl in Firebase update metadata")
+            return null
+        }
+        if (!isValidSha256(sha256)) {
+            Log.w(TAG, "Invalid or missing SHA-256 in Firebase update metadata")
+            return null
+        }
+
         return AppUpdateInfo(
             latestVersionCode = versionCode,
             latestVersionName = versionName,
             minSupportedVersionCode = minSupported,
             apkUrl = apkUrl,
             sha256 = sha256.lowercase(Locale.US),
-            releaseNotes = notes
+            releaseNotes = notes,
         )
     }
 
