@@ -51,6 +51,12 @@ class Phase6UpiQrTest {
     private lateinit var context: Context
     private val testDispatcher = StandardTestDispatcher()
 
+    private fun hasQueryParameter(uri: String?, name: String): Boolean =
+        uri?.substringAfter('?', "")
+            ?.substringBefore('#')
+            ?.split('&')
+            ?.any { it.substringBefore('=') == name } == true
+
     private class FakeSharedQrRepository : SharedQrRepository {
         val state = MutableStateFlow<SharedQrRecord?>(null)
         val publishedHistory = mutableListOf<SharedQrRecord>()
@@ -193,8 +199,8 @@ class Phase6UpiQrTest {
             deviceName = "Device",
         )
 
-        assertFalse((payload["upiUri"] as String).contains("am="))
-        assertFalse((payload["baseUpiUri"] as String).contains("am="))
+        assertFalse(hasQueryParameter(payload["upiUri"] as String, "am"))
+        assertFalse(hasQueryParameter(payload["baseUpiUri"] as String, "am"))
         assertFalse(payload.containsKey("amountMinor"))
         assertTrue((payload["upiUri"] as String).contains("mam=0.01"))
 
@@ -262,7 +268,7 @@ class Phase6UpiQrTest {
         ownerVm.onPresetAmountClicked("500")
         advanceUntilIdle()
         assertEquals("500.00", ownerVm.uiState.value.formattedAmount)
-        assertFalse(fakeShared.state.value?.upiUri?.contains("am=") == true)
+        assertFalse(hasQueryParameter(fakeShared.state.value?.upiUri, "am"))
         assertNull(fakeShared.state.value?.amountMinor)
         assertEquals(publishedQrCount, fakeShared.publishedHistory.size)
 
@@ -277,7 +283,7 @@ class Phase6UpiQrTest {
         assertEquals("Sunrise Cafe", viewerVm.uiState.value.payeeName)
         assertEquals("cafe@okicici", viewerVm.uiState.value.upiId)
         assertNull(viewerVm.uiState.value.formattedAmount)
-        assertFalse(viewerVm.uiState.value.upiUri?.contains("am=") == true)
+        assertFalse(hasQueryParameter(viewerVm.uiState.value.upiUri, "am"))
         assertNotNull(viewerVm.uiState.value.qrBitmap)
 
         // Legacy synchronized amounts are ignored, including amounts embedded in old QR URIs.
@@ -287,7 +293,7 @@ class Phase6UpiQrTest {
         )
         advanceUntilIdle()
         assertNull(viewerVm.uiState.value.formattedAmount)
-        assertFalse(viewerVm.uiState.value.upiUri?.contains("am=") == true)
+        assertFalse(hasQueryParameter(viewerVm.uiState.value.upiUri, "am"))
 
         // Owner clearing its local amount does not change the QR shared with connected devices.
         ownerVm.resetAmount()
