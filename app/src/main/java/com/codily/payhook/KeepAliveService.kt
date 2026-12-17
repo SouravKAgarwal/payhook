@@ -88,7 +88,10 @@ class KeepAliveService : Service() {
         }
         FirebaseSyncScheduler.enqueuePendingSync(applicationContext)
         if (updateObserver == null) {
-            updateObserver = AppUpdateManager.observeUpdates(applicationContext) { }
+            updateObserver = AppUpdateManager.observeUpdates(
+                context = applicationContext,
+                onCancelled = { updateObserver = null },
+            ) { }
         }
 
         return START_STICKY

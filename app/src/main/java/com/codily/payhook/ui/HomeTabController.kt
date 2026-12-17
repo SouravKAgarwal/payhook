@@ -223,7 +223,10 @@ class HomeTabController(
     fun renderUpdateBanner(info: AppUpdateInfo?, installedVersionCode: Long) {
         currentUpdate = info
         val mandatory = (info != null) && AppUpdateManager.isMandatoryUpdate(installedVersionCode, info)
-        if ((info == null) || (!mandatory && (dismissedUpdateVersionCode == info.latestVersionCode))) {
+        if ((info == null) ||
+            !AppUpdateManager.isUpdateAvailable(installedVersionCode, info) ||
+            (!mandatory && (dismissedUpdateVersionCode == info.latestVersionCode))
+        ) {
             binding.cardHomeUpdateBanner.visibility = View.GONE
             return
         }

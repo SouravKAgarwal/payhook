@@ -92,7 +92,7 @@ jobs:
           if not version_name:
               version_name = "1.1.000"
 
-          gradle_vc = 1
+          gradle_vc = 100
           with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
               m = re.search(r"versionCode\s*=\s*(?:ciVersionCode\s*\?:\s*)?(\d+)", f.read())
               if m:
@@ -101,12 +101,18 @@ jobs:
           rtdb_vc = 0
           sa_json = os.environ.get("FIREBASE_SA", "").strip()
           db_url = os.environ.get("FIREBASE_DB_URL", "").rstrip("/")
-          if sa_json and db_url:
+          if db_url:
+              headers = {}
+              if sa_json:
+                  try:
+                      token = get_firebase_token(sa_json)
+                      headers["Authorization"] = f"Bearer {token}"
+                  except Exception as exc:
+                      print(f"::warning::Could not obtain Firebase auth token for RTDB version read: {exc}")
               try:
-                  token = get_firebase_token(sa_json)
                   req = urllib.request.Request(
                       f"{db_url}/app_config/update/latestVersionCode.json",
-                      headers={"Authorization": f"Bearer {token}"},
+                      headers=headers,
                   )
                   with urllib.request.urlopen(req, timeout=15) as resp:
                       val = json.loads(resp.read().decode())
@@ -115,12 +121,17 @@ jobs:
               except Exception as exc:
                   print(f"::warning::Could not read existing RTDB versionCode: {exc}")
 
+          MIN_MONOTONIC_BASE = 100
           run_num = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
           input_vc = os.environ.get("INPUT_VERSION_CODE", "").strip()
           if input_vc.isdigit():
               version_code = int(input_vc)
+              if version_code <= rtdb_vc:
+                  raise SystemExit(
+                      f"::error::Explicit versionCode ({version_code}) must be greater than existing RTDB latestVersionCode ({rtdb_vc})."
+                  )
           else:
-              version_code = max(gradle_vc, rtdb_vc + 1, run_num + 1)
+              version_code = max(gradle_vc + 1, rtdb_vc + 1, MIN_MONOTONIC_BASE + run_num)
 
           input_min = os.environ.get("INPUT_MIN_VC", "").strip()
           min_vc = int(input_min) if input_min.isdigit() else 1
@@ -194,6 +205,25 @@ jobs:
             exit 1
           fi
           "$APKSIGNER" verify --verbose "$APK_PATH"
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name "aapt2" | sort -V | tail -n 1)
+          if [ -z "$AAPT2" ]; then
+            echo "aapt2 not found in ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          APK_BADGING=$("$AAPT2" dump badging "$APK_PATH" | head -n 1)
+          APK_BADGING="$APK_BADGING" python3 - <<'PY'
+          import os, re
+          line = os.environ["APK_BADGING"]
+          print(line)
+          vc = re.search(r"versionCode='(\d+)'", line)
+          vn = re.search(r"versionName='([^']+)'", line)
+          exp_vc = os.environ["PAYHOOK_VERSION_CODE"]
+          exp_vn = os.environ["PAYHOOK_VERSION_NAME"]
+          if not vc or vc.group(1) != exp_vc:
+              raise SystemExit(f"::error::Built APK versionCode ({vc.group(1) if vc else None}) != expected ({exp_vc})")
+          if not vn or vn.group(1) != exp_vn:
+              raise SystemExit(f"::error::Built APK versionName ({vn.group(1) if vn else None}) != expected ({exp_vn})")
+          PY
           TARGET_APK="dist/payhook-v${PAYHOOK_VERSION_NAME}.apk"
           cp "$APK_PATH" "$TARGET_APK"
           SHA256=$(sha256sum "$TARGET_APK" | awk '{print $1}')

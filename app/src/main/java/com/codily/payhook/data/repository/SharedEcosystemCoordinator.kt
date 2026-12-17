@@ -163,7 +163,7 @@ class SharedEcosystemCoordinator @Inject constructor(
 
         // App update metadata is public Firebase configuration. Observe it regardless
         // of whether the user has signed in or completed device pairing.
-        startUpdateObserver()
+        startUpdateObserver(forceRestCheck = true)
 
         authRepository.ensureViewerSignedIn { ready ->
             refreshIdentityAndPermissions()
@@ -173,21 +173,38 @@ class SharedEcosystemCoordinator @Inject constructor(
         }
     }
 
+    private fun handleUpdateMetadataResult(info: AppUpdateInfo?) {
+        Log.d(
+            TAG,
+            "Update metadata result: ${info?.latestVersionName ?: "no applicable update"}",
+        )
+        _snapshot.update { it.copy(availableUpdate = info) }
+    }
 
-    private fun startUpdateObserver() {
-        if (updateObserver != null) return
-
-        updateObserver = AppUpdateManager.observeUpdates(context) { info ->
-            Log.d(
-                TAG,
-                "Update metadata result: ${info?.latestVersionName ?: "no applicable update"}",
-            )
-            _snapshot.update { it.copy(availableUpdate = info) }
-        }
-
+    @Synchronized
+    private fun startUpdateObserver(forceRestCheck: Boolean = false) {
         if (updateObserver == null) {
-            Log.w(TAG, "Update observer could not be created; check Firebase initialization")
+            updateObserver = AppUpdateManager.observeUpdates(
+                context = context,
+                onCancelled = {
+                    synchronized(this@SharedEcosystemCoordinator) {
+                        AppUpdateManager.removeObserver(updateObserver)
+                        updateObserver = null
+                    }
+                },
+                onUpdate = ::handleUpdateMetadataResult,
+            )
+
+            if (updateObserver == null) {
+                Log.w(TAG, "Update observer could not be created; check Firebase initialization")
+            }
         }
+
+        AppUpdateManager.checkForUpdateViaRest(
+            context = context,
+            force = forceRestCheck,
+            onResult = ::handleUpdateMetadataResult,
+        )
     }
 
     fun reloadLocalAndConfig() {
@@ -263,8 +280,12 @@ class SharedEcosystemCoordinator @Inject constructor(
     }
 
     fun setOnline(isOnline: Boolean) {
+        val wasOnline = _snapshot.value.permissions.isOnline
         _snapshot.update { current ->
             current.copy(permissions = current.permissions.copy(isOnline = isOnline))
+        }
+        if (!wasOnline && isOnline) {
+            startUpdateObserver(forceRestCheck = _snapshot.value.availableUpdate == null)
         }
     }
 
@@ -277,6 +298,7 @@ class SharedEcosystemCoordinator @Inject constructor(
     fun refreshAll() {
         registerOrUpdateCurrentDevice()
         reloadLocalAndConfig()
+        startUpdateObserver(forceRestCheck = false)
     }
 
     fun removeLocalAndRemoteTransactions(

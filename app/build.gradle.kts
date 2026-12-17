@@ -45,8 +45,8 @@ android {
         applicationId = "com.codily.payhook"
         minSdk = 26
         targetSdk = 37
-        versionCode = ciVersionCode ?: 1
-        versionName = ciVersionName ?: "1.1.000"
+        versionCode = ciVersionCode ?: 100
+        versionName = ciVersionName ?: "2.2.757-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

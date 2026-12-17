@@ -569,6 +569,37 @@ class TransactionParserAndWebhookTest {
 
         val badHash = newer.copy(sha256 = "invalid")
         assertFalse(AppUpdateManager.isUpdateAvailable(installedVersionCode = 1L, remote = badHash))
+
+        assertEquals(
+            "https://payhook-shared-20261203-default-rtdb.asia-southeast1.firebasedatabase.app/app_config/update.json",
+            AppUpdateManager.buildUpdateMetadataUrl(
+                "https://payhook-shared-20261203-default-rtdb.asia-southeast1.firebasedatabase.app/"
+            ),
+        )
+        assertNull(AppUpdateManager.buildUpdateMetadataUrl("http://example.com"))
+        assertNull(AppUpdateManager.buildUpdateMetadataUrl("https://user:pass@example.com"))
+
+        val validJson = """
+            {
+              "latestVersionCode": 111,
+              "latestVersionName": "2.2.757",
+              "minSupportedVersionCode": 25,
+              "apkUrl": "$validUrl",
+              "sha256": "${"A".repeat(64)}",
+              "releaseNotes": "  Monotonic versionCode fix  "
+            }
+        """.trimIndent()
+        val parsed = AppUpdateManager.parseUpdateJson(validJson)
+        assertNotNull(parsed)
+        assertEquals(111L, parsed?.latestVersionCode)
+        assertEquals("2.2.757", parsed?.latestVersionName)
+        assertEquals(25L, parsed?.minSupportedVersionCode)
+        assertEquals(validSha, parsed?.sha256)
+        assertEquals("Monotonic versionCode fix", parsed?.releaseNotes)
+
+        assertNull(AppUpdateManager.parseUpdateJson("null"))
+        assertNull(AppUpdateManager.parseUpdateJson("<html>captive portal</html>"))
+        assertNull(AppUpdateManager.parseUpdateJson("""{"latestVersionCode": 0, "latestVersionName": "1.0"}"""))
     }
 
     @Test

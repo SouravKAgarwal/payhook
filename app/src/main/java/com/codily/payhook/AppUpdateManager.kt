@@ -29,6 +29,7 @@ import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -37,6 +38,7 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 data class AppUpdateInfo(
     val latestVersionCode: Long,
@@ -53,6 +55,7 @@ object AppUpdateManager {
     private const val NODE_UPDATE = "update"
     private const val UPDATES_SUBDIR = "updates"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
+    private const val REST_CHECK_COOLDOWN_MS = 30_000L
     private const val UPDATE_CHANNEL_ID = "payhook_app_updates"
     private const val UPDATE_NOTIF_ID = 2002
 
@@ -60,6 +63,8 @@ object AppUpdateManager {
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloading = AtomicBoolean(false)
+    private val checkingViaRest = AtomicBoolean(false)
+    private val lastRestCheckMs = AtomicLong(0L)
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -79,6 +84,39 @@ object AppUpdateManager {
             parsed.host.isNotBlank() &&
             parsed.username.isEmpty() &&
             parsed.password.isEmpty()
+    }
+
+    fun buildUpdateMetadataUrl(rawDatabaseUrl: String?): String? {
+        val trimmed = rawDatabaseUrl?.trim()?.trimEnd('/') ?: return null
+        if (!isValidApkUrl(trimmed)) return null
+        return "$trimmed/$NODE_APP_CONFIG/$NODE_UPDATE.json"
+    }
+
+    private fun logDebug(message: String) {
+        try {
+            Log.d(TAG, message)
+        } catch (_: RuntimeException) {
+            // Pure JVM unit tests do not mock android.util.Log.
+        }
+    }
+
+    private fun logWarn(message: String) {
+        try {
+            Log.w(TAG, message)
+        } catch (_: RuntimeException) {
+            // Pure JVM unit tests do not mock android.util.Log.
+        }
+    }
+
+    private fun resolveUpdateMetadataUrl(): String? {
+        return try {
+            val db = FirebaseDatabase.getInstance()
+            val candidate = db.app.options.databaseUrl ?: db.reference.root.toString()
+            buildUpdateMetadataUrl(candidate)
+        } catch (e: Exception) {
+            logWarn("Unable to resolve Firebase update URL: ${e.javaClass.simpleName}")
+            null
+        }
     }
 
     fun isValidSha256(hex: String): Boolean {
@@ -118,7 +156,8 @@ object AppUpdateManager {
 
     fun observeUpdates(
         context: Context,
-        onUpdate: (AppUpdateInfo?) -> Unit
+        onCancelled: () -> Unit = {},
+        onUpdate: (AppUpdateInfo?) -> Unit,
     ): SharedObserverHandle? {
         val appContext = context.applicationContext
         val ref = try {
@@ -126,7 +165,7 @@ object AppUpdateManager {
                 .child(NODE_APP_CONFIG)
                 .child(NODE_UPDATE)
         } catch (e: Exception) {
-            Log.w(TAG, "FirebaseDatabase unavailable for update check: ${e.javaClass.simpleName}")
+            logWarn("FirebaseDatabase unavailable for update check: ${e.javaClass.simpleName}")
             return null
         }
 
@@ -134,33 +173,102 @@ object AppUpdateManager {
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val parsed = parseUpdateSnapshot(snapshot)
-                val available = parsed?.takeIf {
-                    isUpdateAvailable(installedVersionCode, it)
-                }
-
-                Log.d(
-                    TAG,
-                    "Firebase update check: installed=$installedVersionCode, " +
-                        "remote=${parsed?.latestVersionCode ?: "invalid-or-missing"}, " +
-                        "available=${available != null}",
+                processParsedUpdate(
+                    appContext = appContext,
+                    installedVersionCode = installedVersionCode,
+                    parsed = parsed,
+                    source = "RTDB",
+                    onUpdate = onUpdate,
                 )
-
-                if (available != null) {
-                    maybeNotifyUpdateAvailable(appContext, available)
-                }
-                mainHandler.post { onUpdate(available) }
             }
 
             override fun onCancelled(error: DatabaseError) {
-                Log.w(
-                    TAG,
+                logWarn(
                     "Update observer cancelled (${error.code}): " +
                         SecurityRedactor.redactSensitiveData(error.message),
                 )
+                mainHandler.post { onCancelled() }
             }
         }
         ref.addValueEventListener(listener)
         return SharedObserverHandle(ref, listener)
+    }
+
+    fun checkForUpdateViaRest(
+        context: Context,
+        force: Boolean = false,
+        onResult: (AppUpdateInfo?) -> Unit,
+    ) {
+        val metadataUrl = resolveUpdateMetadataUrl() ?: return
+        val now = System.currentTimeMillis()
+        if (!force && ((now - lastRestCheckMs.get()) < REST_CHECK_COOLDOWN_MS)) {
+            return
+        }
+        if (!checkingViaRest.compareAndSet(false, true)) {
+            return
+        }
+
+        val appContext = context.applicationContext
+        val installedVersionCode = getInstalledVersionCode(appContext)
+        ioScope.launch {
+            try {
+                val request = Request.Builder()
+                    .url(metadataUrl)
+                    .header("User-Agent", "PayHook-Updater/1.0")
+                    .header("Accept", "application/json")
+                    .get()
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        logWarn("REST update check returned HTTP ${response.code}")
+                        return@launch
+                    }
+                    val rawBody = response.body.string().trim()
+                    lastRestCheckMs.set(System.currentTimeMillis())
+                    if (rawBody.isEmpty() || rawBody == "null") {
+                        processParsedUpdate(
+                            appContext = appContext,
+                            installedVersionCode = installedVersionCode,
+                            parsed = null,
+                            source = "REST",
+                            onUpdate = onResult,
+                        )
+                        return@launch
+                    }
+                    val parsed = parseUpdateJson(rawBody) ?: return@launch
+                    processParsedUpdate(
+                        appContext = appContext,
+                        installedVersionCode = installedVersionCode,
+                        parsed = parsed,
+                        source = "REST",
+                        onUpdate = onResult,
+                    )
+                }
+            } catch (e: Exception) {
+                logWarn("REST update check error: ${SecurityRedactor.sanitizeThrowableMessage(e)}")
+            } finally {
+                checkingViaRest.set(false)
+            }
+        }
+    }
+
+    private fun processParsedUpdate(
+        appContext: Context,
+        installedVersionCode: Long,
+        parsed: AppUpdateInfo?,
+        source: String,
+        onUpdate: (AppUpdateInfo?) -> Unit,
+    ) {
+        val available = parsed?.takeIf {
+            isUpdateAvailable(installedVersionCode, it)
+        }
+        logDebug(
+            "$source update check: installed=$installedVersionCode, " +
+                "remote=${parsed?.latestVersionCode ?: "invalid-or-missing"}, " +
+                "available=${available != null}",
+        )
+        available?.let { maybeNotifyUpdateAvailable(appContext, it) }
+        mainHandler.post { onUpdate(available) }
     }
 
     fun removeObserver(handle: SharedObserverHandle?) {
@@ -245,33 +353,63 @@ object AppUpdateManager {
 
     fun parseUpdateSnapshot(snapshot: DataSnapshot): AppUpdateInfo? {
         if (!snapshot.exists()) {
-            Log.w(TAG, "Firebase app_config/update node does not exist")
+            logWarn("Firebase app_config/update node does not exist")
             return null
         }
 
-        val versionCode = snapshot.child("latestVersionCode").getValue(Long::class.java)
-        val versionName = snapshot.child("latestVersionName")
-            .getValue(String::class.java)?.trim().orEmpty()
-        val minSupported = snapshot.child("minSupportedVersionCode")
-            .getValue(Long::class.java) ?: 1L
-        val apkUrl = snapshot.child("apkUrl").getValue(String::class.java)?.trim().orEmpty()
-        val sha256 = snapshot.child("sha256").getValue(String::class.java)?.trim().orEmpty()
-        val notes = snapshot.child("releaseNotes").getValue(String::class.java)?.trim().orEmpty()
+        return buildValidatedUpdateInfo(
+            versionCode = snapshot.child("latestVersionCode").getValue(Long::class.java),
+            versionName = snapshot.child("latestVersionName").getValue(String::class.java)?.trim().orEmpty(),
+            minSupported = snapshot.child("minSupportedVersionCode").getValue(Long::class.java) ?: 1L,
+            apkUrl = snapshot.child("apkUrl").getValue(String::class.java)?.trim().orEmpty(),
+            sha256 = snapshot.child("sha256").getValue(String::class.java)?.trim().orEmpty(),
+            releaseNotes = snapshot.child("releaseNotes").getValue(String::class.java)?.trim().orEmpty(),
+        )
+    }
 
+    fun parseUpdateJson(rawJson: String): AppUpdateInfo? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || trimmed == "null") return null
+        return try {
+            val obj = JSONObject(trimmed)
+            val versionCode = (obj.opt("latestVersionCode") as? Number)?.toLong()
+            val minSupported = (obj.opt("minSupportedVersionCode") as? Number)?.toLong() ?: 1L
+            buildValidatedUpdateInfo(
+                versionCode = versionCode,
+                versionName = obj.optString("latestVersionName", "").trim(),
+                minSupported = minSupported,
+                apkUrl = obj.optString("apkUrl", "").trim(),
+                sha256 = obj.optString("sha256", "").trim(),
+                releaseNotes = obj.optString("releaseNotes", "").trim(),
+            )
+        } catch (e: Exception) {
+            logWarn("Malformed update metadata JSON: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    private fun buildValidatedUpdateInfo(
+        versionCode: Long?,
+        versionName: String,
+        minSupported: Long,
+        apkUrl: String,
+        sha256: String,
+        releaseNotes: String,
+    ): AppUpdateInfo? {
         if (versionCode == null || versionCode <= 0L) {
-            Log.w(TAG, "Invalid or missing latestVersionCode in Firebase update metadata")
+            logWarn("Invalid or missing latestVersionCode in Firebase update metadata")
             return null
         }
         if (versionName.isBlank()) {
-            Log.w(TAG, "Missing latestVersionName in Firebase update metadata")
+            logWarn("Missing latestVersionName in Firebase update metadata")
             return null
         }
         if (!isValidApkUrl(apkUrl)) {
-            Log.w(TAG, "Invalid or missing HTTPS apkUrl in Firebase update metadata")
+            logWarn("Invalid or missing HTTPS apkUrl in Firebase update metadata")
             return null
         }
         if (!isValidSha256(sha256)) {
-            Log.w(TAG, "Invalid or missing SHA-256 in Firebase update metadata")
+            logWarn("Invalid or missing SHA-256 in Firebase update metadata")
             return null
         }
 
@@ -281,7 +419,7 @@ object AppUpdateManager {
             minSupportedVersionCode = minSupported,
             apkUrl = apkUrl,
             sha256 = sha256.lowercase(Locale.US),
-            releaseNotes = notes,
+            releaseNotes = releaseNotes,
         )
     }
 

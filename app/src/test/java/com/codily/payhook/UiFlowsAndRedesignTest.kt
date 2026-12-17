@@ -611,6 +611,58 @@ class UiFlowsAndRedesignTest {
         assertEquals(View.VISIBLE, drawerBinding.layoutAdminSignInSection.visibility)
     }
 
+    @Test
+    fun `home update banner shows for newer versions, guards stale codes, and supports dismiss`() {
+        val binding = TabHomeBinding.inflate(LayoutInflater.from(activity))
+        var clickedInfo: AppUpdateInfo? = null
+        val controller = HomeTabController(
+            context = activity,
+            binding = binding,
+            onJumpToMissingSetup = {},
+            onNavigateTab = {},
+            onOpenConnectedDevices = {},
+            onOpenCollect = {},
+            onTransactionClick = {},
+            onUpdateActionClick = { clickedInfo = it },
+        ).apply { bind() }
+
+        val stale = AppUpdateInfo(
+            latestVersionCode = 11L,
+            latestVersionName = "2.2.756",
+            minSupportedVersionCode = 1L,
+            apkUrl = "https://github.com/SouravKAgarwal/payhook/releases/download/v2.2.756/payhook-v2.2.756.apk",
+            sha256 = "a".repeat(64),
+            releaseNotes = "Older build",
+        )
+        controller.renderUpdateBanner(stale, installedVersionCode = 21L)
+        assertEquals(View.GONE, binding.cardHomeUpdateBanner.visibility)
+
+        val newer = stale.copy(
+            latestVersionCode = 111L,
+            latestVersionName = "2.2.757",
+            releaseNotes = "Fixed update detection",
+        )
+        controller.renderUpdateBanner(newer, installedVersionCode = 21L)
+        assertEquals(View.VISIBLE, binding.cardHomeUpdateBanner.visibility)
+        assertEquals(View.VISIBLE, binding.btnHomeUpdateDismiss.visibility)
+        assertEquals("Update available · v2.2.757", binding.tvHomeUpdateTitle.text.toString())
+        assertEquals("Fixed update detection", binding.tvHomeUpdateSubtitle.text.toString())
+
+        binding.btnHomeUpdateAction.performClick()
+        assertEquals(newer, clickedInfo)
+
+        binding.btnHomeUpdateDismiss.performClick()
+        assertEquals(View.GONE, binding.cardHomeUpdateBanner.visibility)
+        controller.renderUpdateBanner(newer, installedVersionCode = 21L)
+        assertEquals(View.GONE, binding.cardHomeUpdateBanner.visibility)
+
+        val mandatory = newer.copy(latestVersionCode = 112L, latestVersionName = "2.2.758", minSupportedVersionCode = 50L)
+        controller.renderUpdateBanner(mandatory, installedVersionCode = 21L)
+        assertEquals(View.VISIBLE, binding.cardHomeUpdateBanner.visibility)
+        assertEquals(View.GONE, binding.btnHomeUpdateDismiss.visibility)
+        assertEquals("Update required · v2.2.758", binding.tvHomeUpdateTitle.text.toString())
+    }
+
     @Suppress("DiscouragedApi")
     private fun resourcesId(name: String): Int {
         return activity.resources.getIdentifier(name, "id", activity.packageName)
