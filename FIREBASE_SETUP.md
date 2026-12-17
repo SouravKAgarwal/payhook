@@ -12,7 +12,7 @@ Configured in Firebase Console (and `firebase.json` for local emulator testing):
 
 ```text
 app_config/
-  update/                             # Public authenticated read-only update metadata
+  update/                             # Public read-only update metadata (contains no secrets)
 
 invitation_lookup/
   {tokenHash}/                        # 64-char SHA-256 hex key (non-listable root)

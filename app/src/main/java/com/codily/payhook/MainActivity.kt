@@ -281,6 +281,7 @@ class MainActivity : AppCompatActivity() {
             pendingInstallAfterUnknownSources = false
             availableUpdate?.let { startOrInstallUpdate(it) }
         }
+        availableUpdate?.let { AppUpdateManager.maybeNotifyUpdateAvailable(this, it) }
         ecosystemCoordinator.refreshAll()
     }
 

@@ -2,7 +2,7 @@
   "rules": {
     "app_config": {
       "update": {
-        ".read": "auth != null",
+        ".read": true,
         ".write": false
       }
     },

@@ -63,7 +63,7 @@ after(async () => {
   await testEnv.cleanup();
 });
 
-test("1. Unauthenticated invitation creation and reads are denied", async () => {
+test("1. Unauthenticated invitation reads are denied but update metadata is public read-only", async () => {
   const unauth = testEnv.unauthenticatedContext().database();
   const { tokenHash, invitation, lookup } = makeInvitation("owner1");
 
@@ -74,7 +74,8 @@ test("1. Unauthenticated invitation creation and reads are denied", async () => 
     unauth.ref(`invitation_lookup/${tokenHash}`).set(lookup)
   );
   await assertFails(unauth.ref("ecosystems/owner1/transactions").get());
-  await assertFails(unauth.ref("app_config/update").get());
+  await assertSucceeds(unauth.ref("app_config/update").get());
+  await assertFails(unauth.ref("app_config/update").set({ latestVersionCode: 2 }));
 });
 
 test("2. Authenticated owner creates invitation and lookup entry", async () => {

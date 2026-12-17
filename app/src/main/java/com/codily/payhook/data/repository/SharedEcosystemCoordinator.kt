@@ -118,6 +118,10 @@ class SharedEcosystemCoordinator @Inject constructor(
         if (initialized) return
         initialized = true
 
+        updateObserver = AppUpdateManager.observeUpdates(context) { info ->
+            _snapshot.update { it.copy(availableUpdate = info) }
+        }
+
         scope.launch {
             transactionRepository.pruneOldTransactions(preferencesRepository.getRetentionDays())
             reloadLocalAndConfig()
@@ -164,11 +168,6 @@ class SharedEcosystemCoordinator @Inject constructor(
         authRepository.ensureViewerSignedIn { ready ->
             refreshIdentityAndPermissions()
             if (ready) {
-                if (updateObserver == null) {
-                    updateObserver = AppUpdateManager.observeUpdates(context) { info ->
-                        _snapshot.update { it.copy(availableUpdate = info) }
-                    }
-                }
                 registerOrUpdateCurrentDevice()
             }
         }
