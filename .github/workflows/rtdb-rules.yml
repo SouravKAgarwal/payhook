@@ -1,0 +1,45 @@
+name: Firebase RTDB Security Rules
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  firebase-rules-checks:
+    name: Firebase RTDB Security Rules Emulator Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: firebase-tests/package-lock.json
+
+      - name: Set up JDK 25 for Firebase Emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '25'
+
+      - name: Cache Firebase Emulator binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: ${{ runner.os }}-firebase-emulators-${{ hashFiles('firebase.json') }}-v1
+          restore-keys: |
+            ${{ runner.os }}-firebase-emulators-
+
+      - name: Install RTDB rules test dependencies
+        working-directory: firebase-tests
+        run: npm ci
+
+      - name: Run RTDB security rules emulator tests
+        run: npx -y firebase-tools@16.0.0 emulators:exec --only auth,database --project payhook-shared-20261203 "node --test firebase-tests/rtdb.rules.test.mjs"
