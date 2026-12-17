@@ -114,7 +114,10 @@ class Phase6UpiQrTest {
             rawNote = "   ",
         )
         assertTrue(blankAmount.isValid)
-        assertEquals("upi://pay?pa=merchant@okicici&pn=Merchant%20Name&cu=INR", blankAmount.uri)
+        assertEquals(
+            "upi://pay?pa=merchant@okicici&pn=Merchant%20Name&mam=0.01&cu=INR",
+            blankAmount.uri,
+        )
         assertNull(blankAmount.formattedAmount)
     }
 
@@ -193,6 +196,15 @@ class Phase6UpiQrTest {
         assertFalse((payload["upiUri"] as String).contains("am="))
         assertFalse((payload["baseUpiUri"] as String).contains("am="))
         assertFalse(payload.containsKey("amountMinor"))
+        assertTrue((payload["upiUri"] as String).contains("mam=0.01"))
+
+        assertTrue(FirebaseSharedQrRepository.hasSameQrContent(payload, payload + ("updatedAt" to 999L)))
+        assertFalse(
+            FirebaseSharedQrRepository.hasSameQrContent(
+                payload,
+                payload + ("upiUri" to "upi://pay?pa=shop@okaxis&pn=Shop&mam=0.01&cu=INR&tn=changed"),
+            ),
+        )
     }
 
     @Test
@@ -232,7 +244,7 @@ class Phase6UpiQrTest {
         assertFalse(ownerVm.uiState.value.isMerchantConfigured)
 
         // Owner imports official uploaded QR payload
-        val officialPayload = "upi://pay?pa=cafe@okicici&pn=Sunrise%20Cafe&mc=5812&cu=INR"
+        val officialPayload = "upi://pay?pa=cafe@okicici&pn=Sunrise%20Cafe&mc=5812&mam=0.01&cu=INR"
         var importRes: Result<Unit>? = null
         ownerVm.importScannedQrPayload(officialPayload) { importRes = it }
         advanceUntilIdle()

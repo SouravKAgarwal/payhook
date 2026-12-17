@@ -14,6 +14,7 @@ object UpiUriBuilder {
 
     const val MAX_PAYEE_NAME_LENGTH = 80
     const val MAX_NOTE_LENGTH = 50
+    const val MIN_EDITABLE_AMOUNT = "0.01"
     val MAX_UPI_AMOUNT_INR = BigDecimal("100000.00")
 
     private val VPA_REGEX = Regex("""^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$""")
@@ -230,9 +231,12 @@ object UpiUriBuilder {
         val samePayee = base.payeeName.isNullOrBlank() || base.payeeName == payeeOverride
         val sameAmount = formattedAmount == baseAmount
         val sameNote = desiredNote == baseNote
+        val hasMinimumAmount = base.params.keys.any { it.equals("mam", ignoreCase = true) }
 
-        // Return untouched official uploaded URI whenever no overrides differ so NPCI sign= stays valid
-        if (samePayee && sameAmount && sameNote) {
+        // Preserve signed uploaded payloads when unchanged so their NPCI signatures remain valid.
+        if (samePayee && sameAmount && sameNote &&
+            (formattedAmount != null || hasMinimumAmount || base.hasSignature)
+        ) {
             return base.rawUri to base.hasSignature
         }
 
@@ -240,7 +244,11 @@ object UpiUriBuilder {
         for ((k, v) in base.params) {
             // Strip cryptographic signature if any signed parameter changes
             if (k.equals("sign", ignoreCase = true)) continue
-            if (k.equals("am", ignoreCase = true) || k.equals("tn", ignoreCase = true) || k.equals("pn", ignoreCase = true)) {
+            if (k.equals("am", ignoreCase = true) ||
+                k.equals("mam", ignoreCase = true) ||
+                k.equals("tn", ignoreCase = true) ||
+                k.equals("pn", ignoreCase = true)
+            ) {
                 continue
             }
             ordered[k] = v
@@ -248,6 +256,8 @@ object UpiUriBuilder {
         ordered["pn"] = payeeOverride
         if (!formattedAmount.isNullOrEmpty()) {
             ordered["am"] = formattedAmount
+        } else {
+            ordered["mam"] = MIN_EDITABLE_AMOUNT
         }
         if (ordered.keys.none { it.equals("cu", ignoreCase = true) }) {
             ordered["cu"] = "INR"
@@ -283,6 +293,8 @@ object UpiUriBuilder {
         sb.append("&pn=").append(percentEncode(payeeName))
         if (!formattedAmount.isNullOrEmpty()) {
             sb.append("&am=").append(formattedAmount)
+        } else {
+            sb.append("&mam=").append(MIN_EDITABLE_AMOUNT)
         }
         sb.append("&cu=").append(currency)
         note?.takeIf { it.isNotBlank() }?.let { n ->

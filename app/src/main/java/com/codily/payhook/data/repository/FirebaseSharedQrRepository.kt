@@ -11,6 +11,8 @@ import com.codily.payhook.domain.qr.SharedQrRepository
 import com.codily.payhook.domain.qr.UpiUriBuilder
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import com.google.firebase.database.ValueEventListener
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
@@ -31,6 +33,22 @@ class FirebaseSharedQrRepository @Inject constructor(
 
     companion object {
         const val NODE_SHARED_QR = "shared_qr"
+        private val QR_CONTENT_FIELDS = listOf(
+            "ownerUid",
+            "upiId",
+            "payeeName",
+            "upiUri",
+            "baseUpiUri",
+            "note",
+            "amountMinor",
+            "sourceType",
+            "isSignedQr",
+        )
+
+        internal fun hasSameQrContent(existing: Map<*, *>?, payload: Map<String, Any>): Boolean {
+            if (existing == null) return false
+            return QR_CONTENT_FIELDS.all { key -> existing[key] == payload[key] }
+        }
 
         internal fun toPayloadMap(
             record: SharedQrRecord,
@@ -146,15 +164,30 @@ class FirebaseSharedQrRepository @Inject constructor(
             deviceName = SecurePrefs.getDeviceName(context),
         )
         return suspendCancellableCoroutine { cont ->
-            SharedTransactionsSync.ecosystemRef(root, user.uid)
-                .child(NODE_SHARED_QR)
-                .setValue(payload)
-                .addOnSuccessListener {
-                    if (cont.isActive) cont.resume(Result.success(Unit))
+            val ref = SharedTransactionsSync.ecosystemRef(root, user.uid).child(NODE_SHARED_QR)
+            ref.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    val existing = currentData.value as? Map<*, *>
+                    if (hasSameQrContent(existing, payload)) return Transaction.abort()
+                    currentData.value = payload
+                    return Transaction.success(currentData)
                 }
-                .addOnFailureListener { e ->
-                    if (cont.isActive) cont.resume(Result.failure(e))
+
+                override fun onComplete(
+                    error: DatabaseError?,
+                    committed: Boolean,
+                    currentData: DataSnapshot?,
+                ) {
+                    if (!cont.isActive) return
+                    val unchanged = currentData?.value
+                        ?.let { hasSameQrContent(it as? Map<*, *>, payload) } == true
+                    when {
+                        error != null -> cont.resume(Result.failure(error.toException()))
+                        committed || unchanged -> cont.resume(Result.success(Unit))
+                        else -> cont.resume(Result.failure(IllegalStateException("Unable to publish shared QR")))
+                    }
                 }
+            })
         }
     }
 

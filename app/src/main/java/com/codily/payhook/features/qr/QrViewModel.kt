@@ -40,9 +40,21 @@ private data class QrCombinedInputs(
     val amountInput: String,
     val noteInput: String,
     val localTeamAmountOverride: String?,
-    val snapshot: EcosystemSnapshot,
+    val snapshot: QrEcosystemInputs,
     val sharedQr: SharedQrRecord?,
 )
+
+private data class QrEcosystemInputs(
+    val isOwner: Boolean,
+    val ownerUid: String?,
+    val isPairedUser: Boolean,
+    val deviceCount: Int,
+    val myDeviceId: String,
+    val myDeviceName: String,
+) {
+    val isPairedDevice: Boolean
+        get() = isPairedUser && !isOwner
+}
 
 private data class QrSyncState(
     val isSyncing: Boolean = false,
@@ -137,6 +149,18 @@ class QrViewModel private constructor(
                 if (ownerUid.isNullOrBlank()) flowOf(null)
                 else sharedQrRepository.observeSharedQr(ownerUid)
             }
+        val qrSnapshotFlow = snapshotSource
+            .map { snap ->
+                QrEcosystemInputs(
+                    isOwner = snap.isOwner,
+                    ownerUid = snap.ownerUid,
+                    isPairedUser = snap.isPairedUser,
+                    deviceCount = snap.deviceCount,
+                    myDeviceId = snap.myDeviceId,
+                    myDeviceName = snap.myDeviceName,
+                )
+            }
+            .distinctUntilChanged()
 
         viewModelScope.launch {
             val inputsFlow = combine(
@@ -149,7 +173,7 @@ class QrViewModel private constructor(
                 ) { profile, loaded, amountInput, noteInput, teamAmount ->
                     arrayOf(profile, loaded, amountInput, noteInput, teamAmount)
                 },
-                snapshotSource,
+                qrSnapshotFlow,
                 sharedQrFlow,
             ) { localArr, snapshot, sharedQr ->
                 QrCombinedInputs(
@@ -161,13 +185,17 @@ class QrViewModel private constructor(
                     snapshot = snapshot,
                     sharedQr = sharedQr,
                 )
+            }.distinctUntilChanged { previous, current ->
+                if (previous.snapshot.isPairedDevice || current.snapshot.isPairedDevice) {
+                    previous == current
+                } else {
+                    previous.copy(sharedQr = null) == current.copy(sharedQr = null)
+                }
             }
 
             inputsFlow.distinctUntilChanged().collectLatest { inputs ->
                 val snap = inputs.snapshot
-                val isPairedDevice = snap.isPairedUser && !snap.isOwner
-
-                if (isPairedDevice) {
+                if (snap.isPairedDevice) {
                     renderSharedDeviceQr(
                         sharedQr = inputs.sharedQr,
                         snap = snap,
@@ -183,7 +211,7 @@ class QrViewModel private constructor(
 
     private suspend fun renderSharedDeviceQr(
         sharedQr: SharedQrRecord?,
-        snap: EcosystemSnapshot,
+        snap: QrEcosystemInputs,
         localAmountOverride: String?,
     ) {
         if (sharedQr == null) {
