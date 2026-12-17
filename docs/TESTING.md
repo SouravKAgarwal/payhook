@@ -10,7 +10,7 @@
 
 Latest verified run:
 - `:app:compileDebugKotlin`, `:app:compileDebugUnitTestKotlin`, `:app:compileDebugAndroidTestKotlin`: compiled with **0 errors and 0 Kotlin compiler warnings**.
-- `:app:testDebugUnitTest`: **34 passed, 0 failed, 0 skipped** across 9 suites:
+- `:app:testDebugUnitTest`: **36 passed, 0 failed, 0 skipped** across 10 suites:
   - `com.codily.payhook.core.CoreUtilitiesTest` (5/5): `BoundedTtlCache`, `SecurityRedactor`, `Formatters` (amounts, dates, relative `Today`/`Yesterday` date formatting, pairing tokens), `TransactionLogExporter`
   - `com.codily.payhook.domain.capture.PaymentCaptureRulesTest` (4/4): `TransactionParser`, `SmsMatcherRules`, `TransactionMerger` (dedup, device ID/name filtering)
   - `com.codily.payhook.domain.pairing.PairingRulesTest` (2/2): token normalization, SHA-256 hashing, URI parsing/building, role validation
@@ -19,6 +19,7 @@ Latest verified run:
   - `com.codily.payhook.data.local.TransactionDatabaseTest` (5/5): Robolectric SQLite schema, UTR enrichment, ambiguous `UNMATCHED` handling, SQL stats aggregation, pagination/prune, batch sync state, legacy v7 migration
   - `com.codily.payhook.data.capture.CaptureAndSyncPipelineTest` (4/4): immediate `PaymentCaptureCoordinator` capture & enrichment, `SmsEnrichmentCoordinator` anti-spoof & capture, `FirebaseSyncWorker` batch sync/retry/revocation
   - `com.codily.payhook.features.ActivityAndHomeUiTest` (3/3): non-clickable Home greeting text, Activity Filter bottom sheet (`Date` + device-name chips), `(Today / Yesterday / Date) · time` subtitles without device name on Activity and Home recent payment rows
+  - `com.codily.payhook.features.MainActivityLaunchTest` (2/2): real `PayHookApplication` + Hilt startup for onboarding redirect and onboarded tab binding
   - `com.codily.payhook.features.FeatureViewModelsTest` (6/6): `HomeViewModel`, `ActivityViewModel`, `QrViewModel`, `DevicesViewModel`, `SettingsViewModel`, `TransactionDetailViewModel`
 - `:app:lintDebug`: **No issues found.** (`app/build/reports/lint-results-debug.txt`).
 - `:app:compileDebugAndroidTestKotlin`: compiled cleanly (`TransactionDatabaseInstrumentedTest.kt`, `AppPreferencesInstrumentedTest.kt`; on-device execution requires a connected Android device/emulator).
