@@ -165,13 +165,34 @@ jobs:
           path: dist
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.build.outputs.version_name }}
-          name: PayHook v${{ needs.build.outputs.version_name }}
-          body: ${{ needs.build.outputs.release_notes }}
-          generate_release_notes: true
-          files: dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: v${{ needs.build.outputs.version_name }}
+          RELEASE_NAME: PayHook v${{ needs.build.outputs.version_name }}
+          RELEASE_BODY: ${{ needs.build.outputs.release_notes }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          if gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            if ! gh release create "$TAG_NAME" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$TARGET_SHA" \
+              --title "$RELEASE_NAME" \
+              --notes "$RELEASE_BODY" \
+              --generate-notes; then
+              if gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+                gh release upload "$TAG_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+              else
+                echo "::warning::GitHub --generate-notes failed; creating release without auto-generated notes."
+                gh release create "$TAG_NAME" dist/* \
+                  --repo "$GITHUB_REPOSITORY" \
+                  --target "$TARGET_SHA" \
+                  --title "$RELEASE_NAME" \
+                  --notes "$RELEASE_BODY"
+              fi
+            fi
+          fi
 
       - name: Push update metadata to Firebase RTDB
         env:
