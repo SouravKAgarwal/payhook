@@ -1,10 +1,7 @@
 package com.codily.payhook.core.logging
 
 import android.util.Log
-import com.codily.payhook.SecurityRedactor
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import com.codily.payhook.core.security.SecurityRedactor
 import java.util.ArrayDeque
 
 enum class DiagnosticSeverity {
@@ -23,9 +20,8 @@ data class DiagnosticEvent(
 )
 
 /**
- * Bounded structured operational event logger for the Reliability & Diagnostics sheet.
- * All messages are sanitized before storage; raw SMS bodies, secrets, and auth headers
- * are never written to this buffer.
+ * Bounded structured operational event logger for capture and sync diagnostics.
+ * Messages are sanitized before storage; raw SMS bodies and secrets are never persisted.
  */
 object PayHookDiagnosticsLogger {
     private const val TAG = "PayHookDiagnostics"
@@ -33,9 +29,6 @@ object PayHookDiagnosticsLogger {
 
     private val lock = Any()
     private val buffer = ArrayDeque<DiagnosticEvent>(MAX_EVENTS + 1)
-
-    private val _eventsFlow = MutableStateFlow<List<DiagnosticEvent>>(emptyList())
-    val eventsFlow: StateFlow<List<DiagnosticEvent>> = _eventsFlow.asStateFlow()
 
     @Volatile
     var lastCaptureAtMillis: Long? = null
@@ -68,19 +61,20 @@ object PayHookDiagnosticsLogger {
         )
 
         synchronized(lock) {
-            if (safeCategory == "CAPTURE" && severity != DiagnosticSeverity.WARNING && severity != DiagnosticSeverity.ERROR) {
-                lastCaptureAtMillis = timestampMillis
-            } else if (safeCategory == "DELIVERY" && severity == DiagnosticSeverity.INFO) {
-                lastDeliveryAtMillis = timestampMillis
-            } else if (safeCategory == "SYNC" && severity == DiagnosticSeverity.INFO) {
-                lastSyncAtMillis = timestampMillis
+            when {
+                (safeCategory == "CAPTURE") &&
+                    (severity != DiagnosticSeverity.WARNING) &&
+                    (severity != DiagnosticSeverity.ERROR) -> lastCaptureAtMillis = timestampMillis
+                (safeCategory == "DELIVERY") && (severity == DiagnosticSeverity.INFO) ->
+                    lastDeliveryAtMillis = timestampMillis
+                (safeCategory == "SYNC") && (severity == DiagnosticSeverity.INFO) ->
+                    lastSyncAtMillis = timestampMillis
             }
 
             if (buffer.size >= MAX_EVENTS) {
                 buffer.removeLast()
             }
             buffer.addFirst(entry)
-            _eventsFlow.value = buffer.toList()
         }
 
         try {
@@ -91,7 +85,7 @@ object PayHookDiagnosticsLogger {
                 DiagnosticSeverity.ERROR -> Log.e(TAG, "[$safeCategory] $safeMessage")
             }
         } catch (_: RuntimeException) {
-            // Safe fallback when executing in plain JVM unit tests without android.util.Log stubbing
+            // Safe fallback when executing in plain JVM unit tests without android.util.Log stubbing.
         }
     }
 
@@ -104,7 +98,9 @@ object PayHookDiagnosticsLogger {
     fun clear() {
         synchronized(lock) {
             buffer.clear()
-            _eventsFlow.value = emptyList()
+            lastCaptureAtMillis = null
+            lastDeliveryAtMillis = null
+            lastSyncAtMillis = null
         }
     }
 }

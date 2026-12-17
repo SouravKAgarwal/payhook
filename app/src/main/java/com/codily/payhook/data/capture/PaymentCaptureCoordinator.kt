@@ -1,0 +1,161 @@
+package com.codily.payhook.data.capture
+
+import android.content.Context
+import android.util.Log
+import com.codily.payhook.core.logging.DiagnosticSeverity
+import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
+import com.codily.payhook.core.security.SecurityRedactor
+import com.codily.payhook.data.local.db.TransactionDao
+import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.di.ApplicationScope
+import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.model.TransactionData
+import com.codily.payhook.domain.model.TransactionRecord
+import com.codily.payhook.domain.model.TransactionStatus
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import com.codily.payhook.domain.synchronization.SharedTransactionRepository
+import com.codily.payhook.domain.transaction.TransactionRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Coordinates durable local SQLite persistence, immediate payment notifications/TTS,
+ * and shared Firebase RTDB synchronization for captured payment events.
+ */
+@Singleton
+class PaymentCaptureCoordinator @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val transactionDao: TransactionDao,
+    private val transactionRepository: TransactionRepository,
+    private val sharedTransactionRepository: SharedTransactionRepository,
+    private val authRepository: AuthRepository,
+    private val preferencesRepository: PreferencesRepository,
+    private val alertNotifier: PaymentAlertNotifier,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val appScope: CoroutineScope,
+) {
+    companion object {
+        private const val TAG = "PaymentCapture"
+        private const val LOG_CATEGORY_CAPTURE = "CAPTURE"
+        private const val LOG_CATEGORY_SYNC = "SYNC"
+    }
+
+    fun capture(transaction: TransactionData) {
+        appScope.launch(ioDispatcher) {
+            captureFromIo(transaction)
+        }
+    }
+
+    fun captureFromIo(transaction: TransactionData) {
+        val deviceName = transaction.deviceName?.takeIf { it.isNotBlank() }
+            ?: preferencesRepository.getDeviceName()
+        val deviceId = transaction.deviceId?.takeIf { it.isNotBlank() }
+            ?: preferencesRepository.getDeviceId()
+        val stamped = transaction.copy(
+            deviceName = deviceName,
+            deviceId = deviceId,
+        )
+
+        val publishEnabled = preferencesRepository.isSharedFeedPublishEnabled()
+        val initialSyncStatus = if (publishEnabled) {
+            TransactionStatus.SYNC_PENDING
+        } else {
+            TransactionStatus.SYNC_LOCAL_ONLY
+        }
+
+        val result = try {
+            transactionDao.enqueueOrMerge(
+                transaction = stamped,
+                initialSyncStatus = initialSyncStatus,
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to persist transaction", e)
+            PayHookDiagnosticsLogger.log(
+                severity = DiagnosticSeverity.ERROR,
+                category = LOG_CATEGORY_CAPTURE,
+                message = "Local SQLite capture failed: ${SecurityRedactor.sanitizeThrowableMessage(e)}",
+            )
+            return
+        }
+
+        val recordId = when (result) {
+            is TransactionDao.EnqueueResult.Inserted -> result.id
+            is TransactionDao.EnqueueResult.Enriched -> result.id
+            is TransactionDao.EnqueueResult.Deduplicated -> result.id
+            is TransactionDao.EnqueueResult.UnmatchedInserted -> result.id
+        }
+
+        val record = try {
+            transactionDao.getTransactionById(recordId)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to load captured transaction $recordId", e)
+            null
+        }
+
+        if ((result is TransactionDao.EnqueueResult.Inserted) && (record != null)) {
+            alertNotifier.onLocalPaymentCaptured(record)
+        }
+
+        if ((result !is TransactionDao.EnqueueResult.Deduplicated) || (record == null)) {
+            transactionRepository.notifyDataChanged()
+        }
+
+        PayHookDiagnosticsLogger.log(
+            severity = DiagnosticSeverity.DEBUG,
+            category = LOG_CATEGORY_CAPTURE,
+            message = "Processed ${result.javaClass.simpleName} from ${stamped.sourceApp}",
+            correlationId = recordId,
+        )
+
+        if (publishEnabled && (record != null)) {
+            val needsSync = (result !is TransactionDao.EnqueueResult.Deduplicated) ||
+                (record.syncStatus != TransactionStatus.SYNC_SYNCED)
+            if (needsSync) {
+                syncRecord(record)
+            }
+        }
+    }
+
+    private fun syncRecord(record: TransactionRecord) {
+        val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
+            preferencesRepository.isPairedRelayDevice()
+        val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
+        if (!isAuthorizedDevice || !hasOwnerUid) {
+            FirebaseSyncScheduler.enqueuePendingSync(
+                context = context,
+                publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+            )
+            return
+        }
+
+        sharedTransactionRepository.publishIfEnabled(record) { publishResult ->
+            appScope.launch(ioDispatcher) {
+                val key = publishResult.getOrNull()
+                if (publishResult.isSuccess) {
+                    transactionDao.markSynced(record.id, key)
+                    PayHookDiagnosticsLogger.log(
+                        severity = DiagnosticSeverity.INFO,
+                        category = LOG_CATEGORY_SYNC,
+                        message = "Synced payment to shared feed",
+                        correlationId = record.id,
+                    )
+                    transactionRepository.notifyDataChanged()
+                } else {
+                    val err = publishResult.exceptionOrNull()
+                    Log.w(TAG, "Immediate RTDB publish failed for ${record.id}: ${err?.message}")
+                    transactionDao.markSyncFailed(record.id)
+                    FirebaseSyncScheduler.enqueuePendingSync(
+                        context = context,
+                        publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    )
+                    transactionRepository.notifyDataChanged()
+                }
+            }
+        }
+    }
+}

@@ -1,61 +1,50 @@
 package com.codily.payhook.data.qr
 
+import android.content.Context
 import android.graphics.Bitmap
-import com.codily.payhook.MerchantProfileRecord
-import com.codily.payhook.TransactionQueueDb
+import androidx.core.net.toUri
+import com.codily.payhook.data.local.db.MerchantProfileDao
+import com.codily.payhook.di.DefaultDispatcher
+import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.model.MerchantProfileRecord
+import com.codily.payhook.domain.qr.ParsedUpiUri
 import com.codily.payhook.domain.qr.QrGenerationRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class MerchantProfileRepository private constructor(
-    private val db: TransactionQueueDb,
+class MerchantProfileRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val profileDao: MerchantProfileDao,
     private val qrGenerator: ZxingQrGenerator,
-    private val ioDispatcher: CoroutineDispatcher,
-    private val computeDispatcher: CoroutineDispatcher,
-    dummyForTestMarker: Boolean = true,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    @DefaultDispatcher private val computeDispatcher: CoroutineDispatcher,
 ) : QrGenerationRepository {
 
-    @Inject
-    constructor(
-        db: TransactionQueueDb,
-        qrGenerator: ZxingQrGenerator,
-    ) : this(
-        db = db,
-        qrGenerator = qrGenerator,
-        ioDispatcher = Dispatchers.IO,
-        computeDispatcher = Dispatchers.Default,
-        dummyForTestMarker = false,
-    )
-
-    companion object {
-        internal operator fun invoke(
-            db: TransactionQueueDb,
-            qrGenerator: ZxingQrGenerator,
-            ioDispatcher: CoroutineDispatcher,
-            computeDispatcher: CoroutineDispatcher,
-        ): MerchantProfileRepository = MerchantProfileRepository(
-            db = db,
-            qrGenerator = qrGenerator,
-            ioDispatcher = ioDispatcher,
-            computeDispatcher = computeDispatcher,
-            dummyForTestMarker = true,
-        )
-    }
+    private val loadMutex = Mutex()
+    private var loadedOnce = false
 
     private val _merchantProfile = MutableStateFlow<MerchantProfileRecord?>(null)
     override val merchantProfile: StateFlow<MerchantProfileRecord?> = _merchantProfile.asStateFlow()
 
     override suspend fun loadMerchantProfile(): MerchantProfileRecord? = withContext(ioDispatcher) {
-        val loaded = db.getMerchantProfile()
-        _merchantProfile.value = loaded
-        loaded
+        loadMutex.withLock {
+            if (loadedOnce) {
+                return@withLock _merchantProfile.value
+            }
+            val loaded = profileDao.getMerchantProfile()
+            _merchantProfile.value = loaded
+            loadedOnce = true
+            loaded
+        }
     }
 
     override suspend fun saveMerchantProfile(
@@ -64,22 +53,26 @@ class MerchantProfileRepository private constructor(
         defaultNote: String?,
         baseUpiUri: String?,
     ): MerchantProfileRecord = withContext(ioDispatcher) {
-        val cleanVpa = upiId.trim()
-        val cleanName = payeeName.trim()
-        val cleanNote = defaultNote?.trim()?.takeIf { it.isNotEmpty() }
-        val cleanBaseUri = baseUpiUri?.trim()?.takeIf { it.isNotEmpty() }
-        val saved = db.upsertMerchantProfile(
-            upiId = cleanVpa,
-            payeeName = cleanName,
-            defaultNote = cleanNote,
-            baseUpiUri = cleanBaseUri,
-        )
-        _merchantProfile.value = saved
-        saved
+        loadMutex.withLock {
+            val saved = profileDao.upsertMerchantProfile(
+                upiId = upiId,
+                payeeName = payeeName,
+                defaultNote = defaultNote,
+                baseUpiUri = baseUpiUri,
+            )
+            _merchantProfile.value = saved
+            loadedOnce = true
+            saved
+        }
     }
 
     override suspend fun generateQrBitmap(upiUri: String, sizePx: Int): Bitmap? =
         withContext(computeDispatcher) {
             qrGenerator.generate(upiUri, sizePx)
+        }
+
+    override suspend fun decodeQrFromUri(uriString: String): Result<ParsedUpiUri> =
+        withContext(computeDispatcher) {
+            UpiQrImageDecoder.decodeFromUri(context, uriString.toUri())
         }
 }

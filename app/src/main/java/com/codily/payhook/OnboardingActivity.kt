@@ -21,10 +21,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.doAfterTextChanged
+import com.codily.payhook.core.common.Formatters
+import com.codily.payhook.core.security.PermissionHelper
+import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.databinding.ActivityOnboardingBinding
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.device.DeviceRepository
 import com.codily.payhook.domain.pairing.PairingRepository
+import com.codily.payhook.domain.pairing.PairingTokenCodec
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -47,6 +51,9 @@ class OnboardingActivity : AppCompatActivity() {
 
     @Inject
     lateinit var preferencesRepository: PreferencesRepository
+
+    @Inject
+    lateinit var alertNotifier: PaymentAlertNotifier
 
     companion object {
         const val EXTRA_FROM_SETTINGS = "extra_from_settings"
@@ -89,7 +96,7 @@ class OnboardingActivity : AppCompatActivity() {
                     Toast.makeText(
                         this,
                         "Enable SMS permission in App Settings to extract UTRs from bank SMS",
-                        Toast.LENGTH_LONG
+                        Toast.LENGTH_LONG,
                     ).show()
                     try {
                         startActivity(
@@ -329,13 +336,13 @@ class OnboardingActivity : AppCompatActivity() {
 
         authBinding.tvAdminAuthError.visibility = View.GONE
         authBinding.btnAdminAuthSubmit.isEnabled = false
-        SecurePrefs.setDeviceName(this, deviceName)
+        preferencesRepository.setDeviceName(deviceName)
 
         authRepository.signInOwner(email, password, createAccount) { result ->
             authBinding.btnAdminAuthSubmit.isEnabled = true
             result.onSuccess {
                 deviceRepository.registerOrUpdateCurrentDevice()
-                PaymentAlertNotifier.resetBaseline()
+                alertNotifier.resetBaseline()
                 renderStep(Step.PERMISSIONS)
             }.onFailure { err ->
                 showAdminError(err.message ?: "Authentication failed")
@@ -359,7 +366,7 @@ class OnboardingActivity : AppCompatActivity() {
         }
 
         val payloadToClaim = pendingScannedUri?.takeIf {
-            PairingQrHelper.parsePairingCode(it) == normalized
+            PairingTokenCodec.parsePairingCode(it) == normalized
         } ?: normalized
         pendingScannedUri = null
 
@@ -368,16 +375,18 @@ class OnboardingActivity : AppCompatActivity() {
 
         pairingRepository.claimPairingToken(payloadToClaim, customDeviceName) { result ->
             teamBinding.btnTeamConnect.isEnabled = true
-            result.onSuccess { paired ->
-                PaymentAlertNotifier.resetBaseline()
+            val paired = result.getOrNull()
+            if (paired != null) {
+                alertNotifier.resetBaseline()
                 Toast.makeText(this, "Connected as ${paired.deviceName}", Toast.LENGTH_SHORT).show()
                 if (paired.role == "RELAY") {
                     renderStep(Step.PERMISSIONS)
                 } else {
                     completeOnboardingAndOpenDashboard()
                 }
-            }.onFailure { err ->
-                showTeamError(err.message ?: "Pairing failed")
+            } else {
+                val err = result.exceptionOrNull()
+                showTeamError(err?.message ?: "Pairing failed")
             }
         }
     }
@@ -396,7 +405,7 @@ class OnboardingActivity : AppCompatActivity() {
         scanner.startScan()
             .addOnSuccessListener { barcode ->
                 val rawValue = barcode.rawValue
-                val payload = PairingQrHelper.parsePairingPayload(rawValue)
+                val payload = PairingTokenCodec.parsePairingPayload(rawValue)
                 if (payload == null) {
                     showTeamError("QR code is not a valid PayHook pairing token")
                 } else {
@@ -475,14 +484,16 @@ class OnboardingActivity : AppCompatActivity() {
             R.string.btn_fix
         )
 
-        if (notifGranted && SecurePrefs.canListenForPayments(this)) {
+        if (notifGranted && preferencesRepository.canListenForPayments()) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }
     }
 
     private fun completeOnboardingAndOpenDashboard() {
-        SecurePrefs.setOnboardingComplete(this, complete = true)
-        if (PermissionHelper.isNotificationAccessGranted(this) && SecurePrefs.canListenForPayments(this)) {
+        preferencesRepository.setOnboardingComplete(complete = true)
+        if (PermissionHelper.isNotificationAccessGranted(this) &&
+            preferencesRepository.canListenForPayments()
+        ) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }
         val intent = Intent(this, MainActivity::class.java).apply {

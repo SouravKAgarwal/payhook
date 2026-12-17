@@ -1,10 +1,9 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
-import com.codily.payhook.SecurePrefs
-import com.codily.payhook.SharedTransactionsSync
 import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.remote.FirebaseSchema
 import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.qr.QrSourceType
 import com.codily.payhook.domain.qr.SharedQrRecord
 import com.codily.payhook.domain.qr.SharedQrRepository
@@ -14,7 +13,6 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.MutableData
 import com.google.firebase.database.Transaction
 import com.google.firebase.database.ValueEventListener
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -26,13 +24,12 @@ import kotlin.coroutines.resume
 
 @Singleton
 class FirebaseSharedQrRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val firebaseClients: FirebaseClients,
     private val authRepository: AuthRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : SharedQrRepository {
 
     companion object {
-        const val NODE_SHARED_QR = "shared_qr"
         private val QR_CONTENT_FIELDS = listOf(
             "ownerUid",
             "upiId",
@@ -46,8 +43,7 @@ class FirebaseSharedQrRepository @Inject constructor(
         )
 
         internal fun hasSameQrContent(existing: Map<*, *>?, payload: Map<String, Any>): Boolean {
-            if (existing == null) return false
-            return QR_CONTENT_FIELDS.all { key -> existing[key] == payload[key] }
+            return (existing != null) && QR_CONTENT_FIELDS.all { key -> existing[key] == payload[key] }
         }
 
         internal fun toPayloadMap(
@@ -78,12 +74,12 @@ class FirebaseSharedQrRepository @Inject constructor(
                 "updatedAt" to (if (record.updatedAt > 0L) record.updatedAt else System.currentTimeMillis()),
             )
             sharedUri.takeIf {
-                sharedRequest.sourceType == QrSourceType.UPLOADED && it.length <= 2048
-            }?.let {
-                map["baseUpiUri"] = it
+                (sharedRequest.sourceType == QrSourceType.UPLOADED) && (it.length <= 2048)
+            }?.let { uri ->
+                map["baseUpiUri"] = uri
             }
-            sharedRequest.note?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                map["note"] = it.take(80)
+            sharedRequest.note?.trim()?.takeIf { it.isNotEmpty() }?.let { cleanNote ->
+                map["note"] = cleanNote.take(80)
             }
             return map
         }
@@ -134,7 +130,8 @@ class FirebaseSharedQrRepository @Inject constructor(
         val cleanOwnerUid = ownerUid?.trim()?.takeIf { it.isNotEmpty() } ?: return flowOf(null)
         val root = firebaseClients.databaseRefOrNull() ?: return flowOf(null)
         return callbackFlow {
-            val ref = SharedTransactionsSync.ecosystemRef(root, cleanOwnerUid).child(NODE_SHARED_QR)
+            val ref = FirebaseSchema.ecosystemRef(root, cleanOwnerUid)
+                .child(FirebaseSchema.NODE_SHARED_QR)
             val listener = object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     trySend(parseSnapshot(snapshot, cleanOwnerUid))
@@ -151,7 +148,7 @@ class FirebaseSharedQrRepository @Inject constructor(
 
     override suspend fun publishSharedQr(record: SharedQrRecord): Result<Unit> {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
+        if ((user == null) || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
             return Result.failure(IllegalStateException("Only ecosystem owner can share a QR"))
         }
         val root = firebaseClients.databaseRefOrNull()
@@ -160,48 +157,50 @@ class FirebaseSharedQrRepository @Inject constructor(
         val payload = toPayloadMap(
             record = record,
             ownerUid = user.uid,
-            deviceId = SecurePrefs.getDeviceId(context),
-            deviceName = SecurePrefs.getDeviceName(context),
+            deviceId = preferencesRepository.getDeviceId(),
+            deviceName = preferencesRepository.getDeviceName(),
         )
         return suspendCancellableCoroutine { cont ->
-            val ref = SharedTransactionsSync.ecosystemRef(root, user.uid).child(NODE_SHARED_QR)
-            ref.runTransaction(object : Transaction.Handler {
-                override fun doTransaction(currentData: MutableData): Transaction.Result {
-                    val existing = currentData.value as? Map<*, *>
-                    if (hasSameQrContent(existing, payload)) return Transaction.abort()
-                    currentData.value = payload
-                    return Transaction.success(currentData)
-                }
-
-                override fun onComplete(
-                    error: DatabaseError?,
-                    committed: Boolean,
-                    currentData: DataSnapshot?,
-                ) {
-                    if (!cont.isActive) return
-                    val unchanged = currentData?.value
-                        ?.let { hasSameQrContent(it as? Map<*, *>, payload) } == true
-                    when {
-                        error != null -> cont.resume(Result.failure(error.toException()))
-                        committed || unchanged -> cont.resume(Result.success(Unit))
-                        else -> cont.resume(Result.failure(IllegalStateException("Unable to publish shared QR")))
+            val ref = FirebaseSchema.ecosystemRef(root, user.uid).child(FirebaseSchema.NODE_SHARED_QR)
+            ref.runTransaction(
+                object : Transaction.Handler {
+                    override fun doTransaction(currentData: MutableData): Transaction.Result {
+                        val existing = currentData.value as? Map<*, *>
+                        if (hasSameQrContent(existing, payload)) return Transaction.abort()
+                        currentData.value = payload
+                        return Transaction.success(currentData)
                     }
-                }
-            })
+
+                    override fun onComplete(
+                        error: DatabaseError?,
+                        committed: Boolean,
+                        currentData: DataSnapshot?,
+                    ) {
+                        if (!cont.isActive) return
+                        val unchanged = currentData?.value
+                            ?.let { hasSameQrContent(it as? Map<*, *>, payload) } == true
+                        when {
+                            error != null -> cont.resume(Result.failure(error.toException()))
+                            committed || unchanged -> cont.resume(Result.success(Unit))
+                            else -> cont.resume(Result.failure(IllegalStateException("Unable to publish shared QR")))
+                        }
+                    }
+                },
+            )
         }
     }
 
     override suspend fun clearSharedQr(): Result<Unit> {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
+        if ((user == null) || user.isAnonymous || !authRepository.isOwnerAuthenticated()) {
             return Result.failure(IllegalStateException("Only ecosystem owner can clear shared QR"))
         }
         val root = firebaseClients.databaseRefOrNull()
             ?: return Result.failure(IllegalStateException("Firebase Database unavailable"))
 
         return suspendCancellableCoroutine { cont ->
-            SharedTransactionsSync.ecosystemRef(root, user.uid)
-                .child(NODE_SHARED_QR)
+            FirebaseSchema.ecosystemRef(root, user.uid)
+                .child(FirebaseSchema.NODE_SHARED_QR)
                 .removeValue()
                 .addOnSuccessListener {
                     if (cont.isActive) cont.resume(Result.success(Unit))

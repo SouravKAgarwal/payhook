@@ -3,30 +3,40 @@ package com.codily.payhook
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
-import androidx.core.content.ContextCompat
+import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+/**
+ * Restores background monitoring and pending cloud sync after device reboot or app update.
+ */
+@AndroidEntryPoint
 class BootReceiver : BroadcastReceiver() {
 
-    companion object {
-        private const val TAG = "BootReceiver"
-    }
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val appContext = context.applicationContext
-            FirebaseSyncScheduler.enqueuePendingSync(appContext)
-            if (SecurePrefs.canListenForPayments(appContext) &&
-                PermissionHelper.isNotificationAccessGranted(appContext)
-            ) {
-                val serviceIntent = Intent(context, KeepAliveService::class.java)
-                try {
-                    ContextCompat.startForegroundService(context, serviceIntent)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Unable to start KeepAliveService on boot: ${e.javaClass.simpleName}")
-                }
-            }
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if (context == null) return
+        val action = intent?.action ?: return
+        if ((action != Intent.ACTION_BOOT_COMPLETED) &&
+            (action != Intent.ACTION_MY_PACKAGE_REPLACED)
+        ) {
+            return
         }
+
+        if (preferencesRepository.canListenForPayments() &&
+            !preferencesRepository.isListenerPaused() &&
+            PermissionHelper.isNotificationAccessGranted(context)
+        ) {
+            PermissionHelper.startKeepAliveServiceSafely(context)
+        }
+
+        FirebaseSyncScheduler.enqueuePendingSync(
+            context = context,
+            publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+        )
     }
 }

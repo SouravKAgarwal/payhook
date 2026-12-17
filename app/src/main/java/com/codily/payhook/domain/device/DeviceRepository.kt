@@ -1,14 +1,14 @@
 package com.codily.payhook.domain.device
 
-import com.codily.payhook.ConnectedDeviceItem
-import com.codily.payhook.SharedTransactionsSync
+import com.codily.payhook.domain.model.ConnectedDeviceItem
+import com.codily.payhook.domain.model.EcosystemCapabilities
 import kotlinx.coroutines.flow.Flow
 
 /**
  * Manages ecosystem device registration, roles, renaming, revocation, and live device observation.
  */
 interface DeviceRepository {
-    fun getCapabilities(): SharedTransactionsSync.EcosystemCapabilities
+    fun getCapabilities(): EcosystemCapabilities
 
     fun registerOrUpdateCurrentDevice(onRevoked: (() -> Unit)? = null)
 

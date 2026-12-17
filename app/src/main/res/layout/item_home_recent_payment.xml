@@ -52,7 +52,7 @@
             android:maxLines="1"
             android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
             android:textColor="?attr/colorOnSurfaceVariant"
-            tools:text="10:42 AM · Owner Pixel 8" />
+            tools:text="Today · 10:42 AM" />
     </LinearLayout>
 
     <TextView

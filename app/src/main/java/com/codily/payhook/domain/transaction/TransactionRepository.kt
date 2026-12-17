@@ -1,7 +1,8 @@
 package com.codily.payhook.domain.transaction
 
-import com.codily.payhook.TransactionRecord
-import com.codily.payhook.TransactionStats
+import com.codily.payhook.domain.model.TransactionRecord
+import com.codily.payhook.domain.model.TransactionRetentionPolicy
+import com.codily.payhook.domain.model.TransactionStats
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -9,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
  */
 interface TransactionRepository {
     val dataChangedFlow: Flow<Unit>
+
+    fun notifyDataChanged()
 
     suspend fun getAllTransactions(limit: Int = 200): List<TransactionRecord>
 
@@ -20,7 +23,7 @@ interface TransactionRepository {
 
     suspend fun getStats(): TransactionStats
 
-    suspend fun pruneOldTransactions(retentionDays: Int = 30)
+    suspend fun pruneOldTransactions(retentionDays: Int = TransactionRetentionPolicy.DEFAULT_DAYS)
 
     suspend fun deleteTransaction(id: String)
 
@@ -28,7 +31,11 @@ interface TransactionRepository {
 
     suspend fun markSynced(id: String, firebaseKey: String?)
 
+    suspend fun markSyncedBatch(updates: List<Pair<String, String?>>)
+
     suspend fun markSyncFailed(id: String)
+
+    suspend fun markSyncFailedBatch(ids: List<String>)
 
     suspend fun clearAll()
 

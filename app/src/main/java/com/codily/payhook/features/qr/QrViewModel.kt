@@ -1,14 +1,10 @@
 package com.codily.payhook.features.qr
 
-import android.content.Context
-import android.net.Uri
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.codily.payhook.MerchantProfileRecord
-import com.codily.payhook.data.qr.UpiQrImageDecoder
-import com.codily.payhook.data.repository.EcosystemSnapshot
-import com.codily.payhook.data.repository.SharedEcosystemCoordinator
-import com.codily.payhook.domain.qr.EmptySharedQrRepository
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
+import com.codily.payhook.domain.model.MerchantProfileRecord
 import com.codily.payhook.domain.qr.ParsedUpiUri
 import com.codily.payhook.domain.qr.QrGenerationRepository
 import com.codily.payhook.domain.qr.QrSourceType
@@ -17,7 +13,6 @@ import com.codily.payhook.domain.qr.SharedQrRecord
 import com.codily.payhook.domain.qr.SharedQrRepository
 import com.codily.payhook.domain.qr.UpiUriBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,8 +26,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 private data class QrCombinedInputs(
     val profile: MerchantProfileRecord?,
@@ -63,61 +58,11 @@ private data class QrSyncState(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class QrViewModel private constructor(
+class QrViewModel @Inject constructor(
     private val repository: QrGenerationRepository,
     private val sharedQrRepository: SharedQrRepository,
-    private val coordinator: SharedEcosystemCoordinator?,
-    testOwnerUid: String? = null,
+    private val coordinator: EcosystemCoordinator,
 ) : ViewModel() {
-
-    @Inject
-    constructor(
-        repository: QrGenerationRepository,
-        sharedQrRepository: SharedQrRepository,
-        coordinator: SharedEcosystemCoordinator,
-    ) : this(
-        repository = repository,
-        sharedQrRepository = sharedQrRepository,
-        coordinator = coordinator,
-        testOwnerUid = null,
-    )
-
-    constructor(repository: QrGenerationRepository) : this(
-        repository = repository,
-        sharedQrRepository = EmptySharedQrRepository,
-        coordinator = null,
-        testOwnerUid = null,
-    )
-
-    internal constructor(
-        repository: QrGenerationRepository,
-        sharedQrRepository: SharedQrRepository,
-        ownerUid: String? = null,
-        isOwner: Boolean = ownerUid != null,
-        isPairedUser: Boolean = false,
-    ) : this(
-        repository = repository,
-        sharedQrRepository = sharedQrRepository,
-        coordinator = null,
-        testOwnerUid = ownerUid,
-    ) {
-        if (ownerUid != null || isPairedUser) {
-            fallbackSnapshotFlow.value = EcosystemSnapshot(
-                isLocalLoaded = true,
-                isOwner = isOwner,
-                ownerUid = ownerUid,
-                isPairedUser = isPairedUser,
-            )
-        }
-    }
-
-    private val fallbackSnapshotFlow = MutableStateFlow(
-        EcosystemSnapshot(
-            isLocalLoaded = true,
-            isOwner = testOwnerUid != null,
-            ownerUid = testOwnerUid,
-        ),
-    )
 
     private val isLoadedFlow = MutableStateFlow(false)
     private val amountInputFlow = MutableStateFlow("")
@@ -127,6 +72,8 @@ class QrViewModel private constructor(
     private var initializedNoteFromProfile = false
     private var lastPublishedSignature: String? = null
     private var lastRemoteSharedUri: String? = null
+    private var cachedQrUri: String? = null
+    private var cachedQrBitmap: Bitmap? = null
 
     private val _uiState = MutableStateFlow(QrUiState())
     val uiState: StateFlow<QrUiState> = _uiState.asStateFlow()
@@ -136,12 +83,12 @@ class QrViewModel private constructor(
             val loaded = repository.loadMerchantProfile()
             if (!initializedNoteFromProfile && !loaded?.defaultNote.isNullOrBlank()) {
                 initializedNoteFromProfile = true
-                noteInputFlow.value = loaded?.defaultNote.orEmpty()
+                noteInputFlow.value = loaded.defaultNote
             }
             isLoadedFlow.value = true
         }
 
-        val snapshotSource = coordinator?.snapshot ?: fallbackSnapshotFlow
+        val snapshotSource = coordinator.snapshot
         val sharedQrFlow = snapshotSource
             .map { snap -> snap.ownerUid }
             .distinctUntilChanged()
@@ -298,9 +245,9 @@ class QrViewModel private constructor(
             )
         }
 
-        val bitmap = repository.generateQrBitmap(resolvedUri, sizePx = 720)
+        val bitmap = getOrGenerateQrBitmap(resolvedUri)
         _uiState.update { current ->
-            if (current.upiUri == resolvedUri && current.isPairedDevice) {
+            if ((current.upiUri == resolvedUri) && current.isPairedDevice) {
                 current.copy(qrBitmap = bitmap, isGenerating = false)
             } else {
                 current
@@ -386,7 +333,7 @@ class QrViewModel private constructor(
             )
         }
 
-        val bitmap = repository.generateQrBitmap(built.uri, sizePx = 720)
+        val bitmap = getOrGenerateQrBitmap(built.uri)
         _uiState.update { current ->
             if (current.upiUri == built.uri) {
                 current.copy(qrBitmap = bitmap, isGenerating = false)
@@ -406,12 +353,12 @@ class QrViewModel private constructor(
             )
             val sharedRequest = sharedBuild.request
             val sharedUri = sharedBuild.uri
-            if (!sharedBuild.isValid || sharedRequest == null || sharedUri == null) return
+            if (!sharedBuild.isValid || (sharedRequest == null) || (sharedUri == null)) return
 
-            val sig = "${ownerUid}|$sharedUri|${sharedRequest.sourceType.name}"
+            val sig = "$ownerUid|$sharedUri|${sharedRequest.sourceType.name}"
             if (sig != lastPublishedSignature) {
-                // Brief debounce prevents redundant Firebase writes while merchant QR details change
-                delay(300L)
+                // Brief debounce prevents redundant Firebase writes while merchant QR details change.
+                delay(300.milliseconds)
                 _uiState.update { it.copy(isSyncingToDevices = true) }
                 syncStateFlow.value = syncStateFlow.value.copy(isSyncing = true)
 
@@ -447,8 +394,18 @@ class QrViewModel private constructor(
         }
     }
 
+    private suspend fun getOrGenerateQrBitmap(upiUri: String): Bitmap? {
+        if ((cachedQrUri == upiUri) && (cachedQrBitmap != null)) {
+            return cachedQrBitmap
+        }
+        val bitmap = repository.generateQrBitmap(upiUri, sizePx = 720)
+        cachedQrUri = upiUri
+        cachedQrBitmap = bitmap
+        return bitmap
+    }
+
     private fun isPairedNonOwner(): Boolean {
-        val snap = (coordinator?.snapshot ?: fallbackSnapshotFlow).value
+        val snap = coordinator.snapshot.value
         return snap.isPairedUser && !snap.isOwner
     }
 
@@ -468,11 +425,6 @@ class QrViewModel private constructor(
         } else {
             amountInputFlow.value = amountText
         }
-    }
-
-    fun onNoteChanged(raw: String) {
-        if (noteInputFlow.value == raw) return
-        noteInputFlow.value = raw
     }
 
     fun resetAmount() {
@@ -541,24 +493,22 @@ class QrViewModel private constructor(
     }
 
     fun importQrFromUri(
-        context: Context,
-        uri: Uri,
+        uriString: String,
         onResult: (Result<Unit>) -> Unit = {},
     ) {
-        val appContext = context.applicationContext
         viewModelScope.launch {
-            val decoded = withContext(Dispatchers.Default) {
-                UpiQrImageDecoder.decodeFromUri(appContext, uri)
+            val decoded = repository.decodeQrFromUri(uriString)
+            val parsed = decoded.getOrNull()
+            if (parsed != null) {
+                val payee = parsed.payeeName?.takeIf { it.isNotBlank() } ?: parsed.upiId.substringBefore('@')
+                saveParsedMerchantProfile(parsed, payee, parsed.note, onResult)
+            } else {
+                onResult(
+                    Result.failure(
+                        decoded.exceptionOrNull() ?: IllegalStateException("Failed to decode QR image"),
+                    ),
+                )
             }
-            decoded.fold(
-                onSuccess = { parsed ->
-                    val payee = parsed.payeeName?.takeIf { it.isNotBlank() } ?: parsed.upiId.substringBefore('@')
-                    saveParsedMerchantProfile(parsed, payee, parsed.note, onResult)
-                },
-                onFailure = { err ->
-                    onResult(Result.failure(err))
-                },
-            )
         }
     }
 

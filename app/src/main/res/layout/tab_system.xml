@@ -141,114 +141,72 @@
                     android:orientation="horizontal"
                     android:padding="4dp">
 
-                    <LinearLayout
-                        android:id="@+id/segThemeSystem"
-                        tools:ignore="UseCompoundDrawables"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="2dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_segment_active"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:minHeight="56dp"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="6dp"
-                        android:paddingVertical="8dp">
+                    <TextView
+                    android:id="@+id/segThemeSystem"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_segment_active"
+                    android:clickable="true"
+                    android:drawablePadding="4dp"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/appearance_system"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnPrimaryContainer"
+                    app:drawableTint="?attr/colorOnPrimaryContainer"
+                    app:drawableTopCompat="@drawable/ic_theme_system" />
 
-                        <ImageView
-                            android:id="@+id/ivThemeSystemIcon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_theme_system"
-                            app:tint="?attr/colorOnPrimaryContainer" />
+                <TextView
+                    android:id="@+id/segThemeLight"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="2dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:drawablePadding="4dp"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/appearance_light"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    app:drawableTint="?attr/colorOnSurfaceVariant"
+                    app:drawableTopCompat="@drawable/ic_theme_light" />
 
-                        <TextView
-                            android:id="@+id/tvThemeSystemLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/appearance_system"
-                            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                            android:textColor="?attr/colorOnPrimaryContainer" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/segThemeLight"
-                        tools:ignore="UseCompoundDrawables"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginHorizontal="2dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:minHeight="56dp"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="6dp"
-                        android:paddingVertical="8dp">
-
-                        <ImageView
-                            android:id="@+id/ivThemeLightIcon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_theme_light"
-                            app:tint="?attr/colorOnSurfaceVariant" />
-
-                        <TextView
-                            android:id="@+id/tvThemeLightLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/appearance_light"
-                            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                            android:textColor="?attr/colorOnSurfaceVariant" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:id="@+id/segThemeDark"
-                        tools:ignore="UseCompoundDrawables"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="2dp"
-                        android:layout_weight="1"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:foreground="?attr/selectableItemBackgroundBorderless"
-                        android:gravity="center"
-                        android:minHeight="56dp"
-                        android:orientation="vertical"
-                        android:paddingHorizontal="6dp"
-                        android:paddingVertical="8dp">
-
-                        <ImageView
-                            android:id="@+id/ivThemeDarkIcon"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_theme_dark"
-                            app:tint="?attr/colorOnSurfaceVariant" />
-
-                        <TextView
-                            android:id="@+id/tvThemeDarkLabel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/appearance_dark"
-                            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                            android:textColor="?attr/colorOnSurfaceVariant" />
-                    </LinearLayout>
+                <TextView
+                    android:id="@+id/segThemeDark"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="2dp"
+                    android:layout_weight="1"
+                    android:clickable="true"
+                    android:drawablePadding="4dp"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:foreground="?attr/selectableItemBackgroundBorderless"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="56dp"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="8dp"
+                    android:text="@string/appearance_dark"
+                    android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    app:drawableTint="?attr/colorOnSurfaceVariant"
+                    app:drawableTopCompat="@drawable/ic_theme_dark" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

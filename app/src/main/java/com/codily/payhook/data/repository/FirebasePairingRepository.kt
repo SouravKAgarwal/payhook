@@ -1,24 +1,22 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
 import android.os.Build
-import com.codily.payhook.ConnectedDeviceItem
-import com.codily.payhook.InvitationClaimDecision
-import com.codily.payhook.InvitationClaimSnapshot
-import com.codily.payhook.PairingInvitationRules
-import com.codily.payhook.PairingQrHelper
-import com.codily.payhook.SecurePrefs
-import com.codily.payhook.SharedTransactionsSync
 import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.remote.FirebaseSchema
 import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.model.ConnectedDeviceItem
+import com.codily.payhook.domain.pairing.InvitationClaimDecision
+import com.codily.payhook.domain.pairing.InvitationClaimSnapshot
+import com.codily.payhook.domain.pairing.PairingInvitationRules
 import com.codily.payhook.domain.pairing.PairingRepository
+import com.codily.payhook.domain.pairing.PairingTokenCodec
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.MutableData
 import com.google.firebase.database.ServerValue
 import com.google.firebase.database.Transaction
-import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
@@ -26,16 +24,10 @@ import javax.inject.Singleton
 
 @Singleton
 class FirebasePairingRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val firebaseClients: FirebaseClients,
     private val authRepository: AuthRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : PairingRepository {
-
-    companion object {
-        private const val NODE_INVITATIONS = "invitations"
-        private const val NODE_INVITATION_LOOKUP = "invitation_lookup"
-        private const val NODE_MEMBERS = "members"
-    }
 
     override fun createPairingToken(
         deviceName: String,
@@ -43,7 +35,7 @@ class FirebasePairingRepository @Inject constructor(
         onResult: (Result<ConnectedDeviceItem>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous) {
+        if ((user == null) || user.isAnonymous) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -59,8 +51,8 @@ class FirebasePairingRepository @Inject constructor(
             return
         }
 
-        val rawToken = PairingQrHelper.generatePairingToken()
-        val tokenHash = PairingQrHelper.hashPairingToken(rawToken)
+        val rawToken = PairingTokenCodec.generatePairingToken()
+        val tokenHash = PairingTokenCodec.hashPairingToken(rawToken)
             ?: run {
                 onResult(Result.failure(IllegalStateException("Unable to hash pairing token")))
                 return
@@ -96,9 +88,9 @@ class FirebasePairingRepository @Inject constructor(
         )
 
         val updates = hashMapOf<String, Any>(
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/$NODE_INVITATIONS/$tokenHash" to invitationPayload,
-            "$NODE_INVITATION_LOOKUP/$tokenHash" to lookupPayload,
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/${SharedTransactionsSync.NODE_DEVICES}/$deviceId" to devicePayload,
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_INVITATIONS}/$tokenHash" to invitationPayload,
+            "${FirebaseSchema.NODE_INVITATION_LOOKUP}/$tokenHash" to lookupPayload,
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_DEVICES}/$deviceId" to devicePayload,
         )
 
         root.updateChildren(updates)
@@ -116,8 +108,8 @@ class FirebasePairingRepository @Inject constructor(
                             createdAt = now,
                             tokenHash = tokenHash,
                             expiresAt = expiresAt,
-                        )
-                    )
+                        ),
+                    ),
                 )
             }
             .addOnFailureListener { err ->
@@ -130,9 +122,9 @@ class FirebasePairingRepository @Inject constructor(
         customDeviceName: String?,
         onResult: (Result<ConnectedDeviceItem>) -> Unit,
     ) {
-        val payload = PairingQrHelper.parsePairingPayload(rawToken)
-        val tokenHash = payload?.token?.let { PairingQrHelper.hashPairingToken(it) }
-        if (payload == null || tokenHash == null) {
+        val payload = PairingTokenCodec.parsePairingPayload(rawToken)
+        val tokenHash = payload?.token?.let { PairingTokenCodec.hashPairingToken(it) }
+        if ((payload == null) || (tokenHash == null)) {
             onResult(Result.failure(IllegalArgumentException("Enter a valid pairing token or scan the pairing QR code")))
             return
         }
@@ -140,7 +132,7 @@ class FirebasePairingRepository @Inject constructor(
         authRepository.ensureViewerSignedIn { ready ->
             val user = firebaseClients.authOrNull()?.currentUser
             val root = firebaseClients.databaseRefOrNull()
-            if (!ready || user == null || root == null) {
+            if (!ready || (user == null) || (root == null)) {
                 onResult(Result.failure(IllegalStateException("Unable to connect to Firebase")))
                 return@ensureViewerSignedIn
             }
@@ -173,14 +165,14 @@ class FirebasePairingRepository @Inject constructor(
             onResult(Result.success(cleanHint))
             return
         }
-        root.child(NODE_INVITATION_LOOKUP).child(tokenHash).get()
+        root.child(FirebaseSchema.NODE_INVITATION_LOOKUP).child(tokenHash).get()
             .addOnSuccessListener { snap ->
                 val ownerUid = snap.child("ownerUid").getValue(String::class.java)?.trim()
                 val expiresAt = snap.child("expiresAt").getValue(Long::class.java) ?: 0L
                 when {
                     ownerUid.isNullOrEmpty() ->
                         onResult(Result.failure(IllegalStateException("Pairing invitation not found or expired")))
-                    expiresAt > 0L && expiresAt < System.currentTimeMillis() ->
+                    (expiresAt > 0L) && (expiresAt < System.currentTimeMillis()) ->
                         onResult(Result.failure(IllegalStateException("This pairing invitation has expired")))
                     else -> onResult(Result.success(ownerUid))
                 }
@@ -198,84 +190,85 @@ class FirebasePairingRepository @Inject constructor(
         customDeviceName: String?,
         onResult: (Result<ConnectedDeviceItem>) -> Unit,
     ) {
-        val invRef = SharedTransactionsSync.ecosystemRef(root, ownerUid)
-            .child(NODE_INVITATIONS)
+        val invRef = FirebaseSchema.ecosystemRef(root, ownerUid)
+            .child(FirebaseSchema.NODE_INVITATIONS)
             .child(tokenHash)
 
         var rejectionReason: String? = null
         var sawRealSnapshot = false
 
-        invRef.runTransaction(object : Transaction.Handler {
-            override fun doTransaction(currentData: MutableData): Transaction.Result {
-                if (currentData.value == null) {
-                    // Wait for Firebase server value on first optimistic null pass.
-                    return Transaction.success(currentData)
-                }
-                sawRealSnapshot = true
-                val snapshot = parseMutableInvitation(tokenHash, ownerUid, currentData)
-                if (snapshot == null) {
-                    rejectionReason = "Malformed pairing invitation"
-                    return Transaction.abort()
-                }
-                val decision = PairingInvitationRules.evaluateClaim(
-                    snapshot = snapshot,
-                    claimerUid = claimerUid,
-                    nowMillis = System.currentTimeMillis(),
-                )
-                return when (decision) {
-                    is InvitationClaimDecision.ProceedToClaim -> {
-                        currentData.child("status").value = "CLAIMED"
-                        currentData.child("claimedBy").value = claimerUid
-                        currentData.child("claimedAt").value = ServerValue.TIMESTAMP
-                        Transaction.success(currentData)
+        invRef.runTransaction(
+            object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    if (currentData.value == null) {
+                        return Transaction.success(currentData)
                     }
-                    is InvitationClaimDecision.AlreadyClaimedByCaller -> {
-                        Transaction.success(currentData)
+                    sawRealSnapshot = true
+                    val snapshot = parseMutableInvitation(tokenHash, ownerUid, currentData)
+                    if (snapshot == null) {
+                        rejectionReason = "Malformed pairing invitation"
+                        return Transaction.abort()
                     }
-                    is InvitationClaimDecision.Rejected -> {
-                        rejectionReason = decision.reason
-                        Transaction.abort()
+                    val decision = PairingInvitationRules.evaluateClaim(
+                        snapshot = snapshot,
+                        claimerUid = claimerUid,
+                        nowMillis = System.currentTimeMillis(),
+                    )
+                    return when (decision) {
+                        is InvitationClaimDecision.ProceedToClaim -> {
+                            currentData.child("status").value = "CLAIMED"
+                            currentData.child("claimedBy").value = claimerUid
+                            currentData.child("claimedAt").value = ServerValue.TIMESTAMP
+                            Transaction.success(currentData)
+                        }
+                        is InvitationClaimDecision.AlreadyClaimedByCaller -> {
+                            Transaction.success(currentData)
+                        }
+                        is InvitationClaimDecision.Rejected -> {
+                            rejectionReason = decision.reason
+                            Transaction.abort()
+                        }
                     }
                 }
-            }
 
-            override fun onComplete(
-                error: DatabaseError?,
-                committed: Boolean,
-                currentData: DataSnapshot?,
-            ) {
-                if (error != null) {
-                    val friendly = if (error.code == DatabaseError.PERMISSION_DENIED) {
-                        IllegalStateException("Pairing invitation not found, expired, or already claimed")
-                    } else {
-                        error.toException()
+                override fun onComplete(
+                    error: DatabaseError?,
+                    committed: Boolean,
+                    currentData: DataSnapshot?,
+                ) {
+                    if (error != null) {
+                        val friendly = if (error.code == DatabaseError.PERMISSION_DENIED) {
+                            IllegalStateException("Pairing invitation not found, expired, or already claimed")
+                        } else {
+                            error.toException()
+                        }
+                        onResult(Result.failure(friendly))
+                        return
                     }
-                    onResult(Result.failure(friendly))
-                    return
+                    val reason = rejectionReason
+                    if (!committed) {
+                        onResult(Result.failure(IllegalStateException(reason ?: "Unable to claim invitation")))
+                        return
+                    }
+                    if (!sawRealSnapshot && ((currentData == null) || !currentData.exists())) {
+                        onResult(Result.failure(IllegalStateException("Pairing invitation not found")))
+                        return
+                    }
+                    val finalInv = currentData?.let { parseSnapshotInvitation(tokenHash, ownerUid, it) }
+                    if (finalInv == null) {
+                        onResult(Result.failure(IllegalStateException("Pairing invitation disappeared")))
+                        return
+                    }
+                    completeMembershipAndDeviceRegistration(
+                        root = root,
+                        invitation = finalInv,
+                        claimerUid = claimerUid,
+                        customDeviceName = customDeviceName,
+                        onResult = onResult,
+                    )
                 }
-                val reason = rejectionReason
-                if (!committed) {
-                    onResult(Result.failure(IllegalStateException(reason ?: "Unable to claim invitation")))
-                    return
-                }
-                if (!sawRealSnapshot && (currentData == null || !currentData.exists())) {
-                    onResult(Result.failure(IllegalStateException("Pairing invitation not found")))
-                    return
-                }
-                val finalInv = currentData?.let { parseSnapshotInvitation(tokenHash, ownerUid, it) }
-                if (finalInv == null) {
-                    onResult(Result.failure(IllegalStateException("Pairing invitation disappeared")))
-                    return
-                }
-                completeMembershipAndDeviceRegistration(
-                    root = root,
-                    invitation = finalInv,
-                    claimerUid = claimerUid,
-                    customDeviceName = customDeviceName,
-                    onResult = onResult,
-                )
-            }
-        })
+            },
+        )
     }
 
     private fun completeMembershipAndDeviceRegistration(
@@ -287,7 +280,7 @@ class FirebasePairingRepository @Inject constructor(
     ) {
         val now = System.currentTimeMillis()
         val effectiveName = customDeviceName?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
-            ?: invitation.deviceName.ifBlank { SecurePrefs.getDeviceName(context) }.take(40)
+            ?: invitation.deviceName.ifBlank { preferencesRepository.getDeviceName() }.take(40)
         val model = (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40)
         val ownerUid = invitation.ownerUid
         val deviceId = invitation.deviceId
@@ -316,17 +309,17 @@ class FirebasePairingRepository @Inject constructor(
         )
 
         val updates = hashMapOf<String, Any>(
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/$ownerUid/$NODE_MEMBERS/$claimerUid" to memberPayload,
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/$ownerUid/${SharedTransactionsSync.NODE_DEVICES}/$deviceId" to devicePayload,
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_MEMBERS}/$claimerUid" to memberPayload,
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_DEVICES}/$deviceId" to devicePayload,
         )
 
         root.updateChildren(updates)
             .addOnSuccessListener {
-                SecurePrefs.setDeviceId(context, deviceId)
-                SecurePrefs.setDeviceName(context, effectiveName)
-                SecurePrefs.setPairedDeviceRole(context, role)
-                SecurePrefs.setPairedOwnerUid(context, ownerUid)
-                SecurePrefs.setSharedFeedPublishEnabled(context, role == "RELAY")
+                preferencesRepository.setDeviceId(deviceId)
+                preferencesRepository.setDeviceName(effectiveName)
+                preferencesRepository.setPairedDeviceRole(role)
+                preferencesRepository.setPairedOwnerUid(ownerUid)
+                preferencesRepository.setSharedFeedPublishEnabled(role == "RELAY")
                 authRepository.refreshSession()
 
                 onResult(
@@ -342,8 +335,8 @@ class FirebasePairingRepository @Inject constructor(
                             createdAt = invitation.createdAt,
                             lastSeenAt = now,
                             tokenHash = invitation.tokenHash,
-                        )
-                    )
+                        ),
+                    ),
                 )
             }
             .addOnFailureListener { err ->

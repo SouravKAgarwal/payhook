@@ -4,49 +4,79 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import android.util.Log
+import com.codily.payhook.data.capture.SmsEnrichmentCoordinator
+import com.codily.payhook.di.ApplicationScope
+import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
+import javax.inject.Inject
 
+/**
+ * Receives incoming bank credit SMS broadcasts, delegating parsing and cross-source
+ * enrichment asynchronously inside `goAsync()` so background work is never preempted.
+ */
+@AndroidEntryPoint
 class SmsReceiver : BroadcastReceiver() {
 
-    companion object {
-        private const val TAG = "SmsReceiver"
-    }
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
 
-    override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-        if (!SecurePrefs.canListenForPayments(context) ||
-            SecurePrefs.isListenerPaused(context) ||
-            !SecurePrefs.isBankSmsEnabled(context)
-        ) return
+    @Inject
+    lateinit var smsEnrichmentCoordinator: SmsEnrichmentCoordinator
 
-        try {
-            val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-            if (messages.isNullOrEmpty()) return
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
-            // Group multi-part SMS segments from the same originating address into one message body
-            val groupedBodies = LinkedHashMap<String, StringBuilder>()
-            var timestamp = System.currentTimeMillis()
+    @Inject
+    @ApplicationScope
+    lateinit var appScope: CoroutineScope
+
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if ((context == null) || (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION)) {
+            return
+        }
+        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        if (messages.isNullOrEmpty()) return
+
+        val senderAddress = messages.firstNotNullOfOrNull {
+            it.displayOriginatingAddress ?: it.originatingAddress
+        }
+        val timestampMillis = messages.firstOrNull()?.timestampMillis
+            ?.takeIf { it > 0L }
+            ?: System.currentTimeMillis()
+        val fullBody = buildString {
             for (sms in messages) {
-                val address = sms.originatingAddress?.trim().orEmpty()
-                val body = sms.messageBody ?: continue
-                timestamp = sms.timestampMillis.takeIf { it > 0L } ?: timestamp
-                groupedBodies.getOrPut(address) { StringBuilder() }.append(body)
-            }
-
-            val antiSpoofEnabled = SecurePrefs.isSmsAntiSpoofEnabled(context)
-            for ((address, bodyBuilder) in groupedBodies) {
-                val fullBody = bodyBuilder.toString().trim()
-                if (fullBody.isEmpty()) continue
-                if (antiSpoofEnabled && !SmsUtrMatcher.isAllowedSmsSender(address)) {
-                    Log.d(TAG, "Ignored non-transactional SMS sender")
-                    continue
+                val part = sms.messageBody
+                if (!part.isNullOrEmpty()) {
+                    append(part)
                 }
-                SmsUtrMatcher.onSmsReceived(context, fullBody, timestamp, address.ifEmpty { null })
             }
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Missing SMS permission while reading incoming SMS", e)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to process incoming SMS: ${e.javaClass.simpleName}")
+        }.trim()
+        if (fullBody.isEmpty()) return
+
+        val pendingResult = goAsync()
+        appScope.launch(ioDispatcher) {
+            try {
+                withTimeoutOrNull(8.seconds) {
+                    if (preferencesRepository.canListenForPayments() &&
+                        !preferencesRepository.isListenerPaused()
+                    ) {
+                        smsEnrichmentCoordinator.processIncomingSmsFromIo(
+                            body = fullBody,
+                            timestampMillis = timestampMillis,
+                            senderAddress = senderAddress,
+                        )
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 }

@@ -51,9 +51,8 @@ object UpiQrImageDecoder {
         try {
             val candidates = buildList {
                 add(scaled)
-                // Center crop helps isolate QR codes inside PhonePe/Paytm/GPay downloaded posters
                 val minSide = minOf(scaled.width, scaled.height)
-                if (minSide >= 160 && (scaled.width != scaled.height || minSide > 280)) {
+                if ((minSide >= 160) && ((scaled.width != scaled.height) || (minSide > 280))) {
                     val cropSize = (minSide * 0.72f).roundToInt().coerceAtLeast(120)
                     val left = ((scaled.width - cropSize) / 2).coerceAtLeast(0)
                     val top = ((scaled.height - cropSize) / 2).coerceAtLeast(0)
@@ -86,7 +85,7 @@ object UpiQrImageDecoder {
     private fun tryDecodeRawText(bitmap: Bitmap): String? {
         val width = bitmap.width
         val height = bitmap.height
-        if (width <= 0 || height <= 0) return null
+        if ((width <= 0) || (height <= 0)) return null
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
         val source: LuminanceSource = RGBLuminanceSource(width, height, pixels)
@@ -116,11 +115,11 @@ object UpiQrImageDecoder {
         resolver.openInputStream(uri)?.use { stream ->
             BitmapFactory.decodeStream(stream, null, bounds)
         }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        if ((bounds.outWidth <= 0) || (bounds.outHeight <= 0)) return null
 
         var sampleSize = 1
         val maxDim = max(bounds.outWidth, bounds.outHeight)
-        while (maxDim / sampleSize > MAX_DECODE_DIMENSION_PX * 2) {
+        while ((maxDim / sampleSize) > (MAX_DECODE_DIMENSION_PX * 2)) {
             sampleSize *= 2
         }
         val opts = BitmapFactory.Options().apply {

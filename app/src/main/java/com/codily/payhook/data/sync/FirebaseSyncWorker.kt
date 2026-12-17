@@ -11,10 +11,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.codily.payhook.PaymentCaptureManager
-import com.codily.payhook.SecurePrefs
-import com.codily.payhook.TransactionQueueDb
 import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.model.TransactionStatus
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.assisted.Assisted
@@ -31,9 +30,9 @@ object FirebaseSyncScheduler {
     private const val TAG = "FirebaseSyncScheduler"
     const val UNIQUE_SYNC_WORK = "payhook_firebase_sync"
 
-    fun enqueuePendingSync(context: Context) {
+    fun enqueuePendingSync(context: Context, publishEnabled: Boolean) {
+        if (!publishEnabled) return
         val appContext = context.applicationContext
-        if (!SecurePrefs.isSharedFeedPublishEnabled(appContext)) return
         try {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -48,7 +47,7 @@ object FirebaseSyncScheduler {
                 request,
             )
         } catch (e: Exception) {
-            // WorkManager may be uninitialized in JVM unit test contexts
+            // WorkManager may be uninitialized in JVM unit test contexts.
             Log.d(TAG, "Skipping WorkManager enqueue: ${e.javaClass.simpleName}")
         }
     }
@@ -65,6 +64,7 @@ class FirebaseSyncWorker @AssistedInject constructor(
     private val transactionRepository: TransactionRepository,
     private val sharedTransactionRepository: SharedTransactionRepository,
     private val authRepository: AuthRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : CoroutineWorker(appContext, params) {
 
     companion object {
@@ -74,7 +74,7 @@ class FirebaseSyncWorker @AssistedInject constructor(
             hasOwnerUid: Boolean,
             transactionRepository: TransactionRepository,
             sharedTransactionRepository: SharedTransactionRepository,
-            onSynced: () -> Unit = {},
+            onSynced: () -> Unit = { transactionRepository.notifyDataChanged() },
         ): Result {
             if (!publishEnabled) {
                 return Result.success()
@@ -87,7 +87,7 @@ class FirebaseSyncWorker @AssistedInject constructor(
                 return Result.failure()
             }
 
-            val publishResult = suspendCancellableCoroutine<kotlin.Result<Int>> { cont ->
+            val publishResult = suspendCancellableCoroutine { cont ->
                 sharedTransactionRepository.publishBatch(pending) { result ->
                     if (cont.isActive) {
                         cont.resume(result)
@@ -95,32 +95,32 @@ class FirebaseSyncWorker @AssistedInject constructor(
                 }
             }
 
-            return publishResult.fold(
-                onSuccess = {
-                    for (record in pending) {
-                        val key = sharedTransactionRepository.buildTransactionKey(record)
-                        transactionRepository.markSynced(record.id, key)
+            return if (publishResult.isSuccess) {
+                val updates = pending.map { record ->
+                    record.id to sharedTransactionRepository.buildTransactionKey(record)
+                }
+                transactionRepository.markSyncedBatch(updates)
+                onSynced()
+                Result.success()
+            } else {
+                val pendingIds = ArrayList<String>(pending.size)
+                for (item in pending) {
+                    if (item.syncStatus == TransactionStatus.SYNC_PENDING) {
+                        pendingIds.add(item.id)
                     }
-                    onSynced()
-                    Result.success()
-                },
-                onFailure = {
-                    for (record in pending) {
-                        if (record.syncStatus == TransactionQueueDb.SYNC_PENDING) {
-                            transactionRepository.markSyncFailed(record.id)
-                        }
-                    }
-                    Result.retry()
-                },
-            )
+                }
+                if (pendingIds.isNotEmpty()) {
+                    transactionRepository.markSyncFailedBatch(pendingIds)
+                }
+                Result.retry()
+            }
         }
     }
 
     override suspend fun doWork(): Result {
-        val appContext = applicationContext
-        val publishEnabled = SecurePrefs.isSharedFeedPublishEnabled(appContext)
+        val publishEnabled = preferencesRepository.isSharedFeedPublishEnabled()
         val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
-            SecurePrefs.isPairedRelayDevice(appContext)
+            preferencesRepository.isPairedRelayDevice()
         val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
         return syncPendingBatch(
             publishEnabled = publishEnabled,
@@ -128,7 +128,6 @@ class FirebaseSyncWorker @AssistedInject constructor(
             hasOwnerUid = hasOwnerUid,
             transactionRepository = transactionRepository,
             sharedTransactionRepository = sharedTransactionRepository,
-            onSynced = { PaymentCaptureManager.notifyDataChanged() },
         )
     }
 }

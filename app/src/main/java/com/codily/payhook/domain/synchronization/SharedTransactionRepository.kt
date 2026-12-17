@@ -1,7 +1,7 @@
 package com.codily.payhook.domain.synchronization
 
-import com.codily.payhook.SharedTransactionItem
-import com.codily.payhook.TransactionRecord
+import com.codily.payhook.domain.model.SharedTransactionItem
+import com.codily.payhook.domain.model.TransactionRecord
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.Flow
 interface SharedTransactionRepository {
     fun buildTransactionKey(record: TransactionRecord): String
 
-    fun publishIfEnabled(record: TransactionRecord)
+    fun publishIfEnabled(
+        record: TransactionRecord,
+        onResult: ((Result<String>) -> Unit)? = null,
+    )
 
     fun publishBatch(
         records: List<TransactionRecord>,

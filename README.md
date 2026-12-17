@@ -32,11 +32,11 @@ PayHook is a native Android application (Kotlin, XML, ViewBinding, Material 3, H
 
 ## Documentation Map
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Packages, layers, ViewModels, services, and background sync
-- [DATABASE.md](DATABASE.md) — `payhook.db` schema, indexes, deduplication rules, and v5–v7 → v8 migration
-- [FIREBASE_SETUP.md](FIREBASE_SETUP.md) — Firebase Auth, RTDB node structure, `database.rules.json`, and Emulator Suite
-- [PAIRING.md](PAIRING.md) — Cryptographic invitations, atomic RTDB claiming, idempotent retries, and security model
-- [QR_PAYMENTS.md](QR_PAYMENTS.md) — `upi://pay` URI builder, `BigDecimal` validation, sharing/saving, and separation rules
-- [PERMISSIONS.md](PERMISSIONS.md) — Notification listener, SMS, foreground service, biometric, and install permissions
-- [TESTING.md](TESTING.md) — Unit tests, Firebase Emulator security rules suite, lint, and manual device checklist
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Packages, layers, ViewModels, services, and background sync
+- [DATABASE.md](docs/DATABASE.md) — `payhook.db` schema, indexes, deduplication rules, and v5–v7 → v8 migration
+- [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) — Firebase Auth, RTDB node structure, `database.rules.json`, and Emulator Suite
+- [PAIRING.md](docs/PAIRING.md) — Cryptographic invitations, atomic RTDB claiming, idempotent retries, and security model
+- [QR_PAYMENTS.md](docs/QR_PAYMENTS.md) — `upi://pay` URI builder, `BigDecimal` validation, sharing/saving, and separation rules
+- [PERMISSIONS.md](docs/PERMISSIONS.md) — Notification listener, SMS, foreground service, biometric, and install permissions
+- [TESTING.md](docs/TESTING.md) — Unit tests, Firebase Emulator security rules suite, lint, and manual device checklist
 - [CHANGELOG.md](CHANGELOG.md) — Migration from legacy webhook relay architecture to PayHook UPI QR & capture manager

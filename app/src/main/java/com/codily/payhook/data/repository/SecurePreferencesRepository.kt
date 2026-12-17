@@ -1,9 +1,8 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
-import com.codily.payhook.SecurePrefs
+import com.codily.payhook.core.designsystem.ThemeHelper
+import com.codily.payhook.data.local.prefs.SecurePreferencesStore
 import com.codily.payhook.domain.preferences.PreferencesRepository
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -12,84 +11,120 @@ import javax.inject.Singleton
 
 @Singleton
 class SecurePreferencesRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+    private val store: SecurePreferencesStore,
 ) : PreferencesRepository {
 
     private val _preferencesChangedFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     override val preferencesChangedFlow: SharedFlow<Unit> = _preferencesChangedFlow.asSharedFlow()
 
-    override fun getDeviceId(): String = SecurePrefs.getDeviceId(context)
+    override fun getDeviceId(): String = store.getDeviceId()
 
-    override fun getDeviceName(): String = SecurePrefs.getDeviceName(context)
+    override fun setDeviceId(deviceId: String) {
+        store.setDeviceId(deviceId)
+        notifyChanged()
+    }
 
-    override fun isPairedUserDevice(): Boolean = SecurePrefs.isPairedUserDevice(context)
+    override fun getDeviceName(): String = store.getDeviceName()
 
-    override fun isPairedViewerDevice(): Boolean = SecurePrefs.isPairedViewerDevice(context)
+    override fun setDeviceName(name: String) {
+        store.setDeviceName(name)
+        notifyChanged()
+    }
 
-    override fun canListenForPayments(): Boolean = SecurePrefs.canListenForPayments(context)
+    override fun getPairedDeviceRole(): String = store.getPairedDeviceRole()
 
-    override fun isListenerPaused(): Boolean = SecurePrefs.isListenerPaused(context)
+    override fun setPairedDeviceRole(role: String) {
+        store.setPairedDeviceRole(role)
+        notifyChanged()
+    }
+
+    override fun getPairedOwnerUid(): String = store.getPairedOwnerUid()
+
+    override fun setPairedOwnerUid(ownerUid: String) {
+        store.setPairedOwnerUid(ownerUid)
+        notifyChanged()
+    }
+
+    override fun isPairedRelayDevice(): Boolean = store.isPairedRelayDevice()
+
+    override fun isPairedUserDevice(): Boolean = store.isPairedUserDevice()
+
+    override fun isPairedViewerDevice(): Boolean = store.isPairedViewerDevice()
+
+    override fun canListenForPayments(): Boolean = store.canListenForPayments()
+
+    override fun clearPairing() {
+        store.clearPairing()
+        notifyChanged()
+    }
+
+    override fun isOnboardingComplete(): Boolean = store.isOnboardingComplete()
+
+    override fun setOnboardingComplete(complete: Boolean) {
+        store.setOnboardingComplete(complete)
+    }
+
+    override fun isListenerPaused(): Boolean = store.isListenerPaused()
 
     override fun setListenerPaused(paused: Boolean) {
-        SecurePrefs.setListenerPaused(context, paused)
+        store.setListenerPaused(paused)
         notifyChanged()
     }
 
-    override fun isSharedFeedPublishEnabled(): Boolean = SecurePrefs.isSharedFeedPublishEnabled(context)
+    override fun isSharedFeedPublishEnabled(): Boolean = store.isSharedFeedPublishEnabled()
 
     override fun setSharedFeedPublishEnabled(enabled: Boolean) {
-        SecurePrefs.setSharedFeedPublishEnabled(context, enabled)
+        store.setSharedFeedPublishEnabled(enabled)
         notifyChanged()
     }
 
-    override fun isSmsAntiSpoofEnabled(): Boolean = SecurePrefs.isSmsAntiSpoofEnabled(context)
+    override fun isSmsAntiSpoofEnabled(): Boolean = store.isSmsAntiSpoofEnabled()
 
     override fun setSmsAntiSpoofEnabled(enabled: Boolean) {
-        SecurePrefs.setSmsAntiSpoofEnabled(context, enabled)
+        store.setSmsAntiSpoofEnabled(enabled)
         notifyChanged()
     }
 
-    override fun isBankSmsEnabled(): Boolean = SecurePrefs.isBankSmsEnabled(context)
+    override fun isBankSmsEnabled(): Boolean = store.isBankSmsEnabled()
 
     override fun setBankSmsEnabled(enabled: Boolean) {
-        SecurePrefs.setBankSmsEnabled(context, enabled)
+        store.setBankSmsEnabled(enabled)
         notifyChanged()
     }
 
-    override fun isPaymentAlertsEnabled(): Boolean = SecurePrefs.isPaymentNotificationAlertsEnabled(context)
+    override fun isPaymentAlertsEnabled(): Boolean = store.isPaymentAlertsEnabled()
 
     override fun setPaymentAlertsEnabled(enabled: Boolean) {
-        SecurePrefs.setPaymentNotificationAlertsEnabled(context, enabled)
+        store.setPaymentAlertsEnabled(enabled)
         notifyChanged()
     }
 
-    override fun isSoundboxEnabled(): Boolean = SecurePrefs.isSoundboxEnabled(context)
+    override fun isSoundboxEnabled(): Boolean = store.isSoundboxEnabled()
 
     override fun setSoundboxEnabled(enabled: Boolean) {
-        SecurePrefs.setSoundboxEnabled(context, enabled)
+        store.setSoundboxEnabled(enabled)
         notifyChanged()
     }
 
-    override fun isBiometricLockEnabled(): Boolean = SecurePrefs.isBiometricLockEnabled(context)
+    override fun isBiometricLockEnabled(): Boolean = store.isBiometricLockEnabled()
 
     override fun setBiometricLockEnabled(enabled: Boolean) {
-        SecurePrefs.setBiometricLockEnabled(context, enabled)
+        store.setBiometricLockEnabled(enabled)
         notifyChanged()
     }
 
-    override fun getThemeMode(): String = SecurePrefs.getThemeMode(context)
+    override fun getThemeMode(): String = store.getThemeMode()
 
     override fun setThemeMode(mode: String) {
-        SecurePrefs.setThemeMode(context, mode)
-        com.codily.payhook.core.designsystem.ThemeHelper.applyThemeMode(mode)
+        store.setThemeMode(mode)
+        ThemeHelper.applyThemeMode(mode)
         notifyChanged()
     }
 
-    override fun getRetentionDays(): Int = SecurePrefs.getRetentionDays(context)
+    override fun getLastNotifiedUpdateVersionCode(): Long = store.getLastNotifiedUpdateVersionCode()
 
-    override fun setRetentionDays(days: Int) {
-        SecurePrefs.setRetentionDays(context, days)
-        notifyChanged()
+    override fun setLastNotifiedUpdateVersionCode(versionCode: Long) {
+        store.setLastNotifiedUpdateVersionCode(versionCode)
     }
 
     override fun notifyChanged() {

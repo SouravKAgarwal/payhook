@@ -56,15 +56,15 @@ class QrScreenController(
         }
 
         previewCard.ivUpiQrCode.setOnClickListener {
-            val state = lastRenderedState
-            val bitmap = state.qrBitmap ?: return@setOnClickListener
+            val current = lastRenderedState
+            val bitmap = current.qrBitmap ?: return@setOnClickListener
             val dialogBinding = DialogQrPreviewBinding.inflate(activity.layoutInflater)
-            dialogBinding.tvQrDialogMerchantName.text = state.payeeName
+            dialogBinding.tvQrDialogMerchantName.text = current.payeeName
             dialogBinding.ivQrDialogImage.setImageBitmap(bitmap)
-            dialogBinding.tvQrDialogUpiId.text = state.upiId
+            dialogBinding.tvQrDialogUpiId.text = current.upiId
             Dialog(activity).apply {
                 setContentView(dialogBinding.root)
-                window?.setBackgroundDrawableResource(android.R.color.transparent)
+                window?.setBackgroundDrawableResource(R.color.qr_dialog_background)
                 window?.setDimAmount(0f)
                 show()
                 window?.setLayout(
@@ -260,10 +260,10 @@ class QrScreenController(
 
         previewCard.progressQrGenerating.visibility = if (state.isGenerating) View.VISIBLE else View.GONE
         val bmp = state.qrBitmap
-        if (bmp != null && state.isMerchantConfigured && state.upiUri != null) {
+        if ((bmp != null) && state.isMerchantConfigured && (state.upiUri != null)) {
             previewCard.ivUpiQrCode.setImageBitmap(bmp)
             previewCard.ivUpiQrCode.visibility = View.VISIBLE
-            previewCard.layoutQrEmptyState.visibility = View.GONE
+            previewCard.tvQrEmptyMessage.visibility = View.GONE
             previewCard.tvQrUpiIdInsideBox.visibility = View.VISIBLE
             previewCard.tvQrUpiIdInsideBox.text = state.upiId
             previewCard.btnSetAmount.isEnabled = true
@@ -271,11 +271,14 @@ class QrScreenController(
         } else {
             previewCard.ivUpiQrCode.setImageDrawable(null)
             previewCard.ivUpiQrCode.visibility = View.INVISIBLE
-            previewCard.layoutQrEmptyState.visibility = View.VISIBLE
+            previewCard.tvQrEmptyMessage.visibility = View.VISIBLE
             previewCard.tvQrUpiIdInsideBox.visibility = View.GONE
             previewCard.tvQrEmptyMessage.setText(
-                if (state.isReadOnlySharedQr) R.string.collect_qr_not_ready_desc
-                else R.string.collect_qr_empty_hint
+                if (state.isReadOnlySharedQr) {
+                    R.string.collect_qr_not_ready_desc
+                } else {
+                    R.string.collect_qr_empty_hint
+                },
             )
             previewCard.btnSetAmount.isEnabled = false
             previewCard.btnShareQr.isEnabled = false

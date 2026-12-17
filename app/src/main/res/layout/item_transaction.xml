@@ -71,7 +71,7 @@
                 tools:text="₹850.00" />
         </LinearLayout>
 
-        <!-- Footer Row: Time & Receiving Device on Left, Status Text on Right -->
+        <!-- Footer Row: Relative Date & Time on Left, Status Text on Right -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -90,7 +90,7 @@
                 android:maxLines="1"
                 android:textAppearance="@style/TextAppearance.PayHook.LabelSm"
                 android:textColor="?attr/colorOnSurfaceVariant"
-                tools:text="10:42 AM · Owner Pixel 8" />
+                tools:text="Today · 10:42 AM" />
 
             <TextView
                 android:id="@+id/tvItemStatus"

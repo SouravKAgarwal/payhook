@@ -6,9 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -31,26 +28,39 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.codily.payhook.data.repository.SharedEcosystemCoordinator
+import com.codily.payhook.core.common.Formatters
+import com.codily.payhook.core.common.NetworkMonitor
+import com.codily.payhook.core.security.PermissionHelper
+import com.codily.payhook.core.security.SecurityRedactor
+import com.codily.payhook.core.sharing.TransactionLogExporter
 import com.codily.payhook.databinding.ActivityMainBinding
 import com.codily.payhook.databinding.IncludeSettingsPermissionsBinding
+import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
+import com.codily.payhook.domain.model.AppUpdateInfo
+import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.pairing.PairingTokenCodec
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import com.codily.payhook.domain.update.AppUpdateRepository
 import com.codily.payhook.features.activity.ActivityViewModel
+import com.codily.payhook.features.activity.TransactionsTabController
+import com.codily.payhook.features.devices.ConnectedDevicesController
 import com.codily.payhook.features.devices.DevicesViewModel
+import com.codily.payhook.features.home.HomeTabController
 import com.codily.payhook.features.home.HomeViewModel
 import com.codily.payhook.features.qr.QrScreenController
 import com.codily.payhook.features.qr.QrViewModel
+import com.codily.payhook.features.settings.SettingsTabController
 import com.codily.payhook.features.settings.SettingsViewModel
+import com.codily.payhook.features.shell.BiometricLockController
+import com.codily.payhook.features.transactiondetail.TransactionDetailSheet
 import com.codily.payhook.features.transactiondetail.TransactionDetailViewModel
-import com.codily.payhook.ui.ConnectedDevicesController
-import com.codily.payhook.ui.HomeTabController
-import com.codily.payhook.ui.SettingsTabController
-import com.codily.payhook.ui.TransactionsTabController
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -87,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             isActivitySearchOpen: Boolean,
         ): BackAction {
             if (isLocked) return BackAction.EXIT_APP
-            if (currentTabId == R.id.nav_transactions && isActivitySearchOpen) {
+            if ((currentTabId == R.id.nav_transactions) && isActivitySearchOpen) {
                 return BackAction.COLLAPSE_SEARCH
             }
             if (currentTabId != R.id.nav_home) {
@@ -98,7 +108,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     @Inject
-    lateinit var ecosystemCoordinator: SharedEcosystemCoordinator
+    lateinit var ecosystemCoordinator: EcosystemCoordinator
+
+    @Inject
+    lateinit var appUpdateRepository: AppUpdateRepository
+
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
+
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
     private val homeViewModel: HomeViewModel by viewModels()
     private val activityViewModel: ActivityViewModel by viewModels()
@@ -122,8 +142,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTabId: Int = R.id.nav_home
     private var activePermissionsDialog: AlertDialog? = null
     private var activePermissionsBinding: IncludeSettingsPermissionsBinding? = null
-    private var connectivityManager: ConnectivityManager? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var networkHandle: Pair<ConnectivityManager, ConnectivityManager.NetworkCallback>? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -161,7 +180,7 @@ class MainActivity : AppCompatActivity() {
     private val qrImagePickerLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri == null) return@registerForActivityResult
-            qrViewModel.importQrFromUri(this, uri) { result ->
+            qrViewModel.importQrFromUri(uri.toString()) { result ->
                 result.onSuccess {
                     if (::qrController.isInitialized) {
                         qrController.dismissMerchantProfileDialogIfShowing()
@@ -202,7 +221,7 @@ class MainActivity : AppCompatActivity() {
                         startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                 data = Uri.fromParts("package", packageName, null)
-                            }
+                            },
                         )
                     } catch (_: ActivityNotFoundException) {
                     }
@@ -218,7 +237,7 @@ class MainActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        if (!SecurePrefs.isOnboardingComplete(this)) {
+        if (!preferencesRepository.isOnboardingComplete()) {
             super.onCreate(savedInstanceState)
             startActivity(Intent(this, OnboardingActivity::class.java))
             finish()
@@ -243,7 +262,7 @@ class MainActivity : AppCompatActivity() {
         setupWindowInsets()
         handleOpenTabIntent(intent)
         requestPostNotificationPermissionIfNeeded()
-        AppUpdateManager.cleanupOldApks(this)
+        lifecycleScope.launch { appUpdateRepository.cleanupOldApks() }
         showInitialLoadingStates()
         registerNetworkMonitor()
 
@@ -262,12 +281,6 @@ class MainActivity : AppCompatActivity() {
         activePermissionsDialog?.dismiss()
         activePermissionsDialog = null
         activePermissionsBinding = null
-        if (::settingsController.isInitialized) {
-            settingsController.destroy()
-        }
-        if (::transactionsController.isInitialized) {
-            transactionsController.destroy()
-        }
         super.onDestroy()
     }
 
@@ -277,11 +290,10 @@ class MainActivity : AppCompatActivity() {
         lockController.suppressNextBackgroundLock = false
         syncBackCallbackState()
         refreshCapturePermissionsDialogIfShowing()
-        if (pendingInstallAfterUnknownSources && AppUpdateManager.canRequestPackageInstalls(this)) {
+        if (pendingInstallAfterUnknownSources && appUpdateRepository.canRequestPackageInstalls()) {
             pendingInstallAfterUnknownSources = false
             availableUpdate?.let { startOrInstallUpdate(it) }
         }
-        availableUpdate?.let { AppUpdateManager.maybeNotifyUpdateAvailable(this, it) }
         ecosystemCoordinator.refreshAll()
     }
 
@@ -296,9 +308,10 @@ class MainActivity : AppCompatActivity() {
         lockController = BiometricLockController(
             activity = this,
             binding = binding.lockOverlay,
+            preferencesRepository = preferencesRepository,
             onLockStateChanged = { syncBackCallbackState() },
         ) {
-            settingsViewModel.setBiometricLockEnabled(false)
+            settingsViewModel.setBiometricLockEnabled(enabled = false)
             settingsController.setBiometricChecked(checked = false)
         }.apply { bindActions() }
 
@@ -320,17 +333,15 @@ class MainActivity : AppCompatActivity() {
             onOpenCollect = { binding.bottomNav.selectedItemId = R.id.nav_collect },
             onExportLogs = { showExportFormatDialog() },
             onTransactionClick = { tx -> showTransactionSheet(tx) },
-            onUpdateActionClick = { info -> startOrInstallUpdate(info) },
+            onUpdateActionClick = ::startOrInstallUpdate,
         ).apply { bind() }
 
         transactionsController = TransactionsTabController(
             context = this,
             binding = binding.tabTransactions,
             onJumpToMissingSetup = jumpToSetup,
-            onDateRangeChanged = { range -> activityViewModel.setDateRangeFilter(range) },
-            onSourceAppFilterChanged = { app -> activityViewModel.setSourceAppFilter(app) },
+            onFiltersApplied = { range, device -> activityViewModel.applyFilters(range, device) },
             onSearchQueryChanged = { query -> activityViewModel.setSearchQuery(query) },
-            onClearFilters = { activityViewModel.clearFilters() },
             onSearchVisibilityChanged = { syncBackCallbackState() },
             onTransactionClick = { tx -> showTransactionSheet(tx) },
         ).apply { bind() }
@@ -379,6 +390,10 @@ class MainActivity : AppCompatActivity() {
             onSetPublishEnabled = { enabled -> devicesViewModel.setSharedFeedPublishEnabled(enabled) },
             onClearSharedFeed = { cb -> devicesViewModel.clearSharedFeed(cb) },
             onScanPairingQr = { onCodeFound -> startQrPairingScan(onCodeFound) },
+            onGenerateQrBitmap = { payload, onReady ->
+                devicesViewModel.generatePairingQrBitmap(payload, onReady)
+            },
+            onResetAlertBaseline = { devicesViewModel.resetAlertBaseline() },
         ).apply { bind() }
 
         qrController = QrScreenController(
@@ -407,8 +422,9 @@ class MainActivity : AppCompatActivity() {
                     homeViewModel.uiState.collect { state ->
                         availableUpdate = state.availableUpdate
                         homeController.renderUpdateBanner(
-                            state.availableUpdate,
-                            AppUpdateManager.getInstalledVersionCode(this@MainActivity),
+                            info = state.availableUpdate,
+                            installedVersionCode = appUpdateRepository.getInstalledVersionCode(),
+                            isDownloading = appUpdateRepository.isDownloading(),
                         )
                         homeController.setSetupBannerVisible(state.canListen && !state.notifGranted)
                         if (state.isLoading) {
@@ -416,9 +432,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             homeController.render(state)
                         }
-                        if (state.isOnline) {
-                            homeController.hideOfflineBanner()
-                        } else {
+                        if (!state.isOnline) {
                             homeController.showOfflineBanner(true)
                         }
                     }
@@ -434,9 +448,7 @@ class MainActivity : AppCompatActivity() {
                         if (state.isLoading) {
                             transactionsController.showLoading()
                         } else {
-                            transactionsController.render(
-                                mergedTransactions = state.mergedTransactions,
-                            )
+                            transactionsController.render(state)
                         }
                     }
                 }
@@ -474,49 +486,52 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 launch {
-                    settingsViewModel.uiState.collect { state ->
-                        if (state.isLocalLoaded && !prefsBoundToSettings) {
-                            prefsBoundToSettings = true
-                            settingsController.bindInitialPreferences(
-                                smsAntiSpoof = state.smsAntiSpoof,
-                                bankSmsEnabled = state.bankSmsEnabled,
-                                paymentAlertsEnabled = state.paymentAlertsEnabled,
-                                soundboxEnabled = state.soundboxEnabled,
-                                biometricLock = state.biometricLock,
-                                themeMode = state.themeMode,
-                            )
-                            prefsLoaded = true
-                            lockController.enforceIfEnabled(prefsLoaded)
-                        }
-
-                        if (!state.canListen) {
-                            try {
-                                stopService(Intent(this@MainActivity, KeepAliveService::class.java))
-                            } catch (_: Exception) {
-                            }
-                        } else if (state.notifGranted) {
-                            PermissionHelper.startKeepAliveServiceSafely(this@MainActivity)
-                        }
-
-                        settingsController.syncAlertPreferences(
-                            smsAntiSpoof = state.smsAntiSpoof,
-                            bankSmsEnabled = state.bankSmsEnabled,
-                            paymentAlertsEnabled = state.paymentAlertsEnabled,
-                            soundboxEnabled = state.soundboxEnabled,
-                            biometricLock = state.biometricLock,
-                        )
-                        settingsController.syncThemeSelection(state.themeMode)
-                        settingsController.syncListenerSwitch(state.isListenerEnabled)
-                        settingsController.updateRoleUi(canListen = state.canListen)
-                        settingsController.updateDevicesSubtitle(
-                            isOwner = state.isOwner,
-                            isPairedUser = state.isPairedUser,
-                            totalActive = state.deviceCount,
-                        )
-                    }
+                    settingsViewModel.uiState.collect(::handleSettingsUiState)
                 }
             }
         }
+    }
+
+    private fun handleSettingsUiState(state: com.codily.payhook.features.settings.SettingsUiState) {
+        settingsController.bindAppVersion(state.appVersionLabel)
+        if (state.isLocalLoaded && !prefsBoundToSettings) {
+            prefsBoundToSettings = true
+            settingsController.bindInitialPreferences(
+                smsAntiSpoof = state.smsAntiSpoof,
+                bankSmsEnabled = state.bankSmsEnabled,
+                paymentAlertsEnabled = state.paymentAlertsEnabled,
+                soundboxEnabled = state.soundboxEnabled,
+                biometricLock = state.biometricLock,
+                themeMode = state.themeMode,
+            )
+            prefsLoaded = true
+            lockController.enforceIfEnabled(prefsLoaded = true)
+        }
+
+        if (!state.canListen) {
+            try {
+                stopService(Intent(this, KeepAliveService::class.java))
+            } catch (_: Exception) {
+            }
+        } else if (state.notifGranted) {
+            PermissionHelper.startKeepAliveServiceSafely(this)
+        }
+
+        settingsController.syncAlertPreferences(
+            smsAntiSpoof = state.smsAntiSpoof,
+            bankSmsEnabled = state.bankSmsEnabled,
+            paymentAlertsEnabled = state.paymentAlertsEnabled,
+            soundboxEnabled = state.soundboxEnabled,
+            biometricLock = state.biometricLock,
+        )
+        settingsController.syncThemeSelection(state.themeMode)
+        settingsController.syncListenerSwitch(state.isListenerEnabled)
+        settingsController.updateRoleUi(canListen = state.canListen)
+        settingsController.updateDevicesSubtitle(
+            isOwner = state.isOwner,
+            isPairedUser = state.isPairedUser,
+            deviceCount = state.deviceCount,
+        )
     }
 
     private fun setupShellListeners() {
@@ -750,8 +765,8 @@ class MainActivity : AppCompatActivity() {
         scanner.startScan()
             .addOnSuccessListener { barcode ->
                 val rawValue = barcode.rawValue
-                val payload = PairingQrHelper.parsePairingPayload(rawValue)
-                if (payload == null || rawValue.isNullOrBlank()) {
+                val payload = PairingTokenCodec.parsePairingPayload(rawValue)
+                if ((payload == null) || rawValue.isNullOrBlank()) {
                     Toast.makeText(
                         this,
                         "QR does not contain a valid PayHook pairing code",
@@ -841,7 +856,7 @@ class MainActivity : AppCompatActivity() {
                 val asCsv = (which == 0)
                 lifecycleScope.launch {
                     try {
-                        val uri = withContext(Dispatchers.IO) {
+                        val uri = withContext(ioDispatcher) {
                             TransactionLogExporter.writeExportFile(this@MainActivity, recordsToExport, asCsv)
                         }
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -882,62 +897,38 @@ class MainActivity : AppCompatActivity() {
         transactionsController.showLoading()
     }
 
-    private fun isNetworkAvailable(): Boolean {
-        val cm = connectivityManager ?: return true
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-    }
-
     private fun registerNetworkMonitor() {
-        val cm = getSystemService(ConnectivityManager::class.java) ?: return
-        connectivityManager = cm
-        ecosystemCoordinator.setOnline(isNetworkAvailable())
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
+        ecosystemCoordinator.setOnline(NetworkMonitor.isNetworkAvailable(this))
+        networkHandle = NetworkMonitor.registerInternetCallback(
+            context = this,
+            onAvailable = {
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
                         ecosystemCoordinator.setOnline(true)
                     }
                 }
-            }
-
-            override fun onLost(network: Network) {
+            },
+            onLost = {
                 runOnUiThread {
                     if (!isDestroyed && !isFinishing) {
-                        ecosystemCoordinator.setOnline(isNetworkAvailable())
+                        ecosystemCoordinator.setOnline(NetworkMonitor.isNetworkAvailable(this))
                     }
                 }
-            }
-        }
-        networkCallback = callback
-        try {
-            cm.registerNetworkCallback(
-                NetworkRequest.Builder()
-                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                    .build(),
-                callback,
-            )
-        } catch (_: Exception) {
-            networkCallback = null
-        }
+            },
+        )
     }
 
     private fun unregisterNetworkMonitor() {
-        val cm = connectivityManager ?: return
-        val callback = networkCallback ?: return
-        try {
-            cm.unregisterNetworkCallback(callback)
-        } catch (_: Exception) {
-        }
-        networkCallback = null
+        val handle = networkHandle ?: return
+        NetworkMonitor.unregisterCallback(handle.first, handle.second)
+        networkHandle = null
     }
 
     private fun showTransactionSheet(tx: DisplayTransaction) {
         transactionDetailViewModel.loadDetails(tx)
         val activityState = activityViewModel.uiState.value
         val matchingRemoteKeys = activityViewModel.findMatchingRemoteKeys(tx)
-        val canDelete = activityState.isOwner || (tx.localRecord != null && matchingRemoteKeys.isEmpty())
+        val canDelete = activityState.isOwner || ((tx.localRecord != null) && matchingRemoteKeys.isEmpty())
 
         TransactionDetailSheet.show(
             activity = this,
@@ -966,14 +957,9 @@ class MainActivity : AppCompatActivity() {
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(R.string.btn_delete_confirm) { _, _ ->
                 onConfirmed()
-                val keysToDelete = linkedSetOf<String>()
-                keysToDelete.addAll(matchingRemoteKeys)
-                tx.localRecord?.let {
-                    keysToDelete.add(SharedTransactionsSync.buildTransactionKey(this, it))
-                }
                 transactionDetailViewModel.delete(
-                    localId = tx.localRecord?.id,
-                    remoteKeys = keysToDelete.toList(),
+                    tx = tx,
+                    matchingRemoteKeys = matchingRemoteKeys,
                     isOwner = isOwner,
                     onRemoteError = { e ->
                         Toast.makeText(
@@ -989,53 +975,55 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOrInstallUpdate(info: AppUpdateInfo) {
-        if (!AppUpdateManager.canRequestPackageInstalls(this)) {
+        if (!appUpdateRepository.canRequestPackageInstalls()) {
             pendingInstallAfterUnknownSources = true
             lockController.suppressNextBackgroundLock = true
             Toast.makeText(this, R.string.update_allow_install_toast, Toast.LENGTH_LONG).show()
             try {
-                startActivity(AppUpdateManager.createManageUnknownSourcesIntent(this))
+                startActivity(PermissionHelper.createManageUnknownSourcesIntent(this))
             } catch (_: ActivityNotFoundException) {
                 pendingInstallAfterUnknownSources = false
             }
             return
         }
 
-        val cachedApk = AppUpdateManager.getVerifiedCachedApk(this, info)
-        if (cachedApk != null) {
-            launchApkInstaller(cachedApk)
-            return
-        }
+        lifecycleScope.launch {
+            val cachedApk = appUpdateRepository.getVerifiedCachedApk(info)
+            if (cachedApk != null) {
+                launchApkInstaller(cachedApk)
+                return@launch
+            }
 
-        homeController.showDownloadProgress(0)
-        AppUpdateManager.downloadAndVerifyApk(
-            context = this,
-            info = info,
-            onProgress = { pct ->
-                if (isDestroyed || isFinishing) return@downloadAndVerifyApk
-                homeController.showDownloadProgress(pct)
-            },
-            onComplete = { result ->
-                if (isDestroyed || isFinishing) return@downloadAndVerifyApk
-                result.onSuccess { apkFile ->
-                    homeController.showDownloadReady()
-                    launchApkInstaller(apkFile)
-                }.onFailure { err ->
-                    homeController.showDownloadError(err.message)
-                    Toast.makeText(
-                        this,
-                        err.message ?: getString(R.string.update_failed_retry),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            },
-        )
+            homeController.showDownloadProgress(0)
+            val downloadResult = appUpdateRepository.downloadAndVerifyApk(
+                info = info,
+                onProgress = { pct ->
+                    if (!isDestroyed && !isFinishing) {
+                        runOnUiThread { homeController.showDownloadProgress(pct) }
+                    }
+                },
+            )
+            if (isDestroyed || isFinishing) return@launch
+            val downloadedFile = downloadResult.getOrNull()
+            if (downloadedFile != null) {
+                homeController.showDownloadReady()
+                launchApkInstaller(downloadedFile)
+            } else {
+                val err = downloadResult.exceptionOrNull()
+                homeController.showDownloadError(err?.message)
+                Toast.makeText(
+                    this@MainActivity,
+                    err?.message ?: getString(R.string.update_failed_retry),
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     private fun launchApkInstaller(apkFile: File) {
         lockController.suppressNextBackgroundLock = true
         try {
-            startActivity(AppUpdateManager.createInstallIntent(this, apkFile))
+            startActivity(PermissionHelper.createApkInstallIntent(this, apkFile))
         } catch (e: Exception) {
             Toast.makeText(
                 this,

@@ -1,18 +1,16 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
 import android.util.Log
-import com.codily.payhook.SecurePrefs
-import com.codily.payhook.SharedTransactionItem
-import com.codily.payhook.SharedTransactionsSync
-import com.codily.payhook.TransactionRecord
 import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.remote.FirebaseSchema
 import com.codily.payhook.domain.auth.AuthRepository
+import com.codily.payhook.domain.model.SharedTransactionItem
+import com.codily.payhook.domain.model.TransactionRecord
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -24,9 +22,9 @@ import javax.inject.Singleton
 
 @Singleton
 class FirebaseSharedTransactionRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val firebaseClients: FirebaseClients,
     private val authRepository: AuthRepository,
+    private val preferencesRepository: PreferencesRepository,
 ) : SharedTransactionRepository {
 
     companion object {
@@ -34,25 +32,40 @@ class FirebaseSharedTransactionRepository @Inject constructor(
     }
 
     override fun buildTransactionKey(record: TransactionRecord): String {
-        return SharedTransactionsSync.buildTransactionKey(context, record)
+        return FirebaseSchema.buildTransactionKey(
+            record = record,
+            fallbackDeviceId = preferencesRepository.getDeviceId(),
+        )
     }
 
-    override fun publishIfEnabled(record: TransactionRecord) {
-        if (!SecurePrefs.isSharedFeedPublishEnabled(context)) return
+    override fun publishIfEnabled(
+        record: TransactionRecord,
+        onResult: ((Result<String>) -> Unit)?,
+    ) {
+        if (!preferencesRepository.isSharedFeedPublishEnabled()) return
         val user = firebaseClients.authOrNull()?.currentUser ?: return
-        val canPublish = !user.isAnonymous || SecurePrefs.isPairedRelayDevice(context)
+        val canPublish = !user.isAnonymous || preferencesRepository.isPairedRelayDevice()
         if (!canPublish) return
         val ownerUid = authRepository.getActiveEcosystemOwnerUid() ?: return
         val root = firebaseClients.databaseRefOrNull() ?: return
 
-        val payload = SharedTransactionsSync.buildPayloadMap(context, record, ownerUid) ?: return
+        val payload = FirebaseSchema.buildTransactionPayloadMap(
+            record = record,
+            ownerUid = ownerUid,
+            fallbackDeviceId = preferencesRepository.getDeviceId(),
+            fallbackDeviceName = preferencesRepository.getDeviceName(),
+        ) ?: return
         val key = buildTransactionKey(record)
-        SharedTransactionsSync.ecosystemRef(root, ownerUid)
-            .child(SharedTransactionsSync.NODE_TRANSACTIONS)
+        FirebaseSchema.ecosystemRef(root, ownerUid)
+            .child(FirebaseSchema.NODE_TRANSACTIONS)
             .child(key)
             .setValue(payload)
+            .addOnSuccessListener {
+                onResult?.invoke(Result.success(key))
+            }
             .addOnFailureListener { e ->
                 Log.w(TAG, "Failed to publish shared transaction #$key", e)
+                onResult?.invoke(Result.failure(e))
             }
     }
 
@@ -61,7 +74,9 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         onResult: (Result<Int>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || (!authRepository.isOwnerAuthenticated() && !SecurePrefs.isPairedRelayDevice(context))) {
+        val authorized = (user != null) &&
+            (authRepository.isOwnerAuthenticated() || preferencesRepository.isPairedRelayDevice())
+        if (!authorized) {
             onResult(Result.failure(IllegalStateException("Device publishing not authorized")))
             return
         }
@@ -76,11 +91,18 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             return
         }
 
+        val deviceId = preferencesRepository.getDeviceId()
+        val deviceName = preferencesRepository.getDeviceName()
         val updates = hashMapOf<String, Any>()
         for (record in records) {
-            val payload = SharedTransactionsSync.buildPayloadMap(context, record, ownerUid) ?: continue
+            val payload = FirebaseSchema.buildTransactionPayloadMap(
+                record = record,
+                ownerUid = ownerUid,
+                fallbackDeviceId = deviceId,
+                fallbackDeviceName = deviceName,
+            ) ?: continue
             val key = buildTransactionKey(record)
-            updates["${SharedTransactionsSync.NODE_ECOSYSTEMS}/$ownerUid/${SharedTransactionsSync.NODE_TRANSACTIONS}/$key"] = payload
+            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_TRANSACTIONS}/$key"] = payload
         }
         if (updates.isEmpty()) {
             onResult(Result.success(0))
@@ -106,7 +128,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             return
         }
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous) {
+        if ((user == null) || user.isAnonymous) {
             onResult(Result.failure(IllegalStateException("Admin sign-in required")))
             return
         }
@@ -117,7 +139,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         }
         val updates = hashMapOf<String, Any?>()
         for (key in cleanKeys) {
-            updates["${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/${SharedTransactionsSync.NODE_TRANSACTIONS}/$key"] = null
+            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_TRANSACTIONS}/$key"] = null
         }
         root.updateChildren(updates)
             .addOnSuccessListener { onResult(Result.success(Unit)) }
@@ -126,7 +148,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
 
     override fun clearSharedFeed(onResult: (Result<Unit>) -> Unit) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous) {
+        if ((user == null) || user.isAnonymous) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -135,8 +157,8 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             onResult(Result.failure(IllegalStateException("Firebase Database unavailable")))
             return
         }
-        SharedTransactionsSync.ecosystemRef(root, user.uid)
-            .child(SharedTransactionsSync.NODE_TRANSACTIONS)
+        FirebaseSchema.ecosystemRef(root, user.uid)
+            .child(FirebaseSchema.NODE_TRANSACTIONS)
             .removeValue()
             .addOnSuccessListener { onResult(Result.success(Unit)) }
             .addOnFailureListener { e -> onResult(Result.failure(e)) }
@@ -152,8 +174,8 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                 ?: return@flatMapLatest flowOf(emptyList())
 
             callbackFlow {
-                val query = SharedTransactionsSync.ecosystemRef(root, ownerUid)
-                    .child(SharedTransactionsSync.NODE_TRANSACTIONS)
+                val query = FirebaseSchema.ecosystemRef(root, ownerUid)
+                    .child(FirebaseSchema.NODE_TRANSACTIONS)
                     .orderByChild("createdAt")
                     .limitToLast(100)
 
@@ -161,11 +183,11 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                     override fun onDataChange(snapshot: DataSnapshot) {
                         val list = mutableListOf<SharedTransactionItem>()
                         for (child in snapshot.children) {
-                            SharedTransactionsSync.parseSharedTransactionSnapshot(child)?.let {
-                                list.add(it)
+                            FirebaseSchema.parseSharedTransactionSnapshot(child)?.let { item ->
+                                list.add(item)
                             }
                         }
-                        list.sortByDescending { it.createdAt }
+                        list.sortByDescending { item -> item.createdAt }
                         trySend(list)
                     }
 

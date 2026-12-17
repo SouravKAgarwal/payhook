@@ -1,6 +1,5 @@
 package com.codily.payhook.core.sharing
 
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -11,21 +10,20 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.net.Uri
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 object QrShareManager {
 
     private const val QR_SHARES_DIR = "qr_shares"
     private const val STALE_MAX_AGE_MS = 60 * 60 * 1000L
+    private val FILE_TS_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US)
 
     fun buildShareMessage(
         payeeName: String,
@@ -119,7 +117,7 @@ object QrShareManager {
     ): Uri {
         val dir = File(context.cacheDir, QR_SHARES_DIR).apply { mkdirs() }
         pruneOldShareFiles(dir)
-        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val ts = Instant.now().atZone(ZoneId.systemDefault()).format(FILE_TS_FORMATTER)
         val file = File(dir, "upi_qr_$ts.png")
         val cardBitmap = renderShareCardBitmap(qrBitmap, payeeName, upiId, formattedAmount)
         try {
@@ -150,52 +148,6 @@ object QrShareManager {
         }
         return Intent.createChooser(sendIntent, "Share UPI QR").apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-    }
-
-    fun saveQrToGallery(
-        context: Context,
-        qrBitmap: Bitmap,
-        payeeName: String,
-        upiId: String,
-        formattedAmount: String?,
-    ): Result<String> {
-        val cardBitmap = renderShareCardBitmap(qrBitmap, payeeName, upiId, formattedAmount)
-        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "PayHook_UPI_QR_$ts.png"
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PayHook")
-                    put(MediaStore.Images.Media.IS_PENDING, 1)
-                }
-                val resolver = context.contentResolver
-                val itemUri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                    ?: return Result.failure(IllegalStateException("Unable to create image entry"))
-                resolver.openOutputStream(itemUri)?.use { out ->
-                    cardBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                } ?: return Result.failure(IllegalStateException("Unable to open gallery output stream"))
-
-                values.clear()
-                values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                resolver.update(itemUri, values, null, null)
-                Result.success("Saved to Pictures/PayHook/$fileName")
-            } else {
-                val picturesDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-                    ?: File(context.filesDir, "qr_saved")
-                if (!picturesDir.exists()) picturesDir.mkdirs()
-                val dest = File(picturesDir, fileName)
-                FileOutputStream(dest).use { out ->
-                    cardBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                }
-                Result.success("Saved QR image: $fileName")
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        } finally {
-            cardBitmap.recycle()
         }
     }
 

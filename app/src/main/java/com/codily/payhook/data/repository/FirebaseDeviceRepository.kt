@@ -1,66 +1,63 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
 import android.os.Build
 import android.util.Log
-import com.codily.payhook.ConnectedDeviceItem
-import com.codily.payhook.SecurePrefs
-import com.codily.payhook.SecurityRedactor
-import com.codily.payhook.SharedTransactionsSync
-import com.codily.payhook.TransactionQueueDb
+import com.codily.payhook.core.security.SecurityRedactor
 import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.remote.FirebaseSchema
+import com.codily.payhook.di.ApplicationScope
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.device.DeviceRepository
+import com.codily.payhook.domain.model.ConnectedDeviceItem
+import com.codily.payhook.domain.model.EcosystemCapabilities
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import com.codily.payhook.domain.transaction.TransactionRepository
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
-import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class FirebaseDeviceRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val firebaseClients: FirebaseClients,
     private val authRepository: AuthRepository,
-    private val transactionQueueDb: TransactionQueueDb,
+    private val transactionRepository: TransactionRepository,
+    private val preferencesRepository: PreferencesRepository,
+    @ApplicationScope private val appScope: CoroutineScope,
 ) : DeviceRepository {
 
     companion object {
         private const val TAG = "FirebaseDeviceRepo"
     }
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-    override fun getCapabilities(): SharedTransactionsSync.EcosystemCapabilities {
-        return SharedTransactionsSync.resolveCapabilities(
+    override fun getCapabilities(): EcosystemCapabilities {
+        return EcosystemCapabilities.resolve(
             isOwnerSignedIn = authRepository.isOwnerAuthenticated(),
-            pairedRole = SecurePrefs.getPairedDeviceRole(context),
-            pairedOwnerUid = SecurePrefs.getPairedOwnerUid(context),
+            pairedRole = preferencesRepository.getPairedDeviceRole(),
+            pairedOwnerUid = preferencesRepository.getPairedOwnerUid(),
         )
     }
 
     override fun registerOrUpdateCurrentDevice(onRevoked: (() -> Unit)?) {
         val user = firebaseClients.authOrNull()?.currentUser ?: return
         val root = firebaseClients.databaseRefOrNull() ?: return
-        val deviceId = SecurePrefs.getDeviceId(context)
-        val deviceName = SecurePrefs.getDeviceName(context).take(40)
+        val deviceId = preferencesRepository.getDeviceId()
+        val deviceName = preferencesRepository.getDeviceName().take(40)
         val model = (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40)
         val now = System.currentTimeMillis()
 
         if (!user.isAnonymous) {
-            val devRef = SharedTransactionsSync.ecosystemRef(root, user.uid)
-                .child(SharedTransactionsSync.NODE_DEVICES)
+            val devRef = FirebaseSchema.ecosystemRef(root, user.uid)
+                .child(FirebaseSchema.NODE_DEVICES)
                 .child(deviceId)
             devRef.get().addOnSuccessListener { snap ->
                 val createdAt = snap.child("createdAt").getValue(Long::class.java) ?: now
@@ -80,38 +77,38 @@ class FirebaseDeviceRepository @Inject constructor(
             return
         }
 
-        val pairedOwnerUid = SecurePrefs.getPairedOwnerUid(context)
-        if (pairedOwnerUid.isBlank() || !SecurePrefs.isPairedUserDevice(context)) return
+        val pairedOwnerUid = preferencesRepository.getPairedOwnerUid()
+        if (pairedOwnerUid.isBlank() || !preferencesRepository.isPairedUserDevice()) return
 
-        val devRef = SharedTransactionsSync.ecosystemRef(root, pairedOwnerUid)
-            .child(SharedTransactionsSync.NODE_DEVICES)
+        val devRef = FirebaseSchema.ecosystemRef(root, pairedOwnerUid)
+            .child(FirebaseSchema.NODE_DEVICES)
             .child(deviceId)
         devRef.get()
             .addOnSuccessListener { snap ->
                 if (!snap.exists()) {
-                    SecurePrefs.clearPairing(context)
+                    preferencesRepository.clearPairing()
                     authRepository.refreshSession()
                     onRevoked?.invoke()
                     return@addOnSuccessListener
                 }
                 val remoteStatus = snap.child("status").getValue(String::class.java)
                 val remoteAuthUid = snap.child("authUid").getValue(String::class.java)
-                if (remoteStatus == "REVOKED" || (remoteAuthUid != null && remoteAuthUid != user.uid)) {
-                    SecurePrefs.clearPairing(context)
+                if ((remoteStatus == "REVOKED") || ((remoteAuthUid != null) && (remoteAuthUid != user.uid))) {
+                    preferencesRepository.clearPairing()
                     authRepository.refreshSession()
                     onRevoked?.invoke()
                     return@addOnSuccessListener
                 }
                 val remoteRole = snap.child("role").getValue(String::class.java)
-                    ?: SecurePrefs.getPairedDeviceRole(context).ifEmpty { "VIEWER" }
-                if (remoteRole != SecurePrefs.getPairedDeviceRole(context)) {
-                    SecurePrefs.setPairedDeviceRole(context, remoteRole)
-                    SecurePrefs.setSharedFeedPublishEnabled(context, remoteRole == "RELAY")
+                    ?: preferencesRepository.getPairedDeviceRole().ifEmpty { "VIEWER" }
+                if (remoteRole != preferencesRepository.getPairedDeviceRole()) {
+                    preferencesRepository.setPairedDeviceRole(remoteRole)
+                    preferencesRepository.setSharedFeedPublishEnabled(remoteRole == "RELAY")
                 }
 
                 val remoteName = snap.child("deviceName").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() }
-                if (remoteName != null && remoteName != deviceName) {
-                    SecurePrefs.setDeviceName(context, remoteName)
+                if ((remoteName != null) && (remoteName != deviceName)) {
+                    preferencesRepository.setDeviceName(remoteName)
                 }
                 val effectiveName = remoteName ?: deviceName
 
@@ -124,11 +121,14 @@ class FirebaseDeviceRepository @Inject constructor(
             }
             .addOnFailureListener { e ->
                 if (e.message?.contains("Permission denied", ignoreCase = true) == true) {
-                    SecurePrefs.clearPairing(context)
+                    preferencesRepository.clearPairing()
                     authRepository.refreshSession()
                     onRevoked?.invoke()
                 } else {
-                    Log.w(TAG, "Unable to verify paired device registration: ${SecurityRedactor.sanitizeThrowableMessage(e)}")
+                    Log.w(
+                        TAG,
+                        "Unable to verify paired device registration: ${SecurityRedactor.sanitizeThrowableMessage(e)}",
+                    )
                 }
             }
     }
@@ -144,24 +144,24 @@ class FirebaseDeviceRepository @Inject constructor(
             return
         }
 
-        val isLocalDevice = (deviceId == SecurePrefs.getDeviceId(context))
+        val isLocalDevice = (deviceId == preferencesRepository.getDeviceId())
         if (isLocalDevice) {
-            SecurePrefs.setDeviceName(context, cleanName)
-            ioScope.launch {
-                transactionQueueDb.updateDeviceNameForDeviceId(deviceId, cleanName)
+            preferencesRepository.setDeviceName(cleanName)
+            appScope.launch {
+                transactionRepository.updateDeviceNameForDeviceId(deviceId, cleanName)
             }
         }
 
         val root = firebaseClients.databaseRefOrNull()
         val user = firebaseClients.authOrNull()?.currentUser
         val ownerUid = authRepository.getActiveEcosystemOwnerUid()
-        if (root == null || user == null || ownerUid.isNullOrBlank()) {
+        if ((root == null) || (user == null) || ownerUid.isNullOrBlank()) {
             onResult(Result.success(Unit))
             return
         }
 
-        val devRef = SharedTransactionsSync.ecosystemRef(root, ownerUid)
-            .child(SharedTransactionsSync.NODE_DEVICES)
+        val devRef = FirebaseSchema.ecosystemRef(root, ownerUid)
+            .child(FirebaseSchema.NODE_DEVICES)
             .child(deviceId)
         devRef.get()
             .addOnSuccessListener { snap ->
@@ -173,7 +173,7 @@ class FirebaseDeviceRepository @Inject constructor(
                     return@addOnSuccessListener
                 }
                 val canWriteRemote = !user.isAnonymous ||
-                    snap.child("authUid").getValue(String::class.java) == user.uid
+                    (snap.child("authUid").getValue(String::class.java) == user.uid)
                 if (!canWriteRemote) {
                     onResult(Result.success(Unit))
                     return@addOnSuccessListener
@@ -197,7 +197,7 @@ class FirebaseDeviceRepository @Inject constructor(
         onResult: (Result<Unit>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous) {
+        if ((user == null) || user.isAnonymous) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -208,10 +208,10 @@ class FirebaseDeviceRepository @Inject constructor(
         }
         val cleanRole = if (newRole == "RELAY") "RELAY" else "VIEWER"
         val updates = hashMapOf<String, Any>(
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/${SharedTransactionsSync.NODE_DEVICES}/${device.deviceId}/role" to cleanRole,
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_DEVICES}/${device.deviceId}/role" to cleanRole,
         )
         device.authUid?.takeIf { it.isNotBlank() }?.let { memberUid ->
-            updates["${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/members/$memberUid/role"] = cleanRole
+            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_MEMBERS}/$memberUid/role"] = cleanRole
         }
         root.updateChildren(updates)
             .addOnSuccessListener { onResult(Result.success(Unit)) }
@@ -223,7 +223,7 @@ class FirebaseDeviceRepository @Inject constructor(
         onResult: (Result<Unit>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user == null || user.isAnonymous) {
+        if ((user == null) || user.isAnonymous) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -233,14 +233,14 @@ class FirebaseDeviceRepository @Inject constructor(
             return
         }
         val updates = hashMapOf<String, Any?>(
-            "${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/${SharedTransactionsSync.NODE_DEVICES}/${device.deviceId}/status" to "REVOKED",
+            "${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_DEVICES}/${device.deviceId}/status" to "REVOKED",
         )
         device.authUid?.takeIf { it.isNotBlank() }?.let { memberUid ->
-            updates["${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/members/$memberUid/status"] = "REVOKED"
+            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_MEMBERS}/$memberUid/status"] = "REVOKED"
         }
         device.tokenHash?.takeIf { it.isNotBlank() }?.let { tokenHash ->
-            updates["${SharedTransactionsSync.NODE_ECOSYSTEMS}/${user.uid}/invitations/$tokenHash/status"] = "REVOKED"
-            updates["invitation_lookup/$tokenHash"] = null
+            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/${user.uid}/${FirebaseSchema.NODE_INVITATIONS}/$tokenHash/status"] = "REVOKED"
+            updates["${FirebaseSchema.NODE_INVITATION_LOOKUP}/$tokenHash"] = null
         }
         root.updateChildren(updates)
             .addOnSuccessListener { onResult(Result.success(Unit)) }
@@ -259,25 +259,25 @@ class FirebaseDeviceRepository @Inject constructor(
             callbackFlow {
                 val isOwner = authRepository.isOwnerAuthenticated()
                 if (!isOwner) {
-                    val myDeviceId = SecurePrefs.getDeviceId(context)
-                    val query = SharedTransactionsSync.ecosystemRef(root, ownerUid)
-                        .child(SharedTransactionsSync.NODE_DEVICES)
+                    val myDeviceId = preferencesRepository.getDeviceId()
+                    val query = FirebaseSchema.ecosystemRef(root, ownerUid)
+                        .child(FirebaseSchema.NODE_DEVICES)
                         .child(myDeviceId)
                     val listener = object : ValueEventListener {
                         override fun onDataChange(snapshot: DataSnapshot) {
-                            val item = SharedTransactionsSync.parseDeviceSnapshot(snapshot, ownerUid)
+                            val item = FirebaseSchema.parseDeviceSnapshot(snapshot, ownerUid)
                             if (item == null) {
                                 trySend(
                                     listOf(
                                         ConnectedDeviceItem(
                                             deviceId = myDeviceId,
-                                            deviceName = SecurePrefs.getDeviceName(context),
+                                            deviceName = preferencesRepository.getDeviceName(),
                                             model = Build.MODEL ?: "Android",
-                                            role = SecurePrefs.getPairedDeviceRole(context).ifEmpty { "VIEWER" },
+                                            role = preferencesRepository.getPairedDeviceRole().ifEmpty { "VIEWER" },
                                             status = "ONLINE",
                                             ownerUid = ownerUid,
-                                        )
-                                    )
+                                        ),
+                                    ),
                                 )
                             } else {
                                 trySend(listOf(item))
@@ -291,24 +291,25 @@ class FirebaseDeviceRepository @Inject constructor(
                     query.addValueEventListener(listener)
                     awaitClose { query.removeEventListener(listener) }
                 } else {
-                    val query = SharedTransactionsSync.ecosystemRef(root, ownerUid)
-                        .child(SharedTransactionsSync.NODE_DEVICES)
+                    val query = FirebaseSchema.ecosystemRef(root, ownerUid)
+                        .child(FirebaseSchema.NODE_DEVICES)
                     val listener = object : ValueEventListener {
                         override fun onDataChange(snapshot: DataSnapshot) {
                             val list = mutableListOf<ConnectedDeviceItem>()
                             for (child in snapshot.children) {
-                                SharedTransactionsSync.parseDeviceSnapshot(child, ownerUid)?.let {
-                                    list.add(it)
+                                FirebaseSchema.parseDeviceSnapshot(child, ownerUid)?.let { item ->
+                                    list.add(item)
                                 }
                             }
                             list.sortWith(
-                                compareBy<ConnectedDeviceItem> {
-                                    when (it.role) {
+                                compareBy<ConnectedDeviceItem> { device ->
+                                    when (device.role) {
                                         "OWNER" -> 0
                                         "RELAY" -> 1
                                         else -> 2
                                     }
-                                }.thenByDescending { it.lastSeenAt }.thenBy { it.createdAt }
+                                }.thenByDescending { device -> device.lastSeenAt }
+                                    .thenBy { device -> device.createdAt },
                             )
                             trySend(list)
                         }

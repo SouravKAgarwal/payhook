@@ -22,32 +22,20 @@
         app:strokeWidth="0dp"
         tools:visibility="visible">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tvOfflineBannerText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:drawablePadding="10dp"
             android:gravity="center_vertical"
             android:minHeight="44dp"
-            android:orientation="horizontal"
             android:paddingHorizontal="14dp"
-            android:paddingVertical="10dp">
-
-            <ImageView
-                android:layout_width="18dp"
-                android:layout_height="18dp"
-                android:contentDescription="@string/cd_status_indicator"
-                android:src="@drawable/ic_warning"
-                app:tint="@color/status_pending_text" />
-
-            <TextView
-                android:id="@+id/tvOfflineBannerText"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_weight="1"
-                android:text="@string/home_offline_mode"
-                android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
-                android:textColor="@color/status_pending_text" />
-        </LinearLayout>
+            android:paddingVertical="10dp"
+            android:text="@string/home_offline_mode"
+            android:textAppearance="@style/TextAppearance.PayHook.LabelMd"
+            android:textColor="@color/status_pending_text"
+            app:drawableStartCompat="@drawable/ic_warning_sm"
+            app:drawableTint="@color/status_pending_text" />
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Permission Reminder Banner (only visible if Notification Access is missing) -->

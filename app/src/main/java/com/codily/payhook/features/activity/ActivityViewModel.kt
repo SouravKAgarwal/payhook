@@ -2,24 +2,33 @@ package com.codily.payhook.features.activity
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.codily.payhook.DisplayTransaction
-import com.codily.payhook.TransactionMerger
-import com.codily.payhook.TransactionRecord
-import com.codily.payhook.TransactionStats
-import com.codily.payhook.data.repository.SharedEcosystemCoordinator
-import com.codily.payhook.domain.preferences.PreferencesRepository
+import com.codily.payhook.core.common.Formatters
+import com.codily.payhook.di.DefaultDispatcher
+import com.codily.payhook.domain.capture.TransactionMerger
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
+import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.model.EcosystemSnapshot
+import com.codily.payhook.domain.model.TransactionRecord
+import com.codily.payhook.domain.model.TransactionStats
+import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 import javax.inject.Inject
-import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 enum class DateRangeFilter {
     ALL,
@@ -41,14 +50,24 @@ enum class DateRangeFilter {
     }
 }
 
+data class DeviceFilterOption(
+    val deviceId: String?,
+    val deviceName: String,
+)
+
 data class ActivityUiState(
     val isLoading: Boolean = true,
     val mergedTransactions: List<DisplayTransaction> = emptyList(),
     val filteredTransactions: List<DisplayTransaction> = emptyList(),
+    val groupedListItems: List<UnifiedListItem> = emptyList(),
+    val availableDevices: List<DeviceFilterOption> = emptyList(),
+    val filteredAmountMinor: Long = 0L,
+    val todayMatchedCount: Int = 0,
+    val todayMatchedAmountMinor: Long = 0L,
     val stats: TransactionStats = TransactionStats(total = 0),
     val statusFilter: String? = null,
     val dateRangeFilter: DateRangeFilter = DateRangeFilter.ALL,
-    val sourceAppFilter: String? = null,
+    val deviceFilter: DeviceFilterOption? = null,
     val searchQuery: String = "",
     val isOwner: Boolean = false,
     val isPairedUser: Boolean = false,
@@ -59,37 +78,49 @@ data class ActivityUiState(
     val deviceCount: Int = 1,
     val myDeviceId: String = "",
     val isOnline: Boolean = true,
-)
+) {
+    val hasActiveFilters: Boolean
+        get() = (dateRangeFilter != DateRangeFilter.ALL) ||
+            (deviceFilter != null) ||
+            searchQuery.isNotBlank() ||
+            (statusFilter != null)
+
+    val hasDialogFilters: Boolean
+        get() = (dateRangeFilter != DateRangeFilter.ALL) || (deviceFilter != null)
+}
 
 private data class ActivityFiltersState(
     val statusFilter: String?,
     val dateRangeFilter: DateRangeFilter,
-    val sourceAppFilter: String?,
+    val deviceFilter: DeviceFilterOption?,
     val query: String,
 )
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class ActivityViewModel @Inject constructor(
-    private val coordinator: SharedEcosystemCoordinator,
+    private val coordinator: EcosystemCoordinator,
     private val sharedTransactionRepository: SharedTransactionRepository,
-    private val preferencesRepository: PreferencesRepository,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val statusFilterFlow = MutableStateFlow<String?>(null)
     private val dateRangeFilterFlow = MutableStateFlow(DateRangeFilter.ALL)
-    private val sourceAppFilterFlow = MutableStateFlow<String?>(null)
+    private val deviceFilterFlow = MutableStateFlow<DeviceFilterOption?>(null)
     private val searchQueryFlow = MutableStateFlow("")
 
-    private val filtersFlow = combine(
+    private val debouncedSearchFlow: Flow<String> = searchQueryFlow.debounce(250.milliseconds)
+
+    private val filtersFlow: Flow<ActivityFiltersState> = combine(
         statusFilterFlow,
         dateRangeFilterFlow,
-        sourceAppFilterFlow,
-        searchQueryFlow,
-    ) { statusFilter, dateFilter, sourceFilter, query ->
+        deviceFilterFlow,
+        debouncedSearchFlow,
+    ) { status, dateRange, device, query ->
         ActivityFiltersState(
-            statusFilter = statusFilter,
-            dateRangeFilter = dateFilter,
-            sourceAppFilter = sourceFilter,
+            statusFilter = status,
+            dateRangeFilter = dateRange,
+            deviceFilter = device,
             query = query,
         )
     }
@@ -98,23 +129,60 @@ class ActivityViewModel @Inject constructor(
         coordinator.snapshot,
         filtersFlow,
     ) { snap, filters ->
+        val (deviceNamesById, availableDevices) = resolveAvailableDevices(snap)
+        val effectiveDeviceFilter = filters.deviceFilter?.let { selected ->
+            val updatedName = selected.deviceId?.let { deviceNamesById[it] } ?: selected.deviceName
+            selected.copy(deviceName = updatedName)
+        }
+        val cutoff = filters.dateRangeFilter.cutoffMillis()
         val filtered = TransactionMerger.filter(
             items = snap.mergedTransactions,
             thisDeviceOnly = false,
             query = filters.query,
             currentDeviceId = snap.myDeviceId,
             statusFilter = filters.statusFilter,
-            sourceAppFilter = filters.sourceAppFilter,
-            minTimestampMillis = filters.dateRangeFilter.cutoffMillis(),
+            deviceIdFilter = effectiveDeviceFilter?.deviceId,
+            deviceNameFilter = effectiveDeviceFilter?.deviceName,
+            currentDeviceName = snap.myDeviceName,
+            deviceNamesById = deviceNamesById,
+            minTimestampMillis = cutoff,
         )
+        val zone = ZoneId.systemDefault()
+        val todayDate = LocalDate.now(zone)
+        val todayStart = Formatters.startOfTodayMillis(zone = zone)
+        val grouped = TransactionListGrouper.groupByDate(
+            transactions = filtered,
+            zone = zone,
+            today = todayDate,
+        )
+
+        val filteredAmountMinor = filtered
+            .asSequence()
+            .filter { it.captureStatus != TransactionStatus.CAPTURE_UNMATCHED }
+            .sumOf { it.amountMinor }
+
+        var todayCount = 0
+        var todayAmountMinor = 0L
+        for (tx in snap.mergedTransactions) {
+            if ((tx.createdAt >= todayStart) && (tx.captureStatus != TransactionStatus.CAPTURE_UNMATCHED)) {
+                todayCount++
+                todayAmountMinor += tx.amountMinor
+            }
+        }
+
         ActivityUiState(
             isLoading = !snap.isLocalLoaded,
             mergedTransactions = snap.mergedTransactions,
             filteredTransactions = filtered,
+            groupedListItems = grouped,
+            availableDevices = availableDevices,
+            filteredAmountMinor = filteredAmountMinor,
+            todayMatchedCount = todayCount,
+            todayMatchedAmountMinor = todayAmountMinor,
             stats = snap.stats,
             statusFilter = filters.statusFilter,
             dateRangeFilter = filters.dateRangeFilter,
-            sourceAppFilter = filters.sourceAppFilter,
+            deviceFilter = effectiveDeviceFilter,
             searchQuery = filters.query,
             isOwner = snap.isOwner,
             isPairedUser = snap.isPairedUser,
@@ -126,90 +194,127 @@ class ActivityViewModel @Inject constructor(
             myDeviceId = snap.myDeviceId,
             isOnline = snap.permissions.isOnline,
         )
-    }.stateIn(
+    }.flowOn(defaultDispatcher).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = ActivityUiState(),
     )
 
+    private fun resolveAvailableDevices(
+        snap: EcosystemSnapshot,
+    ): Pair<Map<String, String>, List<DeviceFilterOption>> {
+        val namesById = LinkedHashMap<String, String>()
+        val byId = LinkedHashMap<String, DeviceFilterOption>()
+        val namelessIds = LinkedHashSet<String>()
+
+        fun registerDevice(rawId: String?, rawName: String?) {
+            val cleanId = rawId?.trim()?.takeIf { it.isNotEmpty() }
+            val cleanName = rawName?.trim()?.takeIf { it.isNotEmpty() } ?: return
+            if (cleanId != null) {
+                namesById[cleanId] = cleanName
+                byId[cleanId] = DeviceFilterOption(deviceId = cleanId, deviceName = cleanName)
+            } else if (byId.values.none { it.deviceName.equals(cleanName, ignoreCase = true) }) {
+                val key = cleanName.lowercase(Locale.ROOT)
+                if (namelessIds.add(key)) {
+                    byId["name:$key"] = DeviceFilterOption(deviceId = null, deviceName = cleanName)
+                }
+            }
+        }
+
+        for (device in snap.connectedDevices) {
+            registerDevice(device.deviceId, device.deviceName)
+        }
+        registerDevice(snap.myDeviceId, snap.myDeviceName)
+        for (tx in snap.mergedTransactions) {
+            val txId = tx.deviceId?.trim()?.takeIf { it.isNotEmpty() }
+            val resolvedName = (txId?.let { namesById[it] })
+                ?: tx.deviceName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: if (tx.isLocal || (txId == snap.myDeviceId)) {
+                    snap.myDeviceName.trim().takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+            registerDevice(txId, resolvedName)
+        }
+
+        val sorted = byId.values.sortedBy { it.deviceName.lowercase(Locale.ROOT) }
+        return namesById to sorted
+    }
+
     fun clearFilters() {
+        statusFilterFlow.value = null
         dateRangeFilterFlow.value = DateRangeFilter.ALL
-        sourceAppFilterFlow.value = null
+        deviceFilterFlow.value = null
         searchQueryFlow.value = ""
     }
 
-    fun setStatusFilter(status: String?) {
-        statusFilterFlow.value = status
+    fun applyFilters(dateRange: DateRangeFilter, device: DeviceFilterOption?) {
+        dateRangeFilterFlow.value = dateRange
+        deviceFilterFlow.value = device
     }
 
     fun setDateRangeFilter(filter: DateRangeFilter) {
         dateRangeFilterFlow.value = filter
     }
 
-    fun setSourceAppFilter(sourceApp: String?) {
-        sourceAppFilterFlow.value = sourceApp?.takeIf { it.isNotBlank() }
+    fun setDeviceFilter(device: DeviceFilterOption?) {
+        deviceFilterFlow.value = device
     }
 
     fun setSearchQuery(query: String) {
         searchQueryFlow.value = query
     }
 
-    fun setListenerPaused(paused: Boolean) {
-        preferencesRepository.setListenerPaused(paused)
-    }
-
-    fun refresh() {
-        coordinator.refreshAll()
-    }
-
     fun findMatchingRemoteKeys(tx: DisplayTransaction): List<String> {
-        val snap = coordinator.snapshot.value
-        val keys = linkedSetOf<String>()
+        val keys = LinkedHashSet<String>()
         tx.sharedItem?.key?.takeIf { it.isNotBlank() }?.let { keys.add(it) }
-
-        val local = tx.localRecord ?: return keys.toList()
-        val expectedKey = sharedTransactionRepository.buildTransactionKey(local)
-        val normUtr = local.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
-        val localDeviceId = local.deviceId?.takeIf { it.isNotBlank() } ?: snap.myDeviceId
-
-        for (item in snap.sharedTransactions) {
-            val matchesKey = item.key == expectedKey || (!local.firebaseKey.isNullOrBlank() && item.key == local.firebaseKey)
-            val matchesUtr = normUtr != null &&
-                item.upiRefNumber?.trim()?.lowercase(Locale.ROOT) == normUtr
-            val itemNormUtr = item.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
-            val utrCompatible = normUtr == null || itemNormUtr == null || normUtr.equals(itemNormUtr, ignoreCase = true)
-            val matchesFingerprint = !item.deviceId.isNullOrBlank() &&
-                item.deviceId == localDeviceId &&
-                local.amountMinor > 0L &&
-                local.amountMinor == item.amountMinor &&
-                abs(local.transactionTimestamp - item.createdAt) <= 5_000L &&
-                utrCompatible
-
-            if (matchesKey || matchesUtr || matchesFingerprint) {
-                keys.add(item.key)
+        tx.localRecord?.let { local ->
+            local.firebaseKey?.takeIf { it.isNotBlank() }?.let { keys.add(it) }
+            keys.add(sharedTransactionRepository.buildTransactionKey(local))
+            val localUtr = local.upiRefNumber?.trim()
+            if (!localUtr.isNullOrBlank()) {
+                for (item in coordinator.snapshot.value.sharedTransactions) {
+                    if (item.upiRefNumber.orEmpty().trim().equals(localUtr, ignoreCase = true)) {
+                        keys.add(item.key)
+                    }
+                }
+            }
+        }
+        val utr = tx.upiRefNumber?.trim()
+        if (!utr.isNullOrBlank()) {
+            for (item in coordinator.snapshot.value.sharedTransactions) {
+                if (item.upiRefNumber.orEmpty().trim().equals(utr, ignoreCase = true)) {
+                    keys.add(item.key)
+                }
             }
         }
         return keys.toList()
     }
 
     fun buildExportRecords(): List<TransactionRecord> {
-        return uiState.value.filteredTransactions.map { tx ->
-            tx.localRecord ?: TransactionRecord(
-                id = tx.stableId,
-                amountMinor = tx.amountMinor,
-                senderName = tx.senderName,
-                sourceApp = tx.sourceApp,
-                upiReference = tx.upiReference,
-                utr = tx.upiRefNumber,
-                notificationText = tx.notificationText,
-                transactionTimestamp = tx.createdAt,
-                captureStatus = tx.captureStatus,
-                syncStatus = tx.syncStatus,
-                deviceName = tx.deviceName,
-                deviceId = tx.deviceId,
-                createdAt = tx.createdAt,
-                updatedAt = tx.createdAt,
-            )
+        val snap = coordinator.snapshot.value
+        val local = snap.localTransactions
+        if (local.isNotEmpty() || !snap.isOwner) {
+            return local
+        }
+        return snap.mergedTransactions.mapNotNull { item ->
+            item.localRecord ?: item.sharedItem?.let { shared ->
+                TransactionRecord(
+                    id = shared.key,
+                    amountMinor = shared.amountMinor,
+                    currency = "INR",
+                    senderName = shared.senderName,
+                    sourceApp = shared.sourceApp,
+                    upiReference = shared.upiReference,
+                    utr = shared.upiRefNumber,
+                    transactionTimestamp = shared.createdAt,
+                    captureStatus = shared.captureStatus,
+                    syncStatus = shared.syncStatus,
+                    deviceName = shared.deviceName,
+                    deviceId = shared.deviceId,
+                    firebaseKey = shared.key,
+                )
+            }
         }
     }
 }

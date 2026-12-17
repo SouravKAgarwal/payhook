@@ -12,11 +12,31 @@ interface PreferencesRepository {
 
     fun getDeviceName(): String
 
+    fun setDeviceName(name: String)
+
+    fun setDeviceId(deviceId: String)
+
+    fun getPairedDeviceRole(): String
+
+    fun setPairedDeviceRole(role: String)
+
+    fun getPairedOwnerUid(): String
+
+    fun setPairedOwnerUid(ownerUid: String)
+
+    fun isPairedRelayDevice(): Boolean
+
     fun isPairedUserDevice(): Boolean
 
     fun isPairedViewerDevice(): Boolean
 
     fun canListenForPayments(): Boolean
+
+    fun clearPairing()
+
+    fun isOnboardingComplete(): Boolean
+
+    fun setOnboardingComplete(complete: Boolean)
 
     fun isListenerPaused(): Boolean
 
@@ -50,9 +70,9 @@ interface PreferencesRepository {
 
     fun setThemeMode(mode: String)
 
-    fun getRetentionDays(): Int = 30
+    fun getLastNotifiedUpdateVersionCode(): Long
 
-    fun setRetentionDays(days: Int) {}
+    fun setLastNotifiedUpdateVersionCode(versionCode: Long)
 
     fun notifyChanged()
 }

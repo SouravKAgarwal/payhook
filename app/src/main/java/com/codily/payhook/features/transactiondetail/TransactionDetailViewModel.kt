@@ -1,8 +1,9 @@
 package com.codily.payhook.features.transactiondetail
 
 import androidx.lifecycle.ViewModel
-import com.codily.payhook.DisplayTransaction
-import com.codily.payhook.data.repository.SharedEcosystemCoordinator
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
+import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +16,8 @@ data class TransactionDetailUiState(
 
 @HiltViewModel
 class TransactionDetailViewModel @Inject constructor(
-    private val coordinator: SharedEcosystemCoordinator,
+    private val coordinator: EcosystemCoordinator,
+    private val sharedTransactionRepository: SharedTransactionRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TransactionDetailUiState())
@@ -26,14 +28,22 @@ class TransactionDetailViewModel @Inject constructor(
     }
 
     fun delete(
-        localId: String?,
-        remoteKeys: List<String>,
+        tx: DisplayTransaction,
+        matchingRemoteKeys: List<String>,
         isOwner: Boolean,
         onRemoteError: (Throwable) -> Unit,
     ) {
-        val keys = if (isOwner) remoteKeys else emptyList()
+        val keys = if (isOwner) {
+            val allKeys = LinkedHashSet<String>()
+            allKeys.addAll(matchingRemoteKeys)
+            tx.sharedItem?.key?.takeIf { it.isNotBlank() }?.let { allKeys.add(it) }
+            tx.localRecord?.let { allKeys.add(sharedTransactionRepository.buildTransactionKey(it)) }
+            allKeys.toList()
+        } else {
+            emptyList()
+        }
         coordinator.removeLocalAndRemoteTransactions(
-            localId = localId,
+            localId = tx.localRecord?.id,
             remoteKeys = keys,
             onRemoteError = onRemoteError,
         )

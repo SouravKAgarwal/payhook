@@ -1,12 +1,10 @@
 package com.codily.payhook.data.repository
 
-import android.content.Context
 import android.util.Log
-import com.codily.payhook.PaymentAlertNotifier
-import com.codily.payhook.SecurePrefs
+import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.data.remote.FirebaseClients
 import com.codily.payhook.domain.auth.AuthRepository
-import dagger.hilt.android.qualifiers.ApplicationContext
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,8 +13,9 @@ import javax.inject.Singleton
 
 @Singleton
 class FirebaseAuthRepository @Inject constructor(
-    @param:ApplicationContext private val context: Context,
     private val firebaseClients: FirebaseClients,
+    private val preferencesRepository: PreferencesRepository,
+    private val alertNotifier: PaymentAlertNotifier,
 ) : AuthRepository {
 
     companion object {
@@ -48,10 +47,10 @@ class FirebaseAuthRepository @Inject constructor(
 
     private fun computeActiveEcosystemOwnerUid(): String? {
         val user = firebaseClients.authOrNull()?.currentUser
-        if (user != null && !user.isAnonymous) {
+        if ((user != null) && !user.isAnonymous) {
             return user.uid
         }
-        return SecurePrefs.getPairedOwnerUid(context).takeIf { it.isNotBlank() }
+        return preferencesRepository.getPairedOwnerUid().takeIf { it.isNotBlank() }
     }
 
     override fun ensureViewerSignedIn(onReady: (Boolean) -> Unit) {
@@ -101,8 +100,8 @@ class FirebaseAuthRepository @Inject constructor(
                 onResult(Result.failure(IllegalStateException("Missing user UID")))
                 return@addOnSuccessListener
             }
-            SecurePrefs.clearPairing(context)
-            SecurePrefs.setSharedFeedPublishEnabled(context, enabled = true)
+            preferencesRepository.clearPairing()
+            preferencesRepository.setSharedFeedPublishEnabled(enabled = true)
             refreshSession()
             onResult(Result.success(userEmail))
         }.addOnFailureListener { e ->
@@ -111,9 +110,9 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     override fun signOutOwner(onComplete: () -> Unit) {
-        SecurePrefs.setSharedFeedPublishEnabled(context, enabled = false)
-        SecurePrefs.clearPairing(context)
-        PaymentAlertNotifier.resetBaseline()
+        preferencesRepository.setSharedFeedPublishEnabled(enabled = false)
+        preferencesRepository.clearPairing()
+        alertNotifier.resetBaseline()
         val auth = firebaseClients.authOrNull()
         if (auth == null) {
             refreshSession()
@@ -129,9 +128,9 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     override fun disconnectPairedStore(onComplete: () -> Unit) {
-        SecurePrefs.clearPairing(context)
-        SecurePrefs.setSharedFeedPublishEnabled(context, enabled = false)
-        PaymentAlertNotifier.resetBaseline()
+        preferencesRepository.clearPairing()
+        preferencesRepository.setSharedFeedPublishEnabled(enabled = false)
+        alertNotifier.resetBaseline()
         refreshSession()
         onComplete()
     }

@@ -20,7 +20,7 @@
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintWidth_max="@dimen/content_max_width">
 
-        <!-- Page Heading + Search Toggle -->
+        <!-- Page Heading + Filter & Search Toggles -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -57,6 +57,20 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/btnFilterTransactions"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_icon_circle"
+                android:contentDescription="@string/cd_filter_transactions"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackgroundBorderless"
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_filter_list"
+                app:tint="?attr/colorOnSurfaceVariant" />
+
+            <ImageButton
                 android:id="@+id/btnToggleTxSearch"
                 android:layout_width="48dp"
                 android:layout_height="48dp"
@@ -69,52 +83,6 @@
                 android:src="@drawable/ic_search"
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
-
-        <!-- Single Compact Filter Row (Date + Source App + Clear) -->
-        <com.codily.payhook.ui.SmoothHorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:clipToPadding="false"
-            android:paddingHorizontal="@dimen/screen_horizontal_padding"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipFilterDate"
-                    style="@style/Widget.Material3.Chip.Assist"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:text="@string/filter_date_all"
-                    app:chipIcon="@drawable/ic_schedule"
-                    app:chipIconSize="16dp" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipFilterSourceApp"
-                    style="@style/Widget.Material3.Chip.Assist"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/filter_app_all" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipClearFilters"
-                    style="@style/Widget.Material3.Chip.Assist"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/filter_clear_all"
-                    android:visibility="gone"
-                    app:chipIcon="@drawable/ic_close"
-                    app:chipIconSize="16dp"
-                    tools:visibility="visible" />
-            </LinearLayout>
-        </com.codily.payhook.ui.SmoothHorizontalScrollView>
 
         <!-- Collapsible Search Input -->
         <RelativeLayout

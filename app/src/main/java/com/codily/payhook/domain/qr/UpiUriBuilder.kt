@@ -33,7 +33,7 @@ object UpiUriBuilder {
         val cleaned = sanitizeInput(raw)
         if (!cleaned.startsWith("upi://pay", ignoreCase = true)) return null
         val qIndex = cleaned.indexOf('?')
-        if (qIndex < 0 || qIndex == cleaned.lastIndex) return null
+        if ((qIndex < 0) || (qIndex == cleaned.lastIndex)) return null
         val query = cleaned.substring(qIndex + 1)
         val params = linkedMapOf<String, String>()
         for (pair in query.split('&')) {
@@ -55,7 +55,7 @@ object UpiUriBuilder {
         val normalizedAm = rawAm?.let { amtStr ->
             try {
                 val dec = BigDecimal(amtStr)
-                if (dec > BigDecimal.ZERO && dec.scale() <= 2 && dec <= MAX_UPI_AMOUNT_INR) {
+                if ((dec > BigDecimal.ZERO) && (dec.scale() <= 2) && (dec <= MAX_UPI_AMOUNT_INR)) {
                     dec.setScale(2, RoundingMode.UNNECESSARY).toPlainString()
                 } else {
                     null
@@ -90,7 +90,14 @@ object UpiUriBuilder {
         val vpa = parsedFromInput?.upiId ?: cleanedUpiInput
         val payee = sanitizeInput(rawPayeeName).ifEmpty { parsedFromInput?.payeeName.orEmpty() }
         val note = sanitizeInput(rawDefaultNote)
+        return validateNormalizedMerchantProfile(vpa, payee, note)
+    }
 
+    private fun validateNormalizedMerchantProfile(
+        vpa: String,
+        payee: String,
+        note: String,
+    ): QrValidationErrors {
         val vpaError = when {
             vpa.isEmpty() -> "Enter a valid UPI ID (e.g. merchant@okicici)"
             vpa.any { it.isWhitespace() } || !VPA_REGEX.matches(vpa) ->
@@ -121,23 +128,22 @@ object UpiUriBuilder {
         rawNote: String?,
         baseUpiUri: String? = null,
     ): UpiUriBuildResult {
+        val cleanedUpiInput = sanitizeInput(rawUpiId)
         val parsedBase = baseUpiUri?.let { parseUpiUri(it) }
-            ?: if (sanitizeInput(rawUpiId).startsWith("upi://pay", ignoreCase = true)) {
-                parseUpiUri(rawUpiId)
+            ?: if (cleanedUpiInput.startsWith("upi://pay", ignoreCase = true)) {
+                parseUpiUri(cleanedUpiInput)
             } else {
                 null
             }
 
-        val vpa = sanitizeInput(rawUpiId).let { input ->
-            if (input.startsWith("upi://pay", ignoreCase = true) && parsedBase != null) {
-                parsedBase.upiId
-            } else {
-                input
-            }
+        val vpa = if (cleanedUpiInput.startsWith("upi://pay", ignoreCase = true) && (parsedBase != null)) {
+            parsedBase.upiId
+        } else {
+            cleanedUpiInput
         }
         val payee = sanitizeInput(rawPayeeName)
         val note = sanitizeInput(rawNote)
-        val profileErrors = validateMerchantProfile(vpa, payee, note)
+        val profileErrors = validateNormalizedMerchantProfile(vpa, payee, note)
 
         var amountMinor: Long? = null
         var formattedAmount: String? = null
@@ -178,7 +184,7 @@ object UpiUriBuilder {
             )
         }
 
-        val matchingBase = parsedBase?.takeIf { it.upiId.equals(vpa, ignoreCase = false) }
+        val matchingBase = parsedBase?.takeIf { parsed -> parsed.upiId == vpa }
         val sourceType = if (matchingBase != null) QrSourceType.UPLOADED else QrSourceType.GENERATED
 
         val (uri, effectiveSigned) = if (matchingBase != null) {
@@ -194,7 +200,6 @@ object UpiUriBuilder {
                 payeeName = payee,
                 formattedAmount = formattedAmount,
                 note = note.takeIf { it.isNotEmpty() },
-                currency = "INR",
             )
             generated to false
         }
@@ -228,21 +233,18 @@ object UpiUriBuilder {
         val baseAmount = base.formattedAmount
         val baseNote = base.note.orEmpty()
         val desiredNote = noteOverride.orEmpty()
-        val samePayee = base.payeeName.isNullOrBlank() || base.payeeName == payeeOverride
+        val samePayee = base.payeeName.isNullOrBlank() || (base.payeeName == payeeOverride)
         val sameAmount = formattedAmount == baseAmount
         val sameNote = desiredNote == baseNote
-        val hasMinimumAmount = base.params.keys.any { it.equals("mam", ignoreCase = true) }
+        val hasTargetMam = findParamIgnoreCase(base.params, "mam")?.trim() == MIN_EDITABLE_AMOUNT
 
         // Preserve signed uploaded payloads when unchanged so their NPCI signatures remain valid.
-        if (samePayee && sameAmount && sameNote &&
-            (formattedAmount != null || hasMinimumAmount || base.hasSignature)
-        ) {
+        if (samePayee && sameAmount && sameNote && (base.hasSignature || hasTargetMam)) {
             return base.rawUri to base.hasSignature
         }
 
         val ordered = linkedMapOf<String, String>()
         for ((k, v) in base.params) {
-            // Strip cryptographic signature if any signed parameter changes
             if (k.equals("sign", ignoreCase = true)) continue
             if (k.equals("am", ignoreCase = true) ||
                 k.equals("mam", ignoreCase = true) ||
@@ -256,9 +258,8 @@ object UpiUriBuilder {
         ordered["pn"] = payeeOverride
         if (!formattedAmount.isNullOrEmpty()) {
             ordered["am"] = formattedAmount
-        } else {
-            ordered["mam"] = MIN_EDITABLE_AMOUNT
         }
+        ordered["mam"] = MIN_EDITABLE_AMOUNT
         if (ordered.keys.none { it.equals("cu", ignoreCase = true) }) {
             ordered["cu"] = "INR"
         }
@@ -273,7 +274,9 @@ object UpiUriBuilder {
             first = false
             val encodedVal = when {
                 k.equals("pa", ignoreCase = true) -> encodeVpaPreservingAt(v)
-                k.equals("am", ignoreCase = true) || k.equals("cu", ignoreCase = true) -> v
+                k.equals("am", ignoreCase = true) ||
+                    k.equals("mam", ignoreCase = true) ||
+                    k.equals("cu", ignoreCase = true) -> v
                 else -> percentEncode(v)
             }
             sb.append(k).append('=').append(encodedVal)
@@ -286,17 +289,15 @@ object UpiUriBuilder {
         payeeName: String,
         formattedAmount: String?,
         note: String?,
-        currency: String,
     ): String {
         val sb = StringBuilder("upi://pay?")
         sb.append("pa=").append(encodeVpaPreservingAt(upiId))
         sb.append("&pn=").append(percentEncode(payeeName))
         if (!formattedAmount.isNullOrEmpty()) {
             sb.append("&am=").append(formattedAmount)
-        } else {
-            sb.append("&mam=").append(MIN_EDITABLE_AMOUNT)
         }
-        sb.append("&cu=").append(currency)
+        sb.append("&mam=").append(MIN_EDITABLE_AMOUNT)
+        sb.append("&cu=INR")
         note?.takeIf { it.isNotBlank() }?.let { n ->
             sb.append("&tn=").append(percentEncode(n))
         }
@@ -304,7 +305,7 @@ object UpiUriBuilder {
     }
 
     private fun findParamIgnoreCase(params: Map<String, String>, targetKey: String): String? {
-        return params.entries.firstOrNull { it.key.equals(targetKey, ignoreCase = true) }?.value
+        return params.entries.firstOrNull { (key, _) -> key.equals(targetKey, ignoreCase = true) }?.value
     }
 
     private fun decodeParam(raw: String): String {

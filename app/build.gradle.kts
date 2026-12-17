@@ -52,12 +52,22 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = true
+        }
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = rootProject.file(releaseStorePath!!)
                 storePassword = releaseStorePassword
                 keyAlias = releaseKeyAlias
                 keyPassword = releaseKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+                enableV4Signing = true
             }
         }
     }
@@ -92,6 +102,12 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_4)
+    }
+}
+
 abstract class VerifyReleaseSigningTask : DefaultTask() {
     @get:Input
     abstract val signingConfigured: Property<Boolean>
@@ -106,7 +122,7 @@ abstract class VerifyReleaseSigningTask : DefaultTask() {
         if (!signingConfigured.get() || path.isNullOrBlank()) {
             throw GradleException(
                 "Release signing credentials are missing. Configure PAYHOOK_KEYSTORE_PATH/PASSWORD/ALIAS/KEY_PASSWORD " +
-                    "or keystore.properties. Debug signing fallback is disabled."
+                    "or keystore.properties. Debug signing fallback is disabled.",
             )
         }
         val storeFile = File(path)
@@ -120,6 +136,8 @@ val signingConfiguredFlag = hasReleaseSigning
 val resolvedStoreFilePath = releaseStorePath?.let { rootProject.file(it).absolutePath }
 
 val verifyReleaseSigning = tasks.register<VerifyReleaseSigningTask>("verifyReleaseSigning") {
+    group = "verification"
+    description = "Verifies release signing credentials before release packaging."
     signingConfigured.set(signingConfiguredFlag)
     storeFilePath.set(resolvedStoreFilePath)
 }

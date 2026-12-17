@@ -12,13 +12,17 @@ import javax.inject.Singleton
 @Singleton
 class ZxingQrGenerator @Inject constructor() {
 
-    fun generate(payload: String, sizePx: Int = 720): Bitmap? {
-        if (payload.isBlank() || sizePx <= 0 || sizePx > 2048) return null
+    fun generate(
+        payload: String,
+        sizePx: Int = 720,
+        margin: Int = 4,
+    ): Bitmap? {
+        if (payload.isBlank() || (sizePx <= 0) || (sizePx > 2048)) return null
         return try {
             val hints = mapOf(
                 EncodeHintType.CHARACTER_SET to "UTF-8",
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 4,
+                EncodeHintType.MARGIN to margin,
             )
             val matrix = QRCodeWriter().encode(
                 payload,

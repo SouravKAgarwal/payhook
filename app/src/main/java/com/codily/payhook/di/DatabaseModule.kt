@@ -1,7 +1,7 @@
 package com.codily.payhook.di
 
 import android.content.Context
-import com.codily.payhook.TransactionQueueDb
+import com.codily.payhook.data.local.db.PayHookDatabaseHelper
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -15,7 +15,7 @@ object DatabaseModule {
 
     @Provides
     @Singleton
-    fun provideTransactionQueueDb(
+    fun providePayHookDatabaseHelper(
         @ApplicationContext context: Context,
-    ): TransactionQueueDb = TransactionQueueDb.getInstance(context)
+    ): PayHookDatabaseHelper = PayHookDatabaseHelper.createForProduction(context)
 }

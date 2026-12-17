@@ -145,48 +145,15 @@
     <string name="connected_devices_title">Connected devices</string>
     <string name="btn_pair_device">Invite device</string>
     <string name="btn_join_device">Join store</string>
-    <string name="btn_scan_invitation">Scan invite</string>
-    <string name="shared_tab_title">Shared payment feed</string>
-    <plurals name="devices_active_count">
-        <item quantity="one">1 active device</item>
-        <item quantity="other">%1$d active devices</item>
-    </plurals>
     <plurals name="devices_added_count">
         <item quantity="one">1 device added</item>
         <item quantity="other">%1$d devices added</item>
     </plurals>
     <string name="devices_paired_store">Connected to your store</string>
-    <plurals name="devices_count_badge">
-        <item quantity="one">1 device</item>
-        <item quantity="other">%1$d devices</item>
-    </plurals>
-    <string name="shared_tab_viewer_subtitle">Viewer · View only</string>
-    <string name="shared_tab_owner_subtitle">Owner · Full access</string>
-    <string name="shared_tab_owner_paused_subtitle">Owner · Auto-sync paused</string>
-    <string name="shared_tab_relay_subtitle">Relay · Receive &amp; View</string>
-    <string name="shared_badge_live">Live sync</string>
-    <string name="shared_badge_offline">Offline</string>
-    <string name="sync_mode_label">Sync mode</string>
-    <string name="sync_mode_live_capture">Live capture sync</string>
-    <string name="sync_mode_live_capture_paused">Live capture sync paused</string>
-    <string name="sync_mode_read_only">Read-only sync</string>
     <string name="authorized_devices_title">Authorized devices</string>
     <string name="device_this_device_title">This device</string>
-    <string name="badge_this_device">This device</string>
-    <string name="badge_device_online">Online</string>
     <string name="badge_pending_pair">Pending</string>
-    <string name="badge_expired">Expired</string>
-    <string name="badge_revoked">Revoked</string>
-    <string name="role_label_owner">Owner</string>
-    <string name="role_label_relay">Relay</string>
-    <string name="role_label_viewer">Viewer</string>
-    <string name="device_invite_expires_fmt">Expires at %1$s</string>
-    <string name="device_invite_expired_meta">Invitation expired · Revoke to clear</string>
-    <string name="device_sync_up_to_date">Synced</string>
-    <string name="device_sync_local_only">Local only</string>
-    <string name="device_sync_pending_fmt">%1$d pending</string>
     <string name="devices_none_other">No other devices yet. Tap Invite device to add one.</string>
-    <string name="device_active_now">Active now</string>
     <string name="device_last_active_just_now">Last active just now</string>
     <string name="device_last_active_minutes_fmt">Last active %1$d min ago</string>
     <string name="device_last_active_hours_fmt">Last active %1$d hr ago</string>
@@ -195,17 +162,13 @@
     <string name="device_waiting_to_connect">Waiting to connect</string>
     <string name="device_receive_view">Receive &amp; View</string>
     <string name="device_view_only">View only</string>
-    <string name="btn_sync_now">Sync all</string>
-    <string name="btn_role_device">Role</string>
     <string name="btn_rename_device">Rename</string>
     <string name="btn_remove_device">Revoke</string>
     <string name="device_options">Device options</string>
     <string name="device_change_access">Change access</string>
     <string name="dialog_change_role_title">Device access</string>
-    <string name="role_changed_toast_fmt">Updated %1$s to %2$s</string>
     <string name="btn_copy_code">Copy</string>
     <string name="btn_copied_code">Copied</string>
-    <string name="btn_scan_qr">Scan QR</string>
     <string name="btn_save">Save</string>
     <string name="pairing_new_device_title">Invite a device</string>
     <string name="pairing_sheet_owner_subtitle">Let another phone view or capture store payments</string>
@@ -311,6 +274,7 @@
     <string name="cd_pairing_qr">Store pairing QR code</string>
     <string name="cd_recent_payment">Recent payment</string>
     <string name="cd_device_icon">Device</string>
+    <string name="cd_filter_transactions">Filter transactions</string>
 
     <!-- Additional accessibility strings -->
     <string name="cd_pair_device">Pair new device</string>
@@ -380,25 +344,23 @@
 
     <!-- Phase 7 Navigation, Dashboard, Filters & Settings -->
     <string name="cd_open_qr">Open My UPI QR</string>
-    <string name="home_greeting_morning">Good morning!</string>
-    <string name="home_greeting_afternoon">Good afternoon!</string>
     <string name="home_greeting_evening">Good evening!</string>
     <string name="home_greeting_morning_base">Good morning</string>
     <string name="home_greeting_afternoon_base">Good afternoon</string>
     <string name="home_greeting_evening_base">Good evening</string>
     <string name="home_greeting_named_fmt">%1$s, %2$s</string>
-    <string name="home_profile_configured_fmt">%1$s · %2$s</string>
-    <string name="home_profile_setup_prompt">Tap to set up your merchant UPI QR</string>
     <string name="home_qa_export">Export</string>
     <string name="qa_export_desc">Export transactions CSV or JSON</string>
 
+    <string name="filter_sheet_title">Filter transactions</string>
+    <string name="filter_section_date">Date</string>
+    <string name="filter_section_device">Device</string>
     <string name="filter_date_all">All dates</string>
     <string name="filter_date_today">Today</string>
     <string name="filter_date_7d">Last 7 days</string>
     <string name="filter_date_30d">Last 30 days</string>
-    <string name="filter_app_all">All apps</string>
-    <string name="filter_date_dialog_title">Filter by date</string>
-    <string name="filter_app_dialog_title">Filter by source app</string>
+    <string name="filter_device_all">All devices</string>
+    <string name="filter_apply">Apply filters</string>
 
     <string name="sheet_label_capture_status">Detected via</string>
     <string name="sheet_label_sync_status">Cloud backup</string>
@@ -410,13 +372,4 @@
     <string name="tx_sync_pending">Waiting to sync</string>
     <string name="tx_sync_local">On this phone</string>
     <string name="tx_sync_failed">Sync failed</string>
-
-    <string name="settings_retention_title">Local log retention</string>
-    <string name="settings_retention_fmt">Keep synced logs for %1$d days</string>
-    <string name="settings_retention_dialog_title">Local retention period</string>
-    <string name="settings_about_permissions">Permissions &amp; privacy</string>
-    <string name="settings_about_permissions_desc">Why notification, SMS, and background capture access are used</string>
-    <string name="settings_about_permissions_msg">• Notification access captures real-time payment alerts from UPI apps.\n\n• SMS permission reads verified bank credit SMS to attach 12-digit UTRs.\n\n• Background service keeps capture active while your screen is locked.\n\n• QR generation never creates fake payments or accesses external storage.</string>
-    <string name="device_role_capability_fmt">%1$s · %2$s</string>
-    <string name="device_subtitle_fmt">%1$s · %2$s</string>
 </resources>

@@ -1,140 +1,143 @@
 package com.codily.payhook
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
+import android.service.notification.NotificationListenerService
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import androidx.core.app.ServiceCompat
+import com.codily.payhook.core.security.PermissionHelper
+import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.model.TransactionRetentionPolicy
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.hours
 
+/**
+ * Persistent foreground service keeping notification capture active while maintaining
+ * scheduled retention cleanup of local transaction records.
+ */
 @AndroidEntryPoint
 class KeepAliveService : Service() {
 
     companion object {
         private const val TAG = "KeepAliveService"
-        private const val CHANNEL_ID = "payhook_capture_channel"
-        private const val LEGACY_CHANNEL_ID = "paytm_webhook_channel"
-        private const val NOTIF_ID = 1001
+        private const val CHANNEL_ID = "payhook_keepalive"
+        private const val NOTIFICATION_ID = 1001
     }
+
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
     lateinit var transactionRepository: TransactionRepository
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private lateinit var connectivityManager: ConnectivityManager
-    private var networkCallbackRegistered = false
-    private var updateObserver: SharedObserverHandle? = null
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
 
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) {
-            FirebaseSyncScheduler.enqueuePendingSync(applicationContext)
-            PaymentCaptureManager.notifyDataChanged()
-        }
-    }
+    private var maintenanceScope: CoroutineScope? = null
 
     override fun onCreate() {
         super.onCreate()
-        connectivityManager = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-        registerNetworkListener()
+        createNotificationChannel()
+        val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+        maintenanceScope = scope
+        scope.launch {
+            while (isActive) {
+                try {
+                    transactionRepository.pruneOldTransactions(TransactionRetentionPolicy.DEFAULT_DAYS)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Scheduled retention prune failed", e)
+                }
+                delay(12.hours)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        createNotificationChannel()
-
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            this.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        if (!preferencesRepository.canListenForPayments() || preferencesRepository.isListenerPaused()) {
+            stopSelf()
+            return START_NOT_STICKY
         }
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            0,
-            launchIntent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(getString(R.string.notif_service_title))
-            .setContentText(getString(R.string.notif_service_text))
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentIntent(contentIntent)
-            .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        val notification = buildForegroundNotification()
+        val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
-            startForeground(NOTIF_ID, notification)
+            0
         }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
 
-        serviceScope.launch {
-            transactionRepository.pruneOldTransactions(SecurePrefs.getRetentionDays(this@KeepAliveService))
-        }
-        FirebaseSyncScheduler.enqueuePendingSync(applicationContext)
-        if (updateObserver == null) {
-            updateObserver = AppUpdateManager.observeUpdates(
-                context = applicationContext,
-                onCancelled = { updateObserver = null },
-            ) { }
+        if (PermissionHelper.isNotificationAccessGranted(this)) {
+            try {
+                NotificationListenerService.requestRebind(
+                    ComponentName(this, PaytmNotificationListener::class.java),
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "NotificationListener rebind request failed", e)
+            }
         }
 
         return START_STICKY
     }
 
     override fun onDestroy() {
-        if (networkCallbackRegistered) {
-            try {
-                connectivityManager.unregisterNetworkCallback(networkCallback)
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to unregister network callback", e)
-            }
-            networkCallbackRegistered = false
-        }
-        AppUpdateManager.removeObserver(updateObserver)
-        updateObserver = null
-        serviceScope.cancel()
+        maintenanceScope?.cancel()
+        maintenanceScope = null
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun registerNetworkListener() {
-        try {
-            val request = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                .build()
-            connectivityManager.registerNetworkCallback(request, networkCallback)
-            networkCallbackRegistered = true
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to register network callback", e)
-        }
-    }
-
     private fun createNotificationChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
             getString(R.string.notif_channel_name),
             NotificationManager.IMPORTANCE_LOW,
-        )
+        ).apply {
+            setShowBadge(false)
+        }
         manager.createNotificationChannel(channel)
+    }
+
+    private fun buildForegroundNotification(): Notification {
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            0,
+            launchIntent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(getString(R.string.notif_service_title))
+            .setContentText(getString(R.string.notif_service_text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pendingIntent)
+            .build()
     }
 }

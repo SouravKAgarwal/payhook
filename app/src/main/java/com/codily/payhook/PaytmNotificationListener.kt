@@ -1,75 +1,65 @@
 package com.codily.payhook
 
 import android.app.Notification
+import android.content.Intent
+import android.os.IBinder
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
-import java.util.concurrent.ConcurrentHashMap
+import com.codily.payhook.data.capture.SmsEnrichmentCoordinator
+import com.codily.payhook.domain.capture.TransactionParser
+import com.codily.payhook.domain.preferences.PreferencesRepository
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
+/**
+ * Captures incoming payment notifications from supported UPI and merchant apps in real time.
+ */
+@AndroidEntryPoint
 class PaytmNotificationListener : NotificationListenerService() {
 
     companion object {
-        private const val TAG = "PaytmListener"
-        private const val DEDUP_WINDOW_MS = 20_000L
-        private const val CACHE_PRUNE_AGE_MS = 60_000L
-        private const val MAX_CACHE_ENTRIES = 100
+        private const val TAG = "PaytmNotifListener"
+    }
 
-        // Deduplication cache (prevents duplicate captures for updated notifications)
-        private val recentHashes = ConcurrentHashMap<String, Long>()
+    @Inject
+    lateinit var preferencesRepository: PreferencesRepository
+
+    @Inject
+    lateinit var smsEnrichmentCoordinator: SmsEnrichmentCoordinator
+
+    override fun onBind(intent: Intent?): IBinder? {
+        return super.onBind(intent)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        sbn ?: return
-        if (!SecurePrefs.canListenForPayments(applicationContext)) return
-        if (SecurePrefs.isListenerPaused(applicationContext)) return
+        if (sbn == null) return
+        if (!preferencesRepository.canListenForPayments()) return
+        if (preferencesRepository.isListenerPaused()) return
         if (sbn.packageName !in TransactionParser.SUPPORTED_PAYMENT_PACKAGES) return
 
-        val notification = sbn.notification ?: return
-        if ((notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
-        if ((notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) return
-
-        val extras = notification.extras ?: return
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: ""
-        val text = extractNotificationBody(extras)
-
-        if (text.isBlank()) return
-
-        // Deduplicate within a 20-second window using bounded LRU eviction
-        val hashKey = "${sbn.packageName}|$title|$text"
-        val now = System.currentTimeMillis()
-        if (recentHashes.size >= MAX_CACHE_ENTRIES) {
-            recentHashes.entries.removeIf { (_, value) -> (now - value) > CACHE_PRUNE_AGE_MS }
-            if (recentHashes.size >= MAX_CACHE_ENTRIES) {
-                val toEvict = (recentHashes.size - (MAX_CACHE_ENTRIES / 2)).coerceAtLeast(1)
-                recentHashes.entries
-                    .sortedBy { it.value }
-                    .take(toEvict)
-                    .forEach { recentHashes.remove(it.key) }
+        val extras = sbn.notification?.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString().orEmpty()
+        val body = bigText.ifBlank { text }.let { primary ->
+            if (subText.isNotBlank() && !primary.contains(subText)) {
+                "$primary $subText".trim()
+            } else {
+                primary
             }
         }
-        val lastSeen = recentHashes[hashKey]
-        if ((lastSeen != null) && ((now - lastSeen) < DEDUP_WINDOW_MS)) return
-        recentHashes[hashKey] = now
+        if (title.isBlank() && body.isBlank()) return
 
-        val transaction = TransactionParser.parse(sbn.packageName, title, text, sbn.postTime)
-        if (transaction != null) {
-            Log.d(TAG, "Captured transaction notification from ${transaction.sourceApp}")
-            SmsUtrMatcher.enqueueWithSmsEnrichment(applicationContext, transaction, sbn.postTime)
-        }
-    }
+        val parsed = TransactionParser.parse(
+            packageName = sbn.packageName,
+            title = title,
+            text = body,
+            postTimeMillis = sbn.postTime,
+        ) ?: return
 
-    private fun extractNotificationBody(extras: android.os.Bundle): String {
-        val parts = LinkedHashSet<String>()
-        extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
-            ?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-        extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
-            ?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.forEach { line ->
-            line?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-        }
-        extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
-            ?.takeIf { it.isNotEmpty() }?.let { parts.add(it) }
-
-        return parts.joinToString(" | ")
+        Log.d(TAG, "Captured notification payment from ${parsed.sourceApp}")
+        smsEnrichmentCoordinator.onNotificationPayment(parsed, sbn.postTime)
     }
 }
