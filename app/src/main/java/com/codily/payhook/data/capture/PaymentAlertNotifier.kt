@@ -215,6 +215,13 @@ class PaymentAlertNotifier @Inject constructor(
         )
     }
 
+    fun warmUpTtsIfEnabled() {
+        if (!preferencesRepository.isSoundboxEnabled()) return
+        mainHandler.post {
+            ensureTtsInitialized()
+        }
+    }
+
     fun shutdown() {
         mainHandler.post {
             pendingSpeech = null
@@ -222,6 +229,29 @@ class PaymentAlertNotifier @Inject constructor(
             tts?.stop()
             tts?.shutdown()
             tts = null
+        }
+    }
+
+    private fun ensureTtsInitialized() {
+        if (tts != null) return
+        try {
+            tts = TextToSpeech(appContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    tts?.language = Locale.forLanguageTag("en-IN")
+                    ttsReady = true
+                    val pending = pendingSpeech
+                    pendingSpeech = null
+                    if (!pending.isNullOrBlank()) {
+                        tts?.speak(
+                            pending,
+                            TextToSpeech.QUEUE_ADD,
+                            null,
+                            "payhook_${System.currentTimeMillis()}",
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -293,24 +323,7 @@ class PaymentAlertNotifier @Inject constructor(
                 engine.speak(utterance, TextToSpeech.QUEUE_ADD, null, "payhook_${System.currentTimeMillis()}")
             } else {
                 pendingSpeech = utterance
-                if (tts == null) {
-                    tts = TextToSpeech(appContext) { status ->
-                        if (status == TextToSpeech.SUCCESS) {
-                            tts?.language = Locale.forLanguageTag("en-IN")
-                            ttsReady = true
-                            val pending = pendingSpeech
-                            pendingSpeech = null
-                            if (!pending.isNullOrBlank()) {
-                                tts?.speak(
-                                    pending,
-                                    TextToSpeech.QUEUE_ADD,
-                                    null,
-                                    "payhook_${System.currentTimeMillis()}",
-                                )
-                            }
-                        }
-                    }
-                }
+                ensureTtsInitialized()
             }
         }
     }

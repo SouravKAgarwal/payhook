@@ -190,5 +190,39 @@ class PaymentCaptureRulesTest {
             deviceNamesById = mapOf("dev-2" to "Billing Desk"),
         )
         assertEquals(listOf("shared_tx_5000_dev-2_tx_2"), byRenamedDeviceId.map { it.stableId })
+
+        val utrLessLocal = TransactionRecord(
+            id = "tx_local_no_utr",
+            amountMinor = 32_500L,
+            senderName = "Ankit",
+            sourceApp = "Paytm",
+            utr = null,
+            transactionTimestamp = 10_000L,
+            deviceName = "Main Phone",
+            deviceId = "dev-1",
+        )
+        val sameDeviceSharedDuplicate = SharedTransactionItem(
+            key = "remote_key_diff_id",
+            amount = 325.0,
+            senderName = "Ankit Verma",
+            sourceApp = "Paytm",
+            upiRefNumber = "777888111222",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = 12_000L,
+            deviceName = "Main Phone",
+            deviceId = "dev-1",
+        )
+        val otherDeviceSameAmount = sameDeviceSharedDuplicate.copy(
+            key = "remote_other_dev",
+            upiRefNumber = "777888111333",
+            deviceId = "dev-2",
+            deviceName = "Counter 2",
+        )
+        val fingerprintMerged = TransactionMerger.merge(
+            localRecords = listOf(utrLessLocal),
+            sharedItems = listOf(sameDeviceSharedDuplicate, otherDeviceSameAmount),
+            currentDeviceId = "dev-1",
+        )
+        assertEquals(listOf("shared_remote_other_dev", "local_tx_local_no_utr"), fingerprintMerged.map { it.stableId })
     }
 }

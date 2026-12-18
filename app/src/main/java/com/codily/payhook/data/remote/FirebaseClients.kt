@@ -35,4 +35,12 @@ class FirebaseClients @Inject constructor() {
             null
         }
     }
+
+    fun ensureOnline() {
+        try {
+            FirebaseDatabase.getInstance().goOnline()
+        } catch (e: Exception) {
+            Log.d(TAG, "FirebaseDatabase goOnline skipped: ${e.javaClass.simpleName}")
+        }
+    }
 }

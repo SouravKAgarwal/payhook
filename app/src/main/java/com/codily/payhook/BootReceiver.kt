@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -18,6 +19,9 @@ class BootReceiver : BroadcastReceiver() {
     @Inject
     lateinit var preferencesRepository: PreferencesRepository
 
+    @Inject
+    lateinit var ecosystemCoordinator: EcosystemCoordinator
+
     override fun onReceive(context: Context?, intent: Intent?) {
         if (context == null) return
         val action = intent?.action ?: return
@@ -27,10 +31,11 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        if (preferencesRepository.canListenForPayments() &&
-            !preferencesRepository.isListenerPaused() &&
-            PermissionHelper.isNotificationAccessGranted(context)
-        ) {
+        if (preferencesRepository.isOnboardingComplete()) {
+            ecosystemCoordinator.startIfNeeded()
+        }
+
+        if (PermissionHelper.shouldRunKeepAliveService(context, preferencesRepository)) {
             PermissionHelper.startKeepAliveServiceSafely(context)
         }
 

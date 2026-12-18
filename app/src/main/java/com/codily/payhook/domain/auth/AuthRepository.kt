@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface AuthRepository {
     val activeOwnerUid: StateFlow<String?>
+    val currentUserUidFlow: StateFlow<String?>
 
     fun isOwnerAuthenticated(): Boolean
 
@@ -19,6 +20,8 @@ interface AuthRepository {
     fun refreshSession()
 
     fun ensureViewerSignedIn(onReady: (Boolean) -> Unit)
+
+    suspend fun awaitViewerSignedIn(): Boolean
 
     fun signInOwner(
         email: String,

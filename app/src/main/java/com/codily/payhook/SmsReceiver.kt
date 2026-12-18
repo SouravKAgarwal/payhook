@@ -67,7 +67,7 @@ class SmsReceiver : BroadcastReceiver() {
                     if (preferencesRepository.canListenForPayments() &&
                         !preferencesRepository.isListenerPaused()
                     ) {
-                        smsEnrichmentCoordinator.processIncomingSmsFromIo(
+                        smsEnrichmentCoordinator.processIncomingSmsAndAwaitSyncFromIo(
                             body = fullBody,
                             timestampMillis = timestampMillis,
                             senderAddress = senderAddress,

@@ -89,21 +89,50 @@ class SmsEnrichmentCoordinator @Inject constructor(
             } else {
                 transaction
             }
-            captureCoordinator.captureFromIo(enriched)
+            captureCoordinator.captureAndSyncFromIo(enriched)
         }
     }
 
     /**
-     * Synchronously processes a bank credit SMS on the caller's background dispatcher
-     * (used by [com.codily.payhook.SmsReceiver] inside `goAsync()`).
+     * Synchronously processes a bank credit SMS on the caller's background dispatcher.
      */
     fun processIncomingSmsFromIo(
         body: String,
         timestampMillis: Long,
         senderAddress: String?,
     ) {
+        val parsed = prepareIncomingSms(
+            body = body,
+            timestampMillis = timestampMillis,
+            senderAddress = senderAddress,
+        ) ?: return
+        captureCoordinator.captureFromIo(parsed)
+    }
+
+    /**
+     * Processes a bank credit SMS and awaits RTDB sync completion within a bounded window
+     * (used by [com.codily.payhook.SmsReceiver] inside `goAsync()`).
+     */
+    suspend fun processIncomingSmsAndAwaitSyncFromIo(
+        body: String,
+        timestampMillis: Long,
+        senderAddress: String?,
+    ) {
+        val parsed = prepareIncomingSms(
+            body = body,
+            timestampMillis = timestampMillis,
+            senderAddress = senderAddress,
+        ) ?: return
+        captureCoordinator.captureAndSyncFromIo(parsed)
+    }
+
+    private fun prepareIncomingSms(
+        body: String,
+        timestampMillis: Long,
+        senderAddress: String?,
+    ): TransactionData? {
         val trimmed = body.trim()
-        if (trimmed.isEmpty()) return
+        if (trimmed.isEmpty()) return null
 
         if (preferencesRepository.isSmsAntiSpoofEnabled() &&
             !SmsMatcherRules.isAllowedSmsSender(senderAddress)
@@ -113,14 +142,14 @@ class SmsEnrichmentCoordinator @Inject constructor(
                 category = LOG_CATEGORY_CAPTURE,
                 message = "Rejected SMS from untrusted sender header",
             )
-            return
+            return null
         }
 
         val amountMinor = TransactionParser.extractAmountMinor(trimmed)
         val utr = TransactionParser.extractUtr(trimmed)
         val dedupKey = "${amountMinor ?: 0L}:${utr.orEmpty()}:${trimmed.hashCode()}"
         if (!recentSmsCache.putIfAbsentOrExpired(dedupKey)) {
-            return
+            return null
         }
 
         if ((amountMinor != null) && (utr != null)) {
@@ -131,11 +160,10 @@ class SmsEnrichmentCoordinator @Inject constructor(
             !preferencesRepository.canListenForPayments() ||
             preferencesRepository.isListenerPaused()
         ) {
-            return
+            return null
         }
 
-        val parsed = TransactionParser.parseCreditSms(trimmed, timestampMillis) ?: return
-        captureCoordinator.captureFromIo(parsed)
+        return TransactionParser.parseCreditSms(trimmed, timestampMillis)
     }
 
     private fun recordRecentSms(body: String, timestampMillis: Long) {

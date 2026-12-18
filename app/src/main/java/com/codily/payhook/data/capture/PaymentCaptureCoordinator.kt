@@ -1,6 +1,7 @@
 package com.codily.payhook.data.capture
 
 import android.content.Context
+import android.os.PowerManager
 import android.util.Log
 import com.codily.payhook.core.logging.DiagnosticSeverity
 import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
@@ -17,9 +18,12 @@ import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,15 +47,43 @@ class PaymentCaptureCoordinator @Inject constructor(
         private const val TAG = "PaymentCapture"
         private const val LOG_CATEGORY_CAPTURE = "CAPTURE"
         private const val LOG_CATEGORY_SYNC = "SYNC"
+        private const val WAKELOCK_TAG = "PayHook:CaptureSync"
+        private const val WAKELOCK_TIMEOUT_MS = 10_000L
+        private val PUBLISH_AWAIT_TIMEOUT = 5.seconds
     }
 
     fun capture(transaction: TransactionData) {
         appScope.launch(ioDispatcher) {
-            captureFromIo(transaction)
+            captureAndSyncFromIo(transaction)
         }
     }
 
     fun captureFromIo(transaction: TransactionData) {
+        val recordToSync = persistAndNotifyFromIo(transaction) ?: return
+        startSyncRecord(recordToSync)
+    }
+
+    suspend fun captureAndSyncFromIo(transaction: TransactionData) {
+        val wakeLock = acquireShortWakeLock()
+        try {
+            val recordToSync = persistAndNotifyFromIo(transaction) ?: return
+            val deferred = startSyncRecord(recordToSync) ?: return
+            val result = withTimeoutOrNull(PUBLISH_AWAIT_TIMEOUT) {
+                deferred.await()
+            }
+            if (result == null) {
+                FirebaseSyncScheduler.enqueuePendingSync(
+                    context = context,
+                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    replacePending = true,
+                )
+            }
+        } finally {
+            releaseWakeLockSafely(wakeLock)
+        }
+    }
+
+    private fun persistAndNotifyFromIo(transaction: TransactionData): TransactionRecord? {
         val deviceName = transaction.deviceName?.takeIf { it.isNotBlank() }
             ?: preferencesRepository.getDeviceName()
         val deviceId = transaction.deviceId?.takeIf { it.isNotBlank() }
@@ -80,7 +112,7 @@ class PaymentCaptureCoordinator @Inject constructor(
                 category = LOG_CATEGORY_CAPTURE,
                 message = "Local SQLite capture failed: ${SecurityRedactor.sanitizeThrowableMessage(e)}",
             )
-            return
+            return null
         }
 
         val recordId = when (result) {
@@ -112,16 +144,19 @@ class PaymentCaptureCoordinator @Inject constructor(
             correlationId = recordId,
         )
 
-        if (publishEnabled && (record != null)) {
-            val needsSync = (result !is TransactionDao.EnqueueResult.Deduplicated) ||
-                (record.syncStatus != TransactionStatus.SYNC_SYNCED)
-            if (needsSync) {
-                syncRecord(record)
-            }
+        if (!publishEnabled || (record == null)) return null
+        if (record.amountMinor <= 0L) return null
+        if ((record.captureStatus == TransactionStatus.CAPTURE_UNMATCHED) ||
+            (record.captureStatus == TransactionStatus.CAPTURE_IGNORED)
+        ) {
+            return null
         }
+        val needsSync = (result !is TransactionDao.EnqueueResult.Deduplicated) ||
+            (record.syncStatus != TransactionStatus.SYNC_SYNCED)
+        return if (needsSync) record else null
     }
 
-    private fun syncRecord(record: TransactionRecord) {
+    private fun startSyncRecord(record: TransactionRecord): CompletableDeferred<Result<String>>? {
         val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
             preferencesRepository.isPairedRelayDevice()
         val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
@@ -129,33 +164,64 @@ class PaymentCaptureCoordinator @Inject constructor(
             FirebaseSyncScheduler.enqueuePendingSync(
                 context = context,
                 publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                replacePending = true,
             )
-            return
+            return null
         }
 
+        val completion = CompletableDeferred<Result<String>>()
         sharedTransactionRepository.publishIfEnabled(record) { publishResult ->
             appScope.launch(ioDispatcher) {
-                val key = publishResult.getOrNull()
-                if (publishResult.isSuccess) {
-                    transactionDao.markSynced(record.id, key)
-                    PayHookDiagnosticsLogger.log(
-                        severity = DiagnosticSeverity.INFO,
-                        category = LOG_CATEGORY_SYNC,
-                        message = "Synced payment to shared feed",
-                        correlationId = record.id,
-                    )
-                    transactionRepository.notifyDataChanged()
-                } else {
-                    val err = publishResult.exceptionOrNull()
-                    Log.w(TAG, "Immediate RTDB publish failed for ${record.id}: ${err?.message}")
-                    transactionDao.markSyncFailed(record.id)
-                    FirebaseSyncScheduler.enqueuePendingSync(
-                        context = context,
-                        publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                    )
-                    transactionRepository.notifyDataChanged()
+                try {
+                    val key = publishResult.getOrNull()
+                    if (publishResult.isSuccess) {
+                        transactionDao.markSynced(record.id, key)
+                        PayHookDiagnosticsLogger.log(
+                            severity = DiagnosticSeverity.INFO,
+                            category = LOG_CATEGORY_SYNC,
+                            message = "Synced payment to shared feed",
+                            correlationId = record.id,
+                        )
+                        transactionRepository.notifyDataChanged()
+                    } else {
+                        val err = publishResult.exceptionOrNull()
+                        Log.w(TAG, "Immediate RTDB publish failed for ${record.id}: ${err?.message}")
+                        transactionDao.markSyncFailed(record.id)
+                        FirebaseSyncScheduler.enqueuePendingSync(
+                            context = context,
+                            publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                            replacePending = true,
+                        )
+                        transactionRepository.notifyDataChanged()
+                    }
+                } finally {
+                    completion.complete(publishResult)
                 }
             }
+        }
+        return completion
+    }
+
+    private fun acquireShortWakeLock(): PowerManager.WakeLock? {
+        return try {
+            val pm = context.getSystemService(PowerManager::class.java) ?: return null
+            pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKELOCK_TAG).apply {
+                setReferenceCounted(false)
+                acquire(WAKELOCK_TIMEOUT_MS)
+            }
+        } catch (e: Exception) {
+            Log.d(TAG, "WakeLock skipped: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
+    private fun releaseWakeLockSafely(wakeLock: PowerManager.WakeLock?) {
+        if (wakeLock == null) return
+        try {
+            if (wakeLock.isHeld) {
+                wakeLock.release()
+            }
+        } catch (_: Exception) {
         }
     }
 }

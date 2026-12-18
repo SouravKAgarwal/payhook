@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.codily.payhook.core.designsystem.ThemeHelper
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.preferences.PreferencesRepository
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -20,6 +22,9 @@ class PayHookApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var preferencesRepository: PreferencesRepository
 
+    @Inject
+    lateinit var ecosystemCoordinator: Lazy<EcosystemCoordinator>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -28,5 +33,8 @@ class PayHookApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         ThemeHelper.applyThemeMode(preferencesRepository.getThemeMode())
+        if (preferencesRepository.isOnboardingComplete()) {
+            ecosystemCoordinator.get().startIfNeeded()
+        }
     }
 }

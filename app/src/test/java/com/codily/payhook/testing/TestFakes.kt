@@ -366,6 +366,7 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
     val publishedBatches = mutableListOf<List<TransactionRecord>>()
     var nextBatchResult: Result<Int>? = null
     var nextPublishResult: Result<String>? = null
+    var publishHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
 
     override fun buildTransactionKey(record: TransactionRecord): String =
         record.firebaseKey ?: "tx_${record.transactionTimestamp}_${record.id}"
@@ -374,6 +375,11 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
         record: TransactionRecord,
         onResult: ((Result<String>) -> Unit)?,
     ) {
+        val handler = publishHandler
+        if (handler != null) {
+            handler.invoke(record) { result -> onResult?.invoke(result) }
+            return
+        }
         val result = nextPublishResult ?: Result.success(buildTransactionKey(record))
         onResult?.invoke(result)
     }
@@ -412,12 +418,20 @@ class FakeAuthRepository(
 
     var ownerSignedIn = ownerAuthenticated
 
+    private val _currentUserUid = MutableStateFlow(
+        if (ownerAuthenticated) ownerUid else "anon-uid",
+    )
+    override val currentUserUidFlow: StateFlow<String?> = _currentUserUid.asStateFlow()
+
     override fun isOwnerAuthenticated(): Boolean = ownerSignedIn
     override fun currentOwnerEmail(): String? = if (ownerSignedIn) ownerEmail else null
-    override fun currentUserUid(): String? = if (ownerSignedIn) _activeOwnerUid.value else "anon-uid"
+    override fun currentUserUid(): String? = if (ownerSignedIn) _activeOwnerUid.value else _currentUserUid.value
     override fun getActiveEcosystemOwnerUid(): String? = _activeOwnerUid.value
-    override fun refreshSession() = Unit
+    override fun refreshSession() {
+        _currentUserUid.value = currentUserUid()
+    }
     override fun ensureViewerSignedIn(onReady: (Boolean) -> Unit) = onReady(true)
+    override suspend fun awaitViewerSignedIn(): Boolean = true
 
     override fun signInOwner(
         email: String,
@@ -427,12 +441,14 @@ class FakeAuthRepository(
     ) {
         ownerSignedIn = true
         _activeOwnerUid.value = "owner-uid-1"
+        _currentUserUid.value = "owner-uid-1"
         onResult(Result.success(email))
     }
 
     override fun signOutOwner(onComplete: () -> Unit) {
         ownerSignedIn = false
         _activeOwnerUid.value = null
+        _currentUserUid.value = "anon-uid"
         onComplete()
     }
 

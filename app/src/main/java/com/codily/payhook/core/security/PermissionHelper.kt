@@ -16,6 +16,7 @@ import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.codily.payhook.KeepAliveService
 import com.codily.payhook.R
+import com.codily.payhook.domain.preferences.PreferencesRepository
 import java.io.File
 
 object PermissionHelper {
@@ -96,6 +97,16 @@ object PermissionHelper {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+    }
+
+    fun shouldRunKeepAliveService(
+        context: Context,
+        preferencesRepository: PreferencesRepository,
+    ): Boolean {
+        return preferencesRepository.isPairedViewerDevice() ||
+            (preferencesRepository.canListenForPayments() &&
+                !preferencesRepository.isListenerPaused() &&
+                isNotificationAccessGranted(context))
     }
 
     fun startKeepAliveServiceSafely(context: Context) {

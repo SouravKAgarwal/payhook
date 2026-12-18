@@ -22,7 +22,7 @@ object TransactionMerger {
         val merged = ArrayList<DisplayTransaction>(localRecords.size + sharedItems.size)
         val seenKeys = HashSet<String>(localRecords.size * 3)
         val seenUtrs = HashSet<String>(localRecords.size * 2)
-        val localFingerprints = ArrayList<DisplayTransaction>(localRecords.size)
+        val localByDeviceAndAmount = HashMap<Pair<String, Long>, MutableList<DisplayTransaction>>(localRecords.size)
 
         for (tx in localRecords) {
             val resolvedDeviceId = tx.deviceId?.takeIf { it.isNotBlank() } ?: currentDeviceId
@@ -46,7 +46,11 @@ object TransactionMerger {
                 notificationText = tx.notificationText,
             )
             merged.add(display)
-            localFingerprints.add(display)
+            if (tx.amountMinor > 0L) {
+                localByDeviceAndAmount
+                    .getOrPut(resolvedDeviceId to tx.amountMinor) { mutableListOf() }
+                    .add(display)
+            }
 
             val safeDevKey = resolvedDeviceId.replace(UNSAFE_KEY_CHARS_REGEX, "_").take(32)
             tx.firebaseKey?.takeIf { it.isNotBlank() }?.let { seenKeys.add(it) }
@@ -65,16 +69,18 @@ object TransactionMerger {
             val normUtr = item.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
             if ((normUtr != null) && (normUtr in seenUtrs)) continue
 
-            val matchesLocalFingerprint = localFingerprints.any { local ->
-                val sameDevice = !local.deviceId.isNullOrBlank() &&
-                    !item.deviceId.isNullOrBlank() &&
-                    (local.deviceId == item.deviceId)
-                val sameAmount = (local.amountMinor > 0L) && (local.amountMinor == item.amountMinor)
+            val itemDeviceId = item.deviceId?.takeIf { it.isNotBlank() }
+            val candidates = if ((itemDeviceId != null) && (item.amountMinor > 0L)) {
+                localByDeviceAndAmount[itemDeviceId to item.amountMinor].orEmpty()
+            } else {
+                emptyList()
+            }
+            val matchesLocalFingerprint = candidates.any { local ->
                 val closeTimestamp = abs(local.createdAt - item.createdAt) <= 5_000L
                 val localUtr = local.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
                 val utrCompatible = (localUtr == null) || (normUtr == null) || localUtr.equals(normUtr, ignoreCase = true)
                 val senderCompatible = SmsMatcherRules.areSendersCompatible(local.senderName, item.senderName)
-                sameDevice && sameAmount && closeTimestamp && utrCompatible && senderCompatible
+                closeTimestamp && utrCompatible && senderCompatible
             }
             if (matchesLocalFingerprint) continue
 

@@ -7,6 +7,8 @@ import com.codily.payhook.core.logging.DiagnosticSeverity
 import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.capture.PaymentAlertNotifier
+import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.sync.FirebaseSyncScheduler
 import com.codily.payhook.di.ApplicationScope
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.capture.TransactionMerger
@@ -51,6 +53,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
     private val appUpdateRepository: AppUpdateRepository,
     private val alertNotifier: PaymentAlertNotifier,
+    private val firebaseClients: FirebaseClients,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : EcosystemCoordinator {
 
@@ -88,6 +91,14 @@ class DefaultEcosystemCoordinator @Inject constructor(
     override fun startIfNeeded() {
         if (!started.compareAndSet(false, true)) return
 
+        alertNotifier.warmUpTtsIfEnabled()
+        setOnline(NetworkMonitor.isNetworkAvailable(context))
+        NetworkMonitor.registerInternetCallback(
+            context = context,
+            onAvailable = { setOnline(isOnline = true) },
+            onLost = { setOnline(NetworkMonitor.isNetworkAvailable(context)) },
+        )
+
         appScope.launch {
             transactionRepository.pruneOldTransactions(TransactionRetentionPolicy.DEFAULT_DAYS)
             performLocalReload()
@@ -113,7 +124,11 @@ class DefaultEcosystemCoordinator @Inject constructor(
 
         appScope.launch {
             sharedTransactionRepository.observeSharedTransactions().collect { items ->
-                alertNotifier.onSharedFeedUpdated(items)
+                if (!authRepository.getActiveEcosystemOwnerUid().isNullOrBlank() &&
+                    !authRepository.currentUserUid().isNullOrBlank()
+                ) {
+                    alertNotifier.onSharedFeedUpdated(items)
+                }
                 if (items.isNotEmpty()) {
                     PayHookDiagnosticsLogger.log(
                         DiagnosticSeverity.INFO,
@@ -234,11 +249,23 @@ class DefaultEcosystemCoordinator @Inject constructor(
         _snapshot.update { current ->
             current.copy(permissions = current.permissions.copy(isOnline = isOnline))
         }
-        if (!wasOnline && isOnline && (_snapshot.value.availableUpdate == null)) {
-            appScope.launch {
-                val info = appUpdateRepository.checkForUpdateViaRest(force = false)
-                if (info != null) {
-                    _snapshot.update { current -> current.copy(availableUpdate = info) }
+        if (isOnline) {
+            firebaseClients.ensureOnline()
+        }
+        if (!wasOnline && isOnline) {
+            if (preferencesRepository.isSharedFeedPublishEnabled()) {
+                FirebaseSyncScheduler.enqueuePendingSync(
+                    context = context,
+                    publishEnabled = true,
+                    replacePending = true,
+                )
+            }
+            if (_snapshot.value.availableUpdate == null) {
+                appScope.launch {
+                    val info = appUpdateRepository.checkForUpdateViaRest(force = false)
+                    if (info != null) {
+                        _snapshot.update { current -> current.copy(availableUpdate = info) }
+                    }
                 }
             }
         }
@@ -251,6 +278,14 @@ class DefaultEcosystemCoordinator @Inject constructor(
     }
 
     override fun refreshAll() {
+        if (NetworkMonitor.isNetworkAvailable(context)) {
+            firebaseClients.ensureOnline()
+            FirebaseSyncScheduler.enqueuePendingSync(
+                context = context,
+                publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                replacePending = false,
+            )
+        }
         registerOrUpdateCurrentDevice()
         reloadLocalAndConfig()
         appScope.launch {

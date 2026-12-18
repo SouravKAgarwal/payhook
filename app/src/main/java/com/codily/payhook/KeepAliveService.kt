@@ -15,7 +15,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.codily.payhook.core.security.PermissionHelper
+import com.codily.payhook.data.sync.FirebaseSyncScheduler
 import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.TransactionRetentionPolicy
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
@@ -31,8 +33,8 @@ import javax.inject.Inject
 import kotlin.time.Duration.Companion.hours
 
 /**
- * Persistent foreground service keeping notification capture active while maintaining
- * scheduled retention cleanup of local transaction records.
+ * Persistent foreground service keeping notification capture and ecosystem RTDB sync active
+ * while maintaining scheduled retention cleanup of local transaction records.
  */
 @AndroidEntryPoint
 class KeepAliveService : Service() {
@@ -41,6 +43,11 @@ class KeepAliveService : Service() {
         private const val TAG = "KeepAliveService"
         private const val CHANNEL_ID = "payhook_keepalive"
         private const val NOTIFICATION_ID = 1001
+
+        internal fun shouldStayActive(preferencesRepository: PreferencesRepository): Boolean {
+            return preferencesRepository.isPairedViewerDevice() ||
+                (preferencesRepository.canListenForPayments() && !preferencesRepository.isListenerPaused())
+        }
     }
 
     @Inject
@@ -48,6 +55,9 @@ class KeepAliveService : Service() {
 
     @Inject
     lateinit var transactionRepository: TransactionRepository
+
+    @Inject
+    lateinit var ecosystemCoordinator: EcosystemCoordinator
 
     @Inject
     @IoDispatcher
@@ -83,13 +93,21 @@ class KeepAliveService : Service() {
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
 
-        if (!preferencesRepository.canListenForPayments() || preferencesRepository.isListenerPaused()) {
+        if (!shouldStayActive(preferencesRepository)) {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        if (PermissionHelper.isNotificationAccessGranted(this)) {
+        ecosystemCoordinator.startIfNeeded()
+        FirebaseSyncScheduler.enqueuePendingSync(
+            context = this,
+            publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+        )
+
+        if (preferencesRepository.canListenForPayments() &&
+            PermissionHelper.isNotificationAccessGranted(this)
+        ) {
             try {
                 NotificationListenerService.requestRebind(
                     ComponentName(this, PaytmNotificationListener::class.java),

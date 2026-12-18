@@ -484,20 +484,14 @@ class OnboardingActivity : AppCompatActivity() {
             R.string.btn_fix
         )
 
-        if (notifGranted &&
-            preferencesRepository.canListenForPayments() &&
-            !preferencesRepository.isListenerPaused()
-        ) {
+        if (PermissionHelper.shouldRunKeepAliveService(this, preferencesRepository)) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }
     }
 
     private fun completeOnboardingAndOpenDashboard() {
         preferencesRepository.setOnboardingComplete(complete = true)
-        if (PermissionHelper.isNotificationAccessGranted(this) &&
-            preferencesRepository.canListenForPayments() &&
-            !preferencesRepository.isListenerPaused()
-        ) {
+        if (PermissionHelper.shouldRunKeepAliveService(this, preferencesRepository)) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }
         val intent = Intent(this, MainActivity::class.java).apply {

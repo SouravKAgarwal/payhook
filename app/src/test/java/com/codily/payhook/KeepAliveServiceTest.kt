@@ -56,7 +56,7 @@ class KeepAliveServiceTest {
     }
 
     @Test
-    fun `onStartCommand calls startForeground before stopping for viewer role`() {
+    fun `onStartCommand stays in foreground and returns START_STICKY for viewer role`() {
         val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
         SecurePreferencesStore(app).apply {
             setListenerPaused(false)
@@ -71,16 +71,16 @@ class KeepAliveServiceTest {
 
             val result = service.onStartCommand(Intent(app, KeepAliveService::class.java), 0, 1)
 
-            assertEquals(Service.START_NOT_STICKY, result)
+            assertEquals(Service.START_STICKY, result)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 assertEquals(
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
                     service.foregroundServiceType,
                 )
             }
-            assertTrue(shadow.isForegroundStopped)
-            assertTrue(shadow.notificationShouldRemoved)
-            assertTrue(shadow.isStoppedBySelf)
+            assertNotNull(shadow.lastForegroundNotification)
+            assertFalse(shadow.isForegroundStopped)
+            assertFalse(shadow.isStoppedBySelf)
         } finally {
             controller.destroy()
         }
@@ -169,6 +169,27 @@ class KeepAliveServiceTest {
             val stops = awaitKeepAliveStops(shadowApp)
             assertEquals(0, drainKeepAliveStarts(shadowApp).size)
             assertEquals(1, stops.size)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `MainActivity starts KeepAliveService for paired viewer role`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            setOnboardingComplete(true)
+            setListenerPaused(false)
+            setPairedDeviceRole("VIEWER")
+            setPairedOwnerUid("owner-1")
+        }
+        val shadowApp = Shadows.shadowOf(app)
+        drainKeepAliveStarts(shadowApp)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, drainKeepAliveStarts(shadowApp).size)
         } finally {
             controller.pause().stop().destroy()
         }

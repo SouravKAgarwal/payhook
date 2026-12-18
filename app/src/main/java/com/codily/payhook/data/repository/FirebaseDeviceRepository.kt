@@ -18,13 +18,18 @@ import com.google.firebase.database.ValueEventListener
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 
 @Singleton
 class FirebaseDeviceRepository @Inject constructor(
@@ -249,8 +254,13 @@ class FirebaseDeviceRepository @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeDevices(): Flow<List<ConnectedDeviceItem>> {
-        return authRepository.activeOwnerUid.flatMapLatest { ownerUid ->
-            if (ownerUid.isNullOrBlank()) {
+        return combine(
+            authRepository.activeOwnerUid,
+            authRepository.currentUserUidFlow,
+        ) { ownerUid, authUid ->
+            ownerUid to authUid
+        }.distinctUntilChanged().flatMapLatest { (ownerUid, authUid) ->
+            if (ownerUid.isNullOrBlank() || authUid.isNullOrBlank()) {
                 return@flatMapLatest flowOf(emptyList())
             }
             val root = firebaseClients.databaseRefOrNull()
@@ -285,7 +295,7 @@ class FirebaseDeviceRepository @Inject constructor(
                         }
 
                         override fun onCancelled(error: DatabaseError) {
-                            trySend(emptyList())
+                            close(error.toException())
                         }
                     }
                     query.addValueEventListener(listener)
@@ -315,12 +325,16 @@ class FirebaseDeviceRepository @Inject constructor(
                         }
 
                         override fun onCancelled(error: DatabaseError) {
-                            trySend(emptyList())
+                            close(error.toException())
                         }
                     }
                     query.addValueEventListener(listener)
                     awaitClose { query.removeEventListener(listener) }
                 }
+            }.retryWhen { _, attempt ->
+                val backoffMs = (1_000L shl attempt.toInt().coerceAtMost(4)).coerceAtMost(15_000L)
+                delay(backoffMs.milliseconds)
+                true
             }
         }
     }

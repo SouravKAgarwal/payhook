@@ -5,7 +5,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,7 +28,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.codily.payhook.core.common.Formatters
-import com.codily.payhook.core.common.NetworkMonitor
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.core.security.SecurityRedactor
 import com.codily.payhook.core.sharing.TransactionLogExporter
@@ -142,7 +140,6 @@ class MainActivity : AppCompatActivity() {
     private var currentTabId: Int = R.id.nav_home
     private var activePermissionsDialog: AlertDialog? = null
     private var activePermissionsBinding: IncludeSettingsPermissionsBinding? = null
-    private var networkHandle: Pair<ConnectivityManager, ConnectivityManager.NetworkCallback>? = null
     private var lastKeepAliveActive: Boolean? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
@@ -203,10 +200,8 @@ class MainActivity : AppCompatActivity() {
             val readGranted = results[Manifest.permission.READ_SMS] == true
             if (receiveGranted && readGranted) {
                 ecosystemCoordinator.refreshIdentityAndPermissions()
-                if (preferencesRepository.canListenForPayments() &&
-                    !preferencesRepository.isListenerPaused() &&
-                    PermissionHelper.isNotificationAccessGranted(this) &&
-                    lastKeepAliveActive != true
+                if (PermissionHelper.shouldRunKeepAliveService(this, preferencesRepository) &&
+                    (lastKeepAliveActive != true)
                 ) {
                     lastKeepAliveActive = true
                     PermissionHelper.startKeepAliveServiceSafely(this)
@@ -269,7 +264,6 @@ class MainActivity : AppCompatActivity() {
         requestPostNotificationPermissionIfNeeded()
         lifecycleScope.launch { appUpdateRepository.cleanupOldApks() }
         showInitialLoadingStates()
-        registerNetworkMonitor()
 
         ecosystemCoordinator.startIfNeeded()
         observeViewModels()
@@ -282,7 +276,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        unregisterNetworkMonitor()
         activePermissionsDialog?.dismiss()
         activePermissionsDialog = null
         activePermissionsBinding = null
@@ -514,7 +507,8 @@ class MainActivity : AppCompatActivity() {
             lockController.enforceIfEnabled(prefsLoaded = true)
         }
 
-        val shouldRunKeepAlive = state.canListen && state.notifGranted && state.isListenerEnabled
+        val shouldRunKeepAlive = state.isViewer ||
+            (state.canListen && state.notifGranted && state.isListenerEnabled)
         if (lastKeepAliveActive != shouldRunKeepAlive) {
             lastKeepAliveActive = shouldRunKeepAlive
             if (shouldRunKeepAlive) {
@@ -905,33 +899,6 @@ class MainActivity : AppCompatActivity() {
     private fun showInitialLoadingStates() {
         homeController.showLoading()
         transactionsController.showLoading()
-    }
-
-    private fun registerNetworkMonitor() {
-        ecosystemCoordinator.setOnline(NetworkMonitor.isNetworkAvailable(this))
-        networkHandle = NetworkMonitor.registerInternetCallback(
-            context = this,
-            onAvailable = {
-                runOnUiThread {
-                    if (!isDestroyed && !isFinishing) {
-                        ecosystemCoordinator.setOnline(true)
-                    }
-                }
-            },
-            onLost = {
-                runOnUiThread {
-                    if (!isDestroyed && !isFinishing) {
-                        ecosystemCoordinator.setOnline(NetworkMonitor.isNetworkAvailable(this))
-                    }
-                }
-            },
-        )
-    }
-
-    private fun unregisterNetworkMonitor() {
-        val handle = networkHandle ?: return
-        NetworkMonitor.unregisterCallback(handle.first, handle.second)
-        networkHandle = null
     }
 
     private fun showTransactionSheet(tx: DisplayTransaction) {

@@ -33,6 +33,7 @@ data class SettingsUiState(
     val isOwner: Boolean = false,
     val ownerEmail: String? = null,
     val isPairedUser: Boolean = false,
+    val isViewer: Boolean = false,
     val deviceCount: Int = 1,
     val appVersionLabel: String = "",
 )
@@ -72,6 +73,7 @@ class SettingsViewModel @Inject constructor(
             isOwner = snap.isOwner,
             ownerEmail = snap.ownerEmail,
             isPairedUser = snap.isPairedUser,
+            isViewer = snap.isViewer,
             deviceCount = snap.deviceCount,
             appVersionLabel = cachedVersionLabel,
         )

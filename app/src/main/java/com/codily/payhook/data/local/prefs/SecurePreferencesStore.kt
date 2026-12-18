@@ -50,8 +50,42 @@ class SecurePreferencesStore @Inject constructor(
     }
 
     private val appContext: Context = context.applicationContext
+    private val prefsChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            null -> {
+                cachedDeviceId = null
+                cachedDeviceName = null
+                cachedPairedRole = null
+                cachedPairedOwnerUid = null
+                cachedThemeMode = null
+                cachedListenerPaused = null
+                cachedBankSmsEnabled = null
+                cachedAntiSpoofEnabled = null
+                cachedSharedPublishEnabled = null
+                cachedPaymentAlertsEnabled = null
+                cachedSoundboxEnabled = null
+                cachedBiometricLockEnabled = null
+                cachedOnboardingComplete = null
+            }
+            KEY_DEVICE_ID -> cachedDeviceId = null
+            KEY_DEVICE_NAME -> cachedDeviceName = null
+            KEY_PAIRED_ROLE -> cachedPairedRole = null
+            KEY_PAIRED_OWNER_UID -> cachedPairedOwnerUid = null
+            KEY_THEME_MODE -> cachedThemeMode = null
+            KEY_LISTENER_PAUSED -> cachedListenerPaused = null
+            KEY_BANK_SMS_ENABLED -> cachedBankSmsEnabled = null
+            KEY_SMS_ANTI_SPOOF -> cachedAntiSpoofEnabled = null
+            KEY_SHARED_FEED_PUBLISH -> cachedSharedPublishEnabled = null
+            KEY_PAYMENT_ALERTS_ENABLED -> cachedPaymentAlertsEnabled = null
+            KEY_SOUNDBOX_ENABLED -> cachedSoundboxEnabled = null
+            KEY_BIOMETRIC_LOCK -> cachedBiometricLockEnabled = null
+            KEY_ONBOARDING_COMPLETE -> cachedOnboardingComplete = null
+        }
+    }
     private val prefs: SharedPreferences by lazy {
-        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).also {
+            it.registerOnSharedPreferenceChangeListener(prefsChangeListener)
+        }
     }
 
     @Volatile

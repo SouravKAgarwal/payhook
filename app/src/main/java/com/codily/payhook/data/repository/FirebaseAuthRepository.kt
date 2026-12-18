@@ -8,8 +8,10 @@ import com.codily.payhook.domain.preferences.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
 
 @Singleton
 class FirebaseAuthRepository @Inject constructor(
@@ -24,6 +26,18 @@ class FirebaseAuthRepository @Inject constructor(
 
     private val _activeOwnerUid = MutableStateFlow(computeActiveEcosystemOwnerUid())
     override val activeOwnerUid: StateFlow<String?> = _activeOwnerUid.asStateFlow()
+
+    private val _currentUserUid = MutableStateFlow(currentUserUid())
+    override val currentUserUidFlow: StateFlow<String?> = _currentUserUid.asStateFlow()
+
+    init {
+        try {
+            firebaseClients.authOrNull()?.addAuthStateListener {
+                refreshSession()
+            }
+        } catch (_: Exception) {
+        }
+    }
 
     override fun isOwnerAuthenticated(): Boolean {
         val user = firebaseClients.authOrNull()?.currentUser ?: return false
@@ -43,6 +57,7 @@ class FirebaseAuthRepository @Inject constructor(
 
     override fun refreshSession() {
         _activeOwnerUid.value = computeActiveEcosystemOwnerUid()
+        _currentUserUid.value = currentUserUid()
     }
 
     private fun computeActiveEcosystemOwnerUid(): String? {
@@ -73,6 +88,14 @@ class FirebaseAuthRepository @Inject constructor(
                 Log.w(TAG, "Anonymous sign-in failed: ${e.javaClass.simpleName}")
                 onReady(false)
             }
+    }
+
+    override suspend fun awaitViewerSignedIn(): Boolean = suspendCancellableCoroutine { cont ->
+        ensureViewerSignedIn { ready ->
+            if (cont.isActive) {
+                cont.resume(ready)
+            }
+        }
     }
 
     override fun signInOwner(

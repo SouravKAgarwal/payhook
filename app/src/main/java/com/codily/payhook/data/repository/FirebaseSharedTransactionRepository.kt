@@ -3,6 +3,7 @@ package com.codily.payhook.data.repository
 import android.util.Log
 import com.codily.payhook.data.remote.FirebaseClients
 import com.codily.payhook.data.remote.FirebaseSchema
+import com.codily.payhook.di.DefaultDispatcher
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionRecord
@@ -11,21 +12,37 @@ import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 
 @Singleton
 class FirebaseSharedTransactionRepository @Inject constructor(
     private val firebaseClients: FirebaseClients,
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
+    @DefaultDispatcher private val computeDispatcher: CoroutineDispatcher,
 ) : SharedTransactionRepository {
+
+    constructor(
+        firebaseClients: FirebaseClients,
+        authRepository: AuthRepository,
+        preferencesRepository: PreferencesRepository,
+    ) : this(firebaseClients, authRepository, preferencesRepository, Dispatchers.Default)
 
     companion object {
         private const val TAG = "SharedTxRepo"
@@ -42,19 +59,58 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         record: TransactionRecord,
         onResult: ((Result<String>) -> Unit)?,
     ) {
-        if (!preferencesRepository.isSharedFeedPublishEnabled()) return
-        val user = firebaseClients.authOrNull()?.currentUser ?: return
-        val canPublish = !user.isAnonymous || preferencesRepository.isPairedRelayDevice()
-        if (!canPublish) return
-        val ownerUid = authRepository.getActiveEcosystemOwnerUid() ?: return
-        val root = firebaseClients.databaseRefOrNull() ?: return
+        publishInternal(record = record, allowAuthBootstrap = true, onResult = onResult)
+    }
 
+    private fun publishInternal(
+        record: TransactionRecord,
+        allowAuthBootstrap: Boolean,
+        onResult: ((Result<String>) -> Unit)?,
+    ) {
+        if (!preferencesRepository.isSharedFeedPublishEnabled()) return
         val payload = FirebaseSchema.buildTransactionPayloadMap(
             record = record,
-            ownerUid = ownerUid,
+            ownerUid = authRepository.getActiveEcosystemOwnerUid() ?: run {
+                onResult?.invoke(Result.failure(IllegalStateException("Store ecosystem unavailable")))
+                return
+            },
             fallbackDeviceId = preferencesRepository.getDeviceId(),
             fallbackDeviceName = preferencesRepository.getDeviceName(),
         ) ?: return
+
+        val user = firebaseClients.authOrNull()?.currentUser
+        if (user == null) {
+            if (allowAuthBootstrap && preferencesRepository.isPairedRelayDevice()) {
+                authRepository.ensureViewerSignedIn { ready ->
+                    if (ready) {
+                        publishInternal(record = record, allowAuthBootstrap = false, onResult = onResult)
+                    } else {
+                        onResult?.invoke(Result.failure(IllegalStateException("Relay authentication failed")))
+                    }
+                }
+            } else {
+                onResult?.invoke(Result.failure(IllegalStateException("Device authentication unavailable")))
+            }
+            return
+        }
+
+        val canPublish = !user.isAnonymous || preferencesRepository.isPairedRelayDevice()
+        if (!canPublish) {
+            onResult?.invoke(Result.failure(IllegalStateException("Device publishing not authorized")))
+            return
+        }
+        val ownerUid = authRepository.getActiveEcosystemOwnerUid()
+        if (ownerUid.isNullOrBlank()) {
+            onResult?.invoke(Result.failure(IllegalStateException("Store ecosystem unavailable")))
+            return
+        }
+        val root = firebaseClients.databaseRefOrNull()
+        if (root == null) {
+            onResult?.invoke(Result.failure(IllegalStateException("Firebase Database unavailable")))
+            return
+        }
+
+        firebaseClients.ensureOnline()
         val key = buildTransactionKey(record)
         FirebaseSchema.ecosystemRef(root, ownerUid)
             .child(FirebaseSchema.NODE_TRANSACTIONS)
@@ -109,6 +165,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             return
         }
 
+        firebaseClients.ensureOnline()
         root.updateChildren(updates)
             .addOnSuccessListener { onResult(Result.success(updates.size)) }
             .addOnFailureListener { e -> onResult(Result.failure(e)) }
@@ -166,8 +223,13 @@ class FirebaseSharedTransactionRepository @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeSharedTransactions(): Flow<List<SharedTransactionItem>> {
-        return authRepository.activeOwnerUid.flatMapLatest { ownerUid ->
-            if (ownerUid.isNullOrBlank()) {
+        return combine(
+            authRepository.activeOwnerUid,
+            authRepository.currentUserUidFlow,
+        ) { ownerUid, authUid ->
+            ownerUid to authUid
+        }.distinctUntilChanged().flatMapLatest { (ownerUid, authUid) ->
+            if (ownerUid.isNullOrBlank() || authUid.isNullOrBlank()) {
                 return@flatMapLatest flowOf(emptyList())
             }
             val root = firebaseClients.databaseRefOrNull()
@@ -178,25 +240,36 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                     .child(FirebaseSchema.NODE_TRANSACTIONS)
                     .orderByChild("createdAt")
                     .limitToLast(100)
+                query.keepSynced(true)
 
                 val listener = object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
-                        val list = mutableListOf<SharedTransactionItem>()
-                        for (child in snapshot.children) {
-                            FirebaseSchema.parseSharedTransactionSnapshot(child)?.let { item ->
-                                list.add(item)
-                            }
-                        }
-                        list.sortByDescending { item -> item.createdAt }
-                        trySend(list)
+                        trySend(snapshot)
                     }
 
                     override fun onCancelled(error: DatabaseError) {
-                        trySend(emptyList())
+                        Log.w(TAG, "Shared transactions listener cancelled: ${error.message}")
+                        close(error.toException())
                     }
                 }
                 query.addValueEventListener(listener)
-                awaitClose { query.removeEventListener(listener) }
+                awaitClose {
+                    query.removeEventListener(listener)
+                    query.keepSynced(false)
+                }
+            }.map { snapshot ->
+                val list = mutableListOf<SharedTransactionItem>()
+                for (child in snapshot.children) {
+                    FirebaseSchema.parseSharedTransactionSnapshot(child)?.let { item ->
+                        list.add(item)
+                    }
+                }
+                list.sortByDescending { item -> item.createdAt }
+                list.toList()
+            }.flowOn(computeDispatcher).retryWhen { _, attempt ->
+                val backoffMs = (1_000L shl attempt.toInt().coerceAtMost(4)).coerceAtMost(15_000L)
+                delay(backoffMs.milliseconds)
+                true
             }
         }
     }
