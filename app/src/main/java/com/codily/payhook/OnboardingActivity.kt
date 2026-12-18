@@ -484,7 +484,10 @@ class OnboardingActivity : AppCompatActivity() {
             R.string.btn_fix
         )
 
-        if (notifGranted && preferencesRepository.canListenForPayments()) {
+        if (notifGranted &&
+            preferencesRepository.canListenForPayments() &&
+            !preferencesRepository.isListenerPaused()
+        ) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }
     }
@@ -492,7 +495,8 @@ class OnboardingActivity : AppCompatActivity() {
     private fun completeOnboardingAndOpenDashboard() {
         preferencesRepository.setOnboardingComplete(complete = true)
         if (PermissionHelper.isNotificationAccessGranted(this) &&
-            preferencesRepository.canListenForPayments()
+            preferencesRepository.canListenForPayments() &&
+            !preferencesRepository.isListenerPaused()
         ) {
             PermissionHelper.startKeepAliveServiceSafely(this)
         }

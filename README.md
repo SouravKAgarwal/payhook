@@ -1,42 +1,89 @@
 # PayHook
 
-PayHook is a native Android application (Kotlin, XML, ViewBinding, Material 3, Hilt) for **UPI QR payment collection** and **payment-notification management**, backed by Firebase Authentication and Firebase Realtime Database (RTDB).
+**PayHook** is a native Android application for **UPI QR payment collection** and **real-time payment alert management**, synchronized across multi-device store setups directly via Firebase Authentication and Firebase Realtime Database (RTDB)—with no Cloud Functions or custom backend server required.
 
-## What PayHook Does
+---
 
-1. **Collect (UPI QR Generator):** Configure a local merchant profile (`upi_id`, `payee_name`, optional default note), switch between **Open amount** and **Fixed amount** (validated with `BigDecimal`, up to `₹1,00,000.00`; fixed amounts stay on that device), preview high-contrast ZXing QR codes, share the merchant QR with connected devices, share payment cards as PNGs via `FileProvider`, or save them to the device gallery (`MediaStore` on Android 10+). QR generation never creates a transaction record or marks a payment received.
-2. **Real-Time Payment Capture & SMS Enrichment:** Listens for incoming payment notifications from supported UPI apps (`PaytmNotificationListener`) and enriches records with 12-digit UTR/RRN references from verified bank credit SMS (`SmsReceiver`, `SmsUtrMatcher`). Ambiguous notifications are flagged as `UNMATCHED` instead of being auto-merged.
-3. **Home & Activity:** Displays today's captured amount (`amount_minor` paise integer arithmetic), quick actions (`My QR`, `Activity`, `Devices`, `Export`), search, date/app/status filters, CSV/JSON export, and separated `capture_status` / `sync_status` transaction details.
-4. **Device Ecosystem & Instant Pairing:** Syncs transactions and connected devices across an owner's ecosystem using Firebase Auth + RTDB security rules—no Cloud Functions, webhooks, or Node.js backend required.
+## Core Capabilities
 
-## Tech Stack
+1. **Collect (UPI QR Generator & Sharing)**
+   - Configure a local merchant profile (`upi_id`, `payee_name`, optional default note) manually, by pasting a `upi://pay?...` link, by scanning a QR with ML Kit Code Scanner, or by importing an existing QR image/poster (`UpiQrImageDecoder`).
+   - Switch between **Open amount** (`mam=0.01`, preserving original NPCI signatures on unmodified uploaded QRs) and **Fixed amount** (validated strictly with `BigDecimal` up to `₹1,00,000.00`, max 2 decimal places).
+   - Tap the QR for a fullscreen preview, share a branded `960×1220` PNG payment card via Android Sharesheet (`QrShareManager` + `FileProvider`), and publish the **amount-free merchant QR** from an Admin/Owner phone to all connected `RELAY` and `VIEWER` devices (while allowing local temporary amount overrides per device).
+   - Generating, importing, or displaying a QR code **never** writes a transaction or marks a payment received.
 
-- **Android:** `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37`
-- **UI:** XML layouts, ViewBinding, Material 3 (`DayNight` light/dark/system themes)
-- **Architecture & DI:** MVVM (`HomeViewModel`, `ActivityViewModel`, `QrViewModel`, `DevicesViewModel`, `SettingsViewModel`), UI controllers, repositories, Hilt (`@HiltAndroidApp`, `@HiltWorker`)
-- **Local Persistence:** SQLite (`payhook.db`, version 8)
-- **Cloud Backend:** Firebase Auth (Email/Password for Owner, Anonymous Auth for joined devices) + Firebase RTDB (`database.rules.json`)
-- **Background Work:** `KeepAliveService` (`specialUse` foreground service), `BootReceiver`, and `FirebaseSyncWorker` (`WorkManager`)
-- **QR & Scanning:** ZXing Core (`3.5.4`) for generation, Google ML Kit Code Scanner (`16.1.0`) for invitation scanning
-- **Security:** `BiometricLockController`, private `SharedPreferences` via `SecurePrefs` + biometric app lock, SHA-256 hashed 130-bit pairing invitations
+2. **Real-Time Payment Capture & SMS UTR Enrichment**
+   - `PaytmNotificationListener` captures incoming credit alerts from Paytm, Paytm for Business, PhonePe, PhonePe Business, Google Pay, Google Pay for Business, BharatPe, BharatPe Merchant, and BHIM.
+   - `SmsReceiver` (running asynchronously inside `goAsync()` with an 8-second timeout) and `SmsEnrichmentCoordinator` validate bank SMS sender headers against Indian DLT anti-spoofing rules (`SmsMatcherRules`), extract 12-digit UTR/RRN numbers, and enrich matching UPI transactions in-place inside SQLite (`TransactionDao`).
+   - When multiple candidate records could match an incoming SMS or notification, the incoming record is inserted separately with `UNMATCHED` (`Needs review`) status rather than falsely merged into an existing row, and distinct UTRs are never collapsed even when amount and sender match.
+   - `PaymentAlertNotifier` raises high-priority payment notifications and optional spoken Indian-numbering-scale TTS announcements (*Soundbox* mode).
+
+3. **Home Dashboard, Activity & Export**
+   - **Home:** Time-of-day device greeting, today's matched total (`amount_minor` paise integer arithmetic), quick actions (**My QR**, **Activity**, **Devices**, **Export** for CSV/JSON export via `TransactionLogExporter`), 5 most recent payments, setup readiness banner, and in-app update banner.
+   - **Activity:** Debounced search (`250 ms`), Date (`All dates`, `Today`, `Last 7 days`, `Last 30 days`) and Device filter bottom sheet, date-grouped transaction list with relative subtitles (`Today` / `Yesterday` / `dd MMM yyyy · hh:mm a`), and detailed inspection sheet (`TransactionDetailSheet`) separating **Detected via** (`capture_status`) from **Cloud backup** (`sync_status`). CSV/JSON export is also accessible in **Settings**.
+
+4. **Multi-Device Ecosystem & Serverless Updates**
+   - **Instant Pairing:** Owners generate 130-bit Base32 invitations (`PHK-...`) stored exclusively as SHA-256 hashes with a 5-minute TTL (`PairingTokenCodec`, `FirebasePairingRepository`) and claimed atomically by `RELAY` or `VIEWER` devices via QR scan or manual code entry.
+   - **Resilient Cloud Sync:** `FirebaseSyncWorker` (`@HiltWorker`) and `FirebaseSyncScheduler` flush queued `SYNC_PENDING` / `SYNC_FAILED` transactions in batches when connectivity returns.
+   - **Self-Hosted APK Updates:** `DefaultAppUpdateRepository` observes `app_config/update` via RTDB (with a cooldown-guarded OkHttp REST fallback), verifies downloaded APKs by SHA-256, and hands off installation via `FileProvider`.
+
+---
+
+## Technology Stack
+
+| Layer | Technology / Version |
+| --- | --- |
+| **Platform** | Android `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37` |
+| **Language & Build** | Kotlin `2.5.0` (`KOTLIN_2_4`), Gradle `9.9.3`, AGP `9.5.3`, KSP `2.3.15`, Java `11` bytecode (JDK `25` in CI) |
+| **UI** | XML Layouts, ViewBinding, Material 3 (`1.14.0`) with `DayNight` System/Light/Dark themes |
+| **Architecture & DI** | Layered MVVM (`di/`, `core/`, `domain/`, `data/`, `features/`), Hilt `2.61`, Coroutines `1.11.0`, Lifecycle `2.11.1` |
+| **Local Persistence** | SQLite (`payhook.db`, `DB_VERSION = 9`, WAL mode) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
+| **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password + Anonymous, Firebase Realtime Database + `database.rules.json`) |
+| **Background & Networking** | WorkManager `2.12.0` (`androidx.hilt:hilt-work` `1.4.0`), `KeepAliveService` (`specialUse`), `BootReceiver`, OkHttp `5.5.1` |
+| **QR & Security** | ZXing Core `3.5.4`, ML Kit Code Scanner `16.1.0`, AndroidX Biometric `1.4.0`, `FLAG_SECURE`, SHA-256 hashed pairing tokens |
+| **Testing** | JUnit 4, Robolectric `4.18.1`, MockK `1.14.13`, `kotlinx-coroutines-test`, Espresso, `@firebase/rules-unit-testing` `^3.0.4` |
+
+---
 
 ## Quick Start
 
-1. Place a valid `google-services.json` in `app/` matching your Firebase project.
-2. Deploy RTDB rules (`database.rules.json`) and enable **Email/Password** and **Anonymous** sign-in providers in Firebase Auth.
-3. Build and test:
-   ```bash
-   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+### 1. Firebase Configuration
+1. Place a valid `google-services.json` inside `app/` (`app/google-services.json` is gitignored).
+2. In your Firebase project, enable **Email/Password** (Owner accounts) and **Anonymous** (Paired devices) sign-in providers in Firebase Authentication.
+3. Verify and deploy RTDB security rules ([database.rules.json](database.rules.json)):
+   ```powershell
+   npm --prefix firebase-tests install
+   npm --prefix firebase-tests run test:emulator
+   npx -y firebase-tools@latest deploy --only database
    ```
-4. For release signing, provide `PAYHOOK_KEYSTORE_PATH`, `PAYHOOK_KEYSTORE_PASSWORD`, `PAYHOOK_KEY_ALIAS`, and `PAYHOOK_KEY_PASSWORD` (or a local `keystore.properties` file). `:app:verifyReleaseSigning` intentionally fails closed when signing credentials are absent.
 
-## Documentation Map
+### 2. Build & Test Locally (Windows PowerShell)
+If `app/google-services.json` is present locally:
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug --console=plain --no-daemon
+```
 
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Packages, layers, ViewModels, services, and background sync
-- [DATABASE.md](docs/DATABASE.md) — `payhook.db` schema, indexes, deduplication rules, and v5–v7 → v8 migration
-- [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) — Firebase Auth, RTDB node structure, `database.rules.json`, and Emulator Suite
-- [PAIRING.md](docs/PAIRING.md) — Cryptographic invitations, atomic RTDB claiming, idempotent retries, and security model
-- [QR_PAYMENTS.md](docs/QR_PAYMENTS.md) — `upi://pay` URI builder, `BigDecimal` validation, sharing/saving, and separation rules
-- [PERMISSIONS.md](docs/PERMISSIONS.md) — Notification listener, SMS, foreground service, biometric, and install permissions
-- [TESTING.md](docs/TESTING.md) — Unit tests, Firebase Emulator security rules suite, lint, and manual device checklist
-- [CHANGELOG.md](CHANGELOG.md) — Migration from legacy webhook relay architecture to PayHook UPI QR & capture manager
+If running CI-parity verification **without** `app/google-services.json` (matching [.github/workflows/ci.yml](.github/workflows/ci.yml)):
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug -x :app:processDebugGoogleServices --console=plain --no-daemon
+```
+
+### 3. Release Signing & CI/CD
+Release builds fail closed via `:app:verifyReleaseSigning` unless signing credentials are supplied via environment variables (`PAYHOOK_KEYSTORE_PATH`, `PAYHOOK_KEYSTORE_PASSWORD`, `PAYHOOK_KEY_ALIAS`, `PAYHOOK_KEY_PASSWORD`) or a root `keystore.properties` file.
+
+Tagging `v*` (or dispatching [.github/workflows/release.yml](.github/workflows/release.yml)) runs the RTDB rules emulator gate, unit tests, `androidTest` compilation, Lint, signed release APK build with v1–v4 `apksigner` and `aapt2` badging verification, GitHub Release publishing via `gh`, and `app_config/update` publication via [.github/scripts/firebase_rtdb.py](.github/scripts/firebase_rtdb.py).
+
+---
+
+## Documentation
+
+| Document | Scope |
+| --- | --- |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Package layout, MVVM/Hilt boundaries, capture/sync flows, and update pipeline |
+| [DATABASE.md](docs/DATABASE.md) | `payhook.db` v9 schema, indexes, deduplication/enrichment rules, and legacy migration |
+| [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) | Firebase Auth, RTDB data model, `database.rules.json` enforcement, and CI helper |
+| [PAIRING.md](docs/PAIRING.md) | 130-bit invitations, SHA-256 hashing, atomic RTDB claim flow, and revocation |
+| [QR_PAYMENTS.md](docs/QR_PAYMENTS.md) | `UpiUriBuilder`, `BigDecimal` validation, QR decoding, sharing cards, and team QR sync |
+| [PERMISSIONS.md](docs/PERMISSIONS.md) | Manifest permissions, foreground service channels, `FileProvider`, and app hardening |
+| [TESTING.md](docs/TESTING.md) | Gradle unit/lint checks, Firebase Emulator rules suite, CI gates, and device checklist |
+| [CHANGELOG.md](CHANGELOG.md) | Chronological release history (`v1.1.000` baseline through `v2.3.001`) |

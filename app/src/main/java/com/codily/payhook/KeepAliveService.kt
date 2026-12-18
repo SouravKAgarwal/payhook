@@ -73,11 +73,8 @@ class KeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!preferencesRepository.canListenForPayments() || preferencesRepository.isListenerPaused()) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
-
+        // Call startForeground immediately even if we immediately stopSelf(); otherwise
+        // startForegroundService() triggers ForegroundServiceDidNotStartInTimeException.
         val notification = buildForegroundNotification()
         val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -85,6 +82,12 @@ class KeepAliveService : Service() {
             0
         }
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+
+        if (!preferencesRepository.canListenForPayments() || preferencesRepository.isListenerPaused()) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         if (PermissionHelper.isNotificationAccessGranted(this)) {
             try {

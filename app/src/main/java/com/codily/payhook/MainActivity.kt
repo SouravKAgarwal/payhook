@@ -143,6 +143,7 @@ class MainActivity : AppCompatActivity() {
     private var activePermissionsDialog: AlertDialog? = null
     private var activePermissionsBinding: IncludeSettingsPermissionsBinding? = null
     private var networkHandle: Pair<ConnectivityManager, ConnectivityManager.NetworkCallback>? = null
+    private var lastKeepAliveActive: Boolean? = null
 
     private val backCallback = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
@@ -202,7 +203,12 @@ class MainActivity : AppCompatActivity() {
             val readGranted = results[Manifest.permission.READ_SMS] == true
             if (receiveGranted && readGranted) {
                 ecosystemCoordinator.refreshIdentityAndPermissions()
-                if (PermissionHelper.isNotificationAccessGranted(this)) {
+                if (preferencesRepository.canListenForPayments() &&
+                    !preferencesRepository.isListenerPaused() &&
+                    PermissionHelper.isNotificationAccessGranted(this) &&
+                    lastKeepAliveActive != true
+                ) {
+                    lastKeepAliveActive = true
                     PermissionHelper.startKeepAliveServiceSafely(this)
                 }
                 Toast.makeText(this, "SMS UTR merge enabled", Toast.LENGTH_SHORT).show()
@@ -508,13 +514,17 @@ class MainActivity : AppCompatActivity() {
             lockController.enforceIfEnabled(prefsLoaded = true)
         }
 
-        if (!state.canListen) {
-            try {
-                stopService(Intent(this, KeepAliveService::class.java))
-            } catch (_: Exception) {
+        val shouldRunKeepAlive = state.canListen && state.notifGranted && state.isListenerEnabled
+        if (lastKeepAliveActive != shouldRunKeepAlive) {
+            lastKeepAliveActive = shouldRunKeepAlive
+            if (shouldRunKeepAlive) {
+                PermissionHelper.startKeepAliveServiceSafely(this)
+            } else {
+                try {
+                    stopService(Intent(this, KeepAliveService::class.java))
+                } catch (_: Exception) {
+                }
             }
-        } else if (state.notifGranted) {
-            PermissionHelper.startKeepAliveServiceSafely(this)
         }
 
         settingsController.syncAlertPreferences(

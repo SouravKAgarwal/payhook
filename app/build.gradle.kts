@@ -97,8 +97,169 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
+    packaging {
+        jniLibs {
+            keepDebugSymbols += "**/libdatastore_shared_counter.so"
+        }
+    }
+
     testOptions {
-        unitTests.isIncludeAndroidResources = true
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                if (Runtime.version().feature() >= 24) {
+                    it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Single-pass unit-test manifest merger used in place of AGP's two-pass ProcessTestManifest so
+ * `tools:node="remove"` rules (such as disabling WorkManagerInitializer) resolve against AAR
+ * manifests in one pass without spurious Pass-1 warnings.
+ */
+abstract class MergeUnitTestManifestTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val manifestOverlaysAndMain: ListProperty<RegularFile>
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val libraryManifests: ConfigurableFileCollection
+
+    @get:Input
+    abstract val applicationId: Property<String>
+
+    @get:Input
+    abstract val namespace: Property<String>
+
+    @get:Input
+    abstract val minSdkVersion: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val targetSdkVersion: Property<String>
+
+    @get:Input
+    abstract val debuggable: Property<Boolean>
+
+    @get:Input
+    abstract val manifestPlaceholders: MapProperty<String, String>
+
+    @get:OutputFile
+    abstract val mergedManifest: RegularFileProperty
+
+    @TaskAction
+    fun merge() {
+        val sources = manifestOverlaysAndMain.get().asSequence().map { it.asFile }.filter { it.isFile }.toList()
+        val mainManifest = sources.lastOrNull()
+            ?: throw GradleException("No main AndroidManifest.xml found for unit test manifest merge.")
+        val overlays = sources.dropLast(1)
+        val gradleLogger = logger
+        val iLogger = object : com.android.utils.ILogger {
+            override fun error(t: Throwable?, msgFormat: String?, vararg args: Any?) {
+                val msg = formatMessage(msgFormat, args)
+                if (t != null) gradleLogger.error(msg, t) else gradleLogger.error(msg)
+            }
+
+            override fun warning(msgFormat: String, vararg args: Any?) {
+                gradleLogger.warn(formatMessage(msgFormat, args))
+            }
+
+            override fun info(msgFormat: String, vararg args: Any?) {
+                gradleLogger.info(formatMessage(msgFormat, args))
+            }
+
+            override fun verbose(msgFormat: String, vararg args: Any?) {
+                gradleLogger.debug(formatMessage(msgFormat, args))
+            }
+
+            private fun formatMessage(msgFormat: String?, args: Array<out Any?>): String =
+                if (msgFormat == null) "" else if (args.isEmpty()) msgFormat else String.format(msgFormat, *args)
+        }
+
+        val invoker = com.android.manifmerger.ManifestMerger2.newMerger(
+            mainManifest,
+            iLogger,
+            com.android.manifmerger.ManifestMerger2.MergeType.APPLICATION,
+        )
+            .addFlavorAndBuildTypeManifests(*overlays.toTypedArray())
+            .setPlaceHolderValues(
+                manifestPlaceholders.get().filterKeys { key -> (key != "applicationId") && (key != "packageName") },
+            )
+            .setNamespace(namespace.get())
+            .setOverride(com.android.manifmerger.ManifestSystemProperty.Document.PACKAGE, applicationId.get())
+            .setOverride(com.android.manifmerger.ManifestSystemProperty.UsesSdk.MIN_SDK_VERSION, minSdkVersion.get())
+            .withFeatures(
+                com.android.manifmerger.ManifestMerger2.Invoker.Feature.DISABLE_MINSDKLIBRARY_CHECK,
+                com.android.manifmerger.ManifestMerger2.Invoker.Feature.REMOVE_TOOLS_DECLARATIONS,
+                com.android.manifmerger.ManifestMerger2.Invoker.Feature.CHECK_IF_PACKAGE_IN_MAIN_MANIFEST,
+            )
+
+        libraryManifests.files.forEachIndexed { index, file ->
+            invoker.addLibraryManifest("${index}_${file.parentFile?.name ?: file.name}", file)
+        }
+        targetSdkVersion.orNull?.let { target ->
+            invoker.setOverride(com.android.manifmerger.ManifestSystemProperty.UsesSdk.TARGET_SDK_VERSION, target)
+        }
+        if (debuggable.get()) {
+            invoker.withFeatures(com.android.manifmerger.ManifestMerger2.Invoker.Feature.DEBUGGABLE)
+        }
+
+        val report = invoker.merge()
+        when (report.result) {
+            com.android.manifmerger.MergingReport.Result.ERROR -> {
+                report.log(iLogger)
+                throw GradleException(report.reportString)
+            }
+            com.android.manifmerger.MergingReport.Result.WARNING -> report.log(iLogger)
+            else -> Unit
+        }
+        val mergedXml = report.getMergedDocument(
+            com.android.manifmerger.MergingReport.MergedManifestKind.MERGED,
+        ) ?: throw GradleException("Manifest merger returned no merged document.")
+        val outFile = mergedManifest.get().asFile
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(mergedXml, Charsets.UTF_8)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val unitTest = variant.hostTests["UnitTest"] ?: return@onVariants
+        val variantLabel = variant.name.replaceFirstChar { it.uppercaseChar() }
+        val unitTestManifestView = unitTest.runtimeConfiguration.incoming.artifactView {
+            attributes {
+                attribute(
+                    Attribute.of("artifactType", String::class.java),
+                    "android-manifest",
+                )
+            }
+        }
+        val mergeUnitTestManifestTask = tasks.register<MergeUnitTestManifestTask>(
+            "merge${variantLabel}SinglePassUnitTestManifest",
+        ) {
+            group = "build"
+            description = "Merges the $variantLabel unit test manifest with AAR manifests in a single pass."
+            manifestOverlaysAndMain.set(
+                unitTest.sources.manifests.all.zip(variant.sources.manifests.all) { testManifests, appManifests ->
+                    testManifests + appManifests
+                },
+            )
+            libraryManifests.from(unitTestManifestView.files)
+            applicationId.set(variant.applicationId)
+            namespace.set(variant.namespace)
+            minSdkVersion.set(variant.minSdk.codename ?: variant.minSdk.apiLevel.toString())
+            targetSdkVersion.set(variant.targetSdk.codename ?: variant.targetSdk.apiLevel.toString())
+            debuggable.set(variant.debuggable)
+            manifestPlaceholders.set(variant.manifestPlaceholders)
+        }
+        unitTest.artifacts
+            .use(mergeUnitTestManifestTask)
+            .wiredWith(MergeUnitTestManifestTask::mergedManifest)
+            .toCreate(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
     }
 }
 

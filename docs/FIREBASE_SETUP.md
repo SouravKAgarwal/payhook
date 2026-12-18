@@ -1,21 +1,35 @@
-# Firebase Setup (Auth + Realtime Database Only)
+# Firebase Setup (Auth & Realtime Database)
 
-PayHook uses **Firebase Authentication** and **Firebase Realtime Database (RTDB)** directly. All Cloud Functions, `functions/` source code, and Firebase Functions SDK dependencies have been removed.
+PayHook connects directly to **Firebase Authentication** and **Firebase Realtime Database (RTDB)** with zero custom backend code—no Cloud Functions, Node.js services, or `functions/` directory are used.
 
-## Enabled Auth Providers
+---
 
-Configured in Firebase Console (and `../firebase.json` for local emulator testing):
-- **Email/Password:** Used by ecosystem **Owners**.
-- **Anonymous:** Used automatically by **Joined Devices** (`RELAY` or `VIEWER`) so Firebase Auth provides a stable, unforgeable `auth.uid` for RTDB rule enforcement.
+## Authentication Providers & Client Config
 
-## Realtime Database Structure
+1. **Firebase Console Providers** (configured in [firebase.json](../firebase.json) for local emulators):
+   - **Email/Password:** Used by ecosystem **Owners** (`auth.token.firebase.sign_in_provider !== 'anonymous'`).
+   - **Anonymous:** Used automatically by joined **Team** devices (`RELAY` or `VIEWER`) via `FirebaseAuthRepository.ensureViewerSignedIn`, providing an unforgeable `auth.uid` for RTDB rules.
+2. **Android Client Config:**
+   - Place your Firebase project's `google-services.json` inside `app/` (`app/google-services.json` is excluded in [app/.gitignore](../app/.gitignore)).
+   - Project alias configuration is stored in [.firebaserc](../.firebaserc) (default project: `payhook-shared-20261203`).
+
+---
+
+## Realtime Database Data Model
 
 ```text
 app_config/
-  update/                             # Public read-only update metadata (contains no secrets)
+  update/                             # Public read-only APK update metadata (no secrets)
+    latestVersionCode: <number>
+    latestVersionName: "<versionName>"
+    minSupportedVersionCode: <number>
+    apkUrl: "https://..."
+    sha256: "<64-char hex>"
+    releaseNotes: "<string>"
+    publishedAt: <epochMs>
 
-invitation_lookup/
-  {tokenHash}/                        # 64-char SHA-256 hex key (non-listable root)
+invitation_lookup/                    # Non-listable root (.read: false)
+  {tokenHash}/                        # 64-char lowercase SHA-256 hex key
     ownerUid: "<ownerUid>"
     expiresAt: <epochMs>
 
@@ -25,26 +39,28 @@ ecosystems/
       {tokenHash}/
         tokenHash: "<sha256Hex>"
         ownerUid: "<ownerUid>"
-        deviceId: "<DEVICE_ID>"
-        deviceName: "<Device Name>"
-        role: "RELAY" | "VIEWER"
+        deviceId: "<DEV-...>"
+        deviceName: "<Device Name>"   # 1..40 chars
+        role: "RELAY" | "VIEWER"      # Never OWNER
         status: "ACTIVE" | "CLAIMED" | "REVOKED"
         createdAt: <epochMs>
-        expiresAt: <epochMs>          # <= createdAt + 300000 ms (5 min)
-        claimedBy: "<memberUid>"      # Written on claim
+        expiresAt: <epochMs>          # > createdAt and <= createdAt + 300000 (5 min)
+        claimedBy: "<memberUid>"      # Written atomically on claim
         claimedAt: <epochMs>
     members/
       {memberUid}/
         uid: "<memberUid>"
         ownerUid: "<ownerUid>"
-        deviceId: "<DEVICE_ID>"
+        deviceId: "<DEV-...>"
         role: "RELAY" | "VIEWER"      # Never OWNER
         status: "ONLINE" | "REVOKED"
         invitationTokenHash: "<sha256Hex>"
+        joinedAt: <epochMs>
     devices/
       {deviceId}/
-        deviceId: "<DEVICE_ID>"
-        deviceName: "<Device Name>"
+        deviceId: "<DEV-...>"
+        deviceName: "<Device Name>"   # 1..40 chars
+        model: "<Build.MODEL>"
         authUid: "<uid>"
         ownerUid: "<ownerUid>"
         role: "OWNER" | "RELAY" | "VIEWER"
@@ -52,53 +68,68 @@ ecosystems/
         createdAt: <epochMs>
         lastSeenAt: <epochMs>
         invitationTokenHash: "<sha256Hex>"
-    transactions/
-      {transactionKey}/
+        expiresAt: <epochMs>          # Present on PENDING devices
+    transactions/                     # Indexed on createdAt
+      {transactionKey}/               # tx_{timestamp}_{sanitizedDeviceId}_{id}
         ownerUid: "<ownerUid>"
-        amount: <number>
-        amountMinor: <paiseLong>
+        amount: <number>              # > 0
+        amountMinor: <paiseLong>      # > 0
         currency: "INR"
-        senderName: "<string>"
-        sourceApp: "<string>"
-        upiRefNumber: "<string>"
-        upiReference: "<string>"
+        senderName: "<string>"        # 1..80 chars
+        sourceApp: "<string>"         # 1..40 chars (e.g. "Paytm", "SMS")
+        upiRefNumber: "<string>"      # <= 32 chars (optional)
+        upiReference: "<string>"      # <= 64 chars (optional)
         captureStatus: "CAPTURED" | "ENRICHED" | "UNMATCHED" | "IGNORED"
         status: "SYNCED" | "SENT" | "PENDING" | "FAILED"
-        deviceId: "<DEVICE_ID>"
+        deviceId: "<DEV-...>"
         deviceName: "<Device Name>"
         createdAt: <epochMs>
     shared_qr/
       ownerUid: "<ownerUid>"
-      upiId: "<vpa>"
-      payeeName: "<string>"
-      upiUri: "upi://pay?..."
-      baseUpiUri: "upi://pay?..."
-      note: "<optional>"
+      upiId: "<vpa>"                  # 1..120 chars
+      payeeName: "<string>"           # 1..80 chars
+      upiUri: "upi://pay?..."         # Must start with upi://pay?, <= 2048 chars
+      baseUpiUri: "upi://pay?..."     # Optional uploaded base payload
+      note: "<string>"                # Optional, <= 80 chars
       sourceType: "UPLOADED" | "GENERATED"
       isSignedQr: <boolean>
-      updatedByDeviceId: "<DEVICE_ID>"
+      updatedByDeviceId: "<DEV-...>"
       updatedByDeviceName: "<Device Name>"
       updatedAt: <epochMs>
 ```
 
-`shared_qr` contains the amount-free merchant QR only. Older `amountMinor` fields are ignored by clients and omitted by new writes.
+*Legacy roots (`pairing_codes`, `pairing_tokens`, `rate_limits`) are permanently locked (`.read: false`, `.write: false`) in [database.rules.json](../database.rules.json).*  
+*`shared_qr` publishes only the amount-free merchant QR (`FirebaseSharedQrRepository.toPayloadMap`); any historical `amountMinor` fields are ignored by clients.*
 
-Legacy paths (`pairing_codes`, `pairing_tokens`, `rate_limits`) are permanently locked (`.read: false`, `.write: false`) in `../database.rules.json`.
+---
 
-## Security Rules Summary (`../database.rules.json`)
+## Security Rules Enforcement ([database.rules.json](../database.rules.json))
 
-- All unauthenticated access is denied.
-- Only non-anonymous owners (`auth.uid === $ownerUid && auth.token.firebase.sign_in_provider !== 'anonymous'`) can create invitations, list ecosystem devices/invitations, publish/clear `shared_qr`, delete transactions, or revoke devices.
-- Connected active `RELAY` and `VIEWER` devices can read `ecosystems/{ownerUid}/shared_qr` in real time, while revoked or non-member users are denied.
-- Joining devices can read only individual hashed `invitation_lookup/$tokenHash` entries (exact 64-hex hash required; listing `invitation_lookup` fails) and active invitations matching an active claim.
-- Invitations allow `RELAY` or `VIEWER` only; client writes setting `OWNER` are rejected.
-- Once `status === "REVOKED"` on a member or device, that UID/device immediately loses read/write access to `ecosystems/{ownerUid}/transactions`, `shared_qr`, and `devices/{deviceId}` and cannot un-revoke itself.
-- `RELAY` members can write transactions only for their own bound `deviceId`; `VIEWER` members are strictly read-only.
+| Path | Read Access | Write Access & Invariants |
+| --- | --- | --- |
+| `app_config/update` | Public (`true`) for pre-auth update checks (`DefaultAppUpdateRepository`) | Locked (`false`) for all clients; updated only via Admin/CI service account |
+| `invitation_lookup/$tokenHash` | Any signed-in user given exact 64-hex hash (root listing denied) | Non-anonymous owner matching `ownerUid === auth.uid` only |
+| `ecosystems/$ownerUid/invitations/$tokenHash` | Non-anonymous owner (including list), or claimant when `ACTIVE` (unexpired) or `claimedBy === auth.uid` | Owner create/revoke; non-owner may only transition `ACTIVE` → `CLAIMED` (or re-confirm own `CLAIMED` state) with immutable fields and `expiresAt <= createdAt + 300000` |
+| `ecosystems/$ownerUid/members/$uid` | Owner, or the active (`status !== 'REVOKED'`) member `$uid` | Owner (cannot mint `OWNER`), or self-registration matching a `CLAIMED` invitation's `claimedBy`, `role`, and `deviceId` |
+| `ecosystems/$ownerUid/devices/$deviceId` | Owner, or active device matching `authUid === auth.uid` and `ONLINE` member binding | Owner (cannot assign `OWNER` to another UID), joining device matching `CLAIMED` invitation, or active device heartbeat/update keeping `role`/`deviceId`/`ownerUid`/`createdAt` immutable |
+| `ecosystems/$ownerUid/transactions/$txId` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Owner or active `RELAY` matching bound `deviceId`; `VIEWER` is strictly read-only. Updates preserve `ownerUid`, `amount`, `createdAt`, `deviceId`, and existing `upiRefNumber`; `sourceApp` can only change from `'SMS'` (for SMS-to-UPI enrichment) |
+| `ecosystems/$ownerUid/shared_qr` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Non-anonymous owner only; requires `upiUri` starting with `upi://pay?` |
 
-## Deploying Rules
+Once a member or device is marked `REVOKED`, all reads and writes across `transactions`, `shared_qr`, `devices`, and `members` are denied immediately by RTDB rules.
 
-```bash
+---
+
+## Testing, Deployment & CI Release Automation
+
+### Local Emulator Rules Suite & Deployment
+Run the 5-test security rules suite ([rtdb.rules.test.mjs](../firebase-tests/rtdb.rules.test.mjs)) against local Auth (`9099`) and Database (`9000`) emulators before deploying rule updates:
+
+```powershell
+npm --prefix firebase-tests install
+npm --prefix firebase-tests run test:emulator
 npx -y firebase-tools@latest deploy --only database
 ```
 
-See [TESTING.md](TESTING.md) to run the mandatory 10-scenario Firebase Emulator security test suite before deploying.
+### GitHub Actions Integration
+- **[.github/workflows/rtdb-rules.yml](../.github/workflows/rtdb-rules.yml):** Reusable workflow (called by both `ci.yml` and `release.yml`) running `rtdb.rules.test.mjs` with Node 22, JDK 25, cached emulator binaries, and pinned `firebase-tools@16.0.0`.
+- **[.github/scripts/firebase_rtdb.py](../.github/scripts/firebase_rtdb.py):** Shared CI/release helper using a Firebase Service Account (`FIREBASE_SERVICE_ACCOUNT_JSON`) to mint OAuth2 JWT tokens, enforce monotonic `latestVersionCode` resolution (`resolve-meta`), validate `aapt2` APK badging (`verify-badging`), and publish `app_config/update` metadata (`push-update`) after GitHub Release upload.

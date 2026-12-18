@@ -1,0 +1,230 @@
+package com.codily.payhook
+
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
+import com.codily.payhook.data.local.prefs.SecurePreferencesStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowApplication
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = PayHookApplication::class, sdk = [34])
+class KeepAliveServiceTest {
+
+    @Test
+    fun `onStartCommand calls startForeground before stopping when listener is paused`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            clearPairing()
+            setListenerPaused(true)
+        }
+
+        val controller = Robolectric.buildService(KeepAliveService::class.java).create()
+        try {
+            val service = controller.get()
+            val shadow = Shadows.shadowOf(service)
+
+            val result = service.onStartCommand(Intent(app, KeepAliveService::class.java), 0, 1)
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                assertEquals(
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    service.foregroundServiceType,
+                )
+            }
+            assertTrue(shadow.isForegroundStopped)
+            assertTrue(shadow.notificationShouldRemoved)
+            assertTrue(shadow.isStoppedBySelf)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `onStartCommand calls startForeground before stopping for viewer role`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            setListenerPaused(false)
+            setPairedDeviceRole("VIEWER")
+            setPairedOwnerUid("owner-1")
+        }
+
+        val controller = Robolectric.buildService(KeepAliveService::class.java).create()
+        try {
+            val service = controller.get()
+            val shadow = Shadows.shadowOf(service)
+
+            val result = service.onStartCommand(Intent(app, KeepAliveService::class.java), 0, 1)
+
+            assertEquals(Service.START_NOT_STICKY, result)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                assertEquals(
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                    service.foregroundServiceType,
+                )
+            }
+            assertTrue(shadow.isForegroundStopped)
+            assertTrue(shadow.notificationShouldRemoved)
+            assertTrue(shadow.isStoppedBySelf)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `onStartCommand stays in foreground and returns START_STICKY when active`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            clearPairing()
+            setListenerPaused(false)
+        }
+
+        val controller = Robolectric.buildService(KeepAliveService::class.java).create()
+        try {
+            val service = controller.get()
+            val shadow = Shadows.shadowOf(service)
+
+            val result = service.onStartCommand(Intent(app, KeepAliveService::class.java), 0, 1)
+
+            assertEquals(Service.START_STICKY, result)
+            assertNotNull(shadow.lastForegroundNotification)
+            assertEquals(1001, shadow.lastForegroundNotificationId)
+            assertFalse(shadow.isForegroundStopped)
+            assertFalse(shadow.isStoppedBySelf)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    fun `MainActivity does not start KeepAliveService when listener is paused`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            clearPairing()
+            setOnboardingComplete(true)
+            setListenerPaused(true)
+        }
+        Settings.Secure.putString(
+            app.contentResolver,
+            "enabled_notification_listeners",
+            app.packageName,
+        )
+        val shadowApp = Shadows.shadowOf(app)
+        drainKeepAliveStarts(shadowApp)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(emptyList<Intent>(), drainKeepAliveStarts(shadowApp))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `MainActivity starts KeepAliveService once and stops it when listener is paused`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            clearPairing()
+            setOnboardingComplete(true)
+            setListenerPaused(false)
+        }
+        Settings.Secure.putString(
+            app.contentResolver,
+            "enabled_notification_listeners",
+            app.packageName,
+        )
+        val shadowApp = Shadows.shadowOf(app)
+        drainKeepAliveStarts(shadowApp)
+
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, drainKeepAliveStarts(shadowApp).size)
+
+            // Unrelated preference emissions must not re-trigger startForegroundService.
+            activity.preferencesRepository.setPaymentAlertsEnabled(false)
+            Thread.sleep(50)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(0, drainKeepAliveStarts(shadowApp).size)
+
+            drainKeepAliveStops(shadowApp)
+            activity.preferencesRepository.setListenerPaused(true)
+            val stops = awaitKeepAliveStops(shadowApp)
+            assertEquals(0, drainKeepAliveStarts(shadowApp).size)
+            assertEquals(1, stops.size)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `OnboardingActivity does not start KeepAliveService when listener is paused`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).apply {
+            clearPairing()
+            setListenerPaused(true)
+        }
+        Settings.Secure.putString(
+            app.contentResolver,
+            "enabled_notification_listeners",
+            app.packageName,
+        )
+        val shadowApp = Shadows.shadowOf(app)
+        drainKeepAliveStarts(shadowApp)
+
+        val controller = Robolectric.buildActivity(OnboardingActivity::class.java).setup()
+        try {
+            val onboarding = controller.get()
+            onboarding.findViewById<View>(R.id.btnStandaloneSkip).performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            onboarding.findViewById<View>(R.id.btnOnboardingFinish).performClick()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(emptyList<Intent>(), drainKeepAliveStarts(shadowApp))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun awaitKeepAliveStops(shadowApp: ShadowApplication): List<Intent> {
+        val collected = mutableListOf<Intent>()
+        val deadlineNanos = System.nanoTime() + 3_000_000_000L
+        while (System.nanoTime() < deadlineNanos) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            collected += drainKeepAliveStops(shadowApp)
+            if (collected.isNotEmpty()) break
+            Thread.sleep(15)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        return collected
+    }
+
+    private fun drainKeepAliveStarts(shadowApp: ShadowApplication): List<Intent> {
+        return generateSequence { shadowApp.nextStartedService }
+            .filter { it.component?.className == KeepAliveService::class.java.name }
+            .toList()
+    }
+
+    private fun drainKeepAliveStops(shadowApp: ShadowApplication): List<Intent> {
+        return generateSequence { shadowApp.nextStoppedService }
+            .filter { it.component?.className == KeepAliveService::class.java.name }
+            .toList()
+    }
+}
