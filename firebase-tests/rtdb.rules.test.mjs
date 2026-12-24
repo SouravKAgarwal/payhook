@@ -373,3 +373,125 @@ test('enforces shared_qr owner-only writes and valid upi://pay schema', async ()
   );
   await assertSucceeds(relayDb.ref(sharedQrRef).get());
 });
+
+test('enforces global app_config/sdui developer-only writes and public published reads', async () => {
+  const DEV_UID = 'app-developer-1';
+  const ANON_DEV_UID = 'anon-dev-impersonator-1';
+  const allowlistedDevUid = 'app-developer-allowlisted';
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.database();
+    await adminDb.ref(`app_config/developer_admins/${allowlistedDevUid}`).set(true);
+    await adminDb.ref('app_config/sdui/draft').set({ bundleVersion: 2 });
+    await adminDb.ref('app_config/sdui/history/1').set({ bundleVersion: 1 });
+  });
+
+  const unauthDb = testEnv.unauthenticatedContext().database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
+  const anonDevImpersonator = testEnv.authenticatedContext(ANON_DEV_UID, {
+    firebase: { sign_in_provider: 'anonymous' },
+    appDeveloper: true,
+  }).database();
+  const devClaimDb = testEnv.authenticatedContext(DEV_UID, {
+    firebase: { sign_in_provider: 'password' },
+    appDeveloper: true,
+  }).database();
+  const allowlistedDevDb = testEnv.authenticatedContext(allowlistedDevUid, OWNER_TOKEN).database();
+
+  const validBundle = {
+    schemaVersion: 1,
+    bundleVersion: 2,
+    publishedAt: Date.now(),
+    theme: { lightColors: { primary: '#047857' } },
+    navigation: { bottomNav: { visible: true } },
+    screens: { tab_home: { screenId: 'tab_home' } },
+  };
+
+  // Non-developers cannot write published/draft/history or read draft/history/developer_admins.
+  await assertFails(unauthDb.ref('app_config/sdui/published').set(validBundle));
+  await assertFails(ownerDb.ref('app_config/sdui/published').set(validBundle));
+  await assertFails(ownerDb.ref('app_config/sdui/draft').get());
+  await assertFails(ownerDb.ref('app_config/sdui/history').get());
+  await assertFails(ownerDb.ref(`app_config/developer_admins/${allowlistedDevUid}`).get());
+  await assertFails(ownerDb.ref(`app_config/developer_admins/${OWNER_UID}`).set(true));
+  await assertFails(anonDevImpersonator.ref('app_config/sdui/published').set(validBundle));
+
+  // Authenticated developer with custom claim or developer_admins allowlist can read/write all SDUI nodes.
+  await assertSucceeds(devClaimDb.ref('app_config/sdui/draft').set(validBundle));
+  await assertSucceeds(devClaimDb.ref('app_config/sdui/history/2').set(validBundle));
+  await assertSucceeds(
+    devClaimDb.ref('app_config/sdui/history').orderByChild('publishedAt').limitToLast(20).get(),
+  );
+  await assertSucceeds(allowlistedDevDb.ref(`app_config/developer_admins/${allowlistedDevUid}`).get());
+  await assertSucceeds(allowlistedDevDb.ref('app_config/sdui/published').set(validBundle));
+
+  // Reject malformed published schema missing required fields.
+  await assertFails(devClaimDb.ref('app_config/sdui/published').set({ bundleVersion: 3 }));
+
+  // Unauthenticated and Store Owner clients can read published pre-auth or live.
+  await assertSucceeds(unauthDb.ref('app_config/sdui/published').get());
+  await assertSucceeds(ownerDb.ref('app_config/sdui/published').get());
+});
+
+test('enforces live_alerts publish and read permissions across ecosystem roles', async () => {
+  await seedPairedMember({
+    uid: RELAY_UID,
+    deviceId: 'dev-relay',
+    deviceName: 'Counter Relay',
+    role: 'RELAY',
+    tokenHash: RELAY_HASH,
+  });
+  await seedPairedMember({
+    uid: VIEWER_UID,
+    deviceId: 'dev-viewer',
+    deviceName: 'Viewer Tablet',
+    role: 'VIEWER',
+    tokenHash: VIEWER_HASH,
+  });
+
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
+  const relayDb = testEnv.authenticatedContext(RELAY_UID, ANON_TOKEN).database();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID, ANON_TOKEN).database();
+  const now = Date.now();
+
+  await assertSucceeds(
+    relayDb.ref(`ecosystems/${OWNER_UID}/live_alerts/tx_live_1`).set({
+      ownerUid: OWNER_UID,
+      txKey: 'tx_live_1',
+      amount: 320,
+      amountMinor: 32000,
+      senderName: 'Amit Verma',
+      sourceApp: 'Paytm',
+      upiRefNumber: '511122223333',
+      deviceId: 'dev-relay',
+      deviceName: 'Counter Relay',
+      createdAt: now,
+    }),
+  );
+
+  await assertSucceeds(ownerDb.ref(`ecosystems/${OWNER_UID}/live_alerts/tx_live_1`).get());
+  await assertSucceeds(viewerDb.ref(`ecosystems/${OWNER_UID}/live_alerts/tx_live_1`).get());
+
+  // Viewer cannot publish live_alerts, and relay cannot spoof another deviceId.
+  await assertFails(
+    viewerDb.ref(`ecosystems/${OWNER_UID}/live_alerts/tx_live_bad`).set({
+      ownerUid: OWNER_UID,
+      amount: 100,
+      senderName: 'Viewer Spoof',
+      sourceApp: 'Paytm',
+      deviceId: 'dev-viewer',
+      createdAt: now + 100,
+    }),
+  );
+  await assertFails(
+    relayDb.ref(`ecosystems/${OWNER_UID}/live_alerts/tx_live_spoof`).set({
+      ownerUid: OWNER_UID,
+      amount: 100,
+      senderName: 'Relay Spoof',
+      sourceApp: 'Paytm',
+      deviceId: 'dev-owner',
+      createdAt: now + 200,
+    }),
+  );
+});
+

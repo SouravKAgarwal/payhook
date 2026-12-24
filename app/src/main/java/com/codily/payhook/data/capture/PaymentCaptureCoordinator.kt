@@ -21,6 +21,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.seconds
@@ -28,8 +31,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Coordinates durable local SQLite persistence, immediate payment notifications/TTS,
- * and shared Firebase RTDB synchronization for captured payment events.
+ * Coordinates durable local SQLite persistence and parallel execution of local alerts/TTS,
+ * Firebase RTDB transaction sync, and ecosystem live_alerts push notifications.
  */
 @Singleton
 class PaymentCaptureCoordinator @Inject constructor(
@@ -52,6 +55,12 @@ class PaymentCaptureCoordinator @Inject constructor(
         private val PUBLISH_AWAIT_TIMEOUT = 5.seconds
     }
 
+    private data class CaptureOutcome(
+        val record: TransactionRecord,
+        val isNewInsert: Boolean,
+        val syncEligibleRecord: TransactionRecord?,
+    )
+
     fun capture(transaction: TransactionData) {
         appScope.launch(ioDispatcher) {
             captureAndSyncFromIo(transaction)
@@ -59,31 +68,23 @@ class PaymentCaptureCoordinator @Inject constructor(
     }
 
     fun captureFromIo(transaction: TransactionData) {
-        val recordToSync = persistAndNotifyFromIo(transaction) ?: return
-        startSyncRecord(recordToSync)
+        val outcome = persistLocalFromIo(transaction) ?: return
+        appScope.launch(ioDispatcher) {
+            dispatchParallelAlertsAndSync(outcome, awaitCompletion = false)
+        }
     }
 
     suspend fun captureAndSyncFromIo(transaction: TransactionData) {
         val wakeLock = acquireShortWakeLock()
         try {
-            val recordToSync = persistAndNotifyFromIo(transaction) ?: return
-            val deferred = startSyncRecord(recordToSync) ?: return
-            val result = withTimeoutOrNull(PUBLISH_AWAIT_TIMEOUT) {
-                deferred.await()
-            }
-            if (result == null) {
-                FirebaseSyncScheduler.enqueuePendingSync(
-                    context = context,
-                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                    replacePending = true,
-                )
-            }
+            val outcome = persistLocalFromIo(transaction) ?: return
+            dispatchParallelAlertsAndSync(outcome, awaitCompletion = true)
         } finally {
             releaseWakeLockSafely(wakeLock)
         }
     }
 
-    private fun persistAndNotifyFromIo(transaction: TransactionData): TransactionRecord? {
+    private fun persistLocalFromIo(transaction: TransactionData): CaptureOutcome? {
         val deviceName = transaction.deviceName?.takeIf { it.isNotBlank() }
             ?: preferencesRepository.getDeviceName()
         val deviceId = transaction.deviceId?.takeIf { it.isNotBlank() }
@@ -129,10 +130,6 @@ class PaymentCaptureCoordinator @Inject constructor(
             null
         }
 
-        if ((result is TransactionDao.EnqueueResult.Inserted) && (record != null)) {
-            alertNotifier.onLocalPaymentCaptured(record)
-        }
-
         if ((result !is TransactionDao.EnqueueResult.Deduplicated) || (record == null)) {
             transactionRepository.notifyDataChanged()
         }
@@ -144,19 +141,32 @@ class PaymentCaptureCoordinator @Inject constructor(
             correlationId = recordId,
         )
 
-        if (!publishEnabled || (record == null)) return null
-        if (record.amountMinor <= 0L) return null
-        if ((record.captureStatus == TransactionStatus.CAPTURE_UNMATCHED) ||
-            (record.captureStatus == TransactionStatus.CAPTURE_IGNORED)
-        ) {
-            return null
-        }
-        val needsSync = (result !is TransactionDao.EnqueueResult.Deduplicated) ||
-            (record.syncStatus != TransactionStatus.SYNC_SYNCED)
-        return if (needsSync) record else null
+        if (record == null) return null
+        val isNewInsert = result is TransactionDao.EnqueueResult.Inserted
+        val canSync = publishEnabled &&
+            (record.amountMinor > 0L) &&
+            (record.captureStatus != TransactionStatus.CAPTURE_UNMATCHED) &&
+            (record.captureStatus != TransactionStatus.CAPTURE_IGNORED) &&
+            ((result !is TransactionDao.EnqueueResult.Deduplicated) || (record.syncStatus != TransactionStatus.SYNC_SYNCED))
+
+        return CaptureOutcome(
+            record = record,
+            isNewInsert = isNewInsert,
+            syncEligibleRecord = if (canSync) record else null,
+        )
     }
 
-    private fun startSyncRecord(record: TransactionRecord): CompletableDeferred<Result<String>>? {
+    private suspend fun dispatchParallelAlertsAndSync(
+        outcome: CaptureOutcome,
+        awaitCompletion: Boolean,
+    ) = coroutineScope {
+        if (outcome.isNewInsert) {
+            launch {
+                alertNotifier.onLocalPaymentCaptured(outcome.record)
+            }
+        }
+
+        val recordToSync = outcome.syncEligibleRecord ?: return@coroutineScope
         val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
             preferencesRepository.isPairedRelayDevice()
         val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
@@ -166,9 +176,34 @@ class PaymentCaptureCoordinator @Inject constructor(
                 publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
                 replacePending = true,
             )
-            return null
+            return@coroutineScope
         }
 
+        // Launch Firebase DB write and ecosystem live_alerts push concurrently without blocking each other.
+        val dbDeferred: Deferred<Result<String>> = async { startSyncRecord(recordToSync).await() }
+        val alertDeferred: Deferred<Result<String>>? = if (outcome.isNewInsert) {
+            async { startLiveAlertPush(recordToSync).await() }
+        } else {
+            null
+        }
+
+        if (awaitCompletion) {
+            val result = withTimeoutOrNull(PUBLISH_AWAIT_TIMEOUT) {
+                val dbResult = dbDeferred.await()
+                alertDeferred?.await()
+                dbResult
+            }
+            if (result == null) {
+                FirebaseSyncScheduler.enqueuePendingSync(
+                    context = context,
+                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    replacePending = true,
+                )
+            }
+        }
+    }
+
+    private fun startSyncRecord(record: TransactionRecord): CompletableDeferred<Result<String>> {
         val completion = CompletableDeferred<Result<String>>()
         sharedTransactionRepository.publishIfEnabled(record) { publishResult ->
             appScope.launch(ioDispatcher) {
@@ -198,6 +233,17 @@ class PaymentCaptureCoordinator @Inject constructor(
                     completion.complete(publishResult)
                 }
             }
+        }
+        return completion
+    }
+
+    private fun startLiveAlertPush(record: TransactionRecord): CompletableDeferred<Result<String>> {
+        val completion = CompletableDeferred<Result<String>>()
+        sharedTransactionRepository.pushLiveAlertIfEnabled(record) { alertResult ->
+            alertResult.onFailure { err ->
+                Log.w(TAG, "Live alert push failed for ${record.id}: ${err.message}")
+            }
+            completion.complete(alertResult)
         }
         return completion
     }

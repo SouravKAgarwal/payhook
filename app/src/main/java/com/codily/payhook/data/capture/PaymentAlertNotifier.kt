@@ -146,6 +146,9 @@ class PaymentAlertNotifier @Inject constructor(
 
     @Volatile
     private var sharedBaselineReady = false
+
+    @Volatile
+    private var liveAlertsBaselineReady = false
     private val sessionStartedAtMs = System.currentTimeMillis()
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -160,17 +163,30 @@ class PaymentAlertNotifier @Inject constructor(
     fun resetBaseline() {
         synchronized(seenLock) {
             sharedBaselineReady = false
+            liveAlertsBaselineReady = false
             seenSharedKeys.clear()
         }
     }
 
     fun onSharedFeedUpdated(items: List<SharedTransactionItem>) {
+        processRemoteStreamUpdate(items = items, isLiveAlertStream = false)
+    }
+
+    fun onLiveAlertsUpdated(items: List<SharedTransactionItem>) {
+        processRemoteStreamUpdate(items = items, isLiveAlertStream = true)
+    }
+
+    private fun processRemoteStreamUpdate(
+        items: List<SharedTransactionItem>,
+        isLiveAlertStream: Boolean,
+    ) {
         val myDeviceId = preferencesRepository.getDeviceId()
         val newlyArrived = mutableListOf<SharedTransactionItem>()
 
         synchronized(seenLock) {
-            if (!sharedBaselineReady) {
-                sharedBaselineReady = true
+            val baselineReady = if (isLiveAlertStream) liveAlertsBaselineReady else sharedBaselineReady
+            if (!baselineReady) {
+                if (isLiveAlertStream) liveAlertsBaselineReady = true else sharedBaselineReady = true
                 items.forEach { item -> seenSharedKeys.add(item.key) }
                 trimSetLocked(seenSharedKeys, MAX_SEEN_KEYS)
                 return
@@ -280,7 +296,7 @@ class PaymentAlertNotifier @Inject constructor(
 
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(MainActivity.EXTRA_OPEN_TAB, R.id.nav_transactions)
+            putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_TRANSACTIONS)
         }
         val contentIntent = PendingIntent.getActivity(
             appContext,

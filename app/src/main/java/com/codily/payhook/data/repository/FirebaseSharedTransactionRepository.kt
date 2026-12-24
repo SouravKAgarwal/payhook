@@ -59,31 +59,71 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         record: TransactionRecord,
         onResult: ((Result<String>) -> Unit)?,
     ) {
-        publishInternal(record = record, allowAuthBootstrap = true, onResult = onResult)
+        publishNodeInternal(
+            nodeName = FirebaseSchema.NODE_TRANSACTIONS,
+            record = record,
+            allowAuthBootstrap = true,
+            payloadBuilder = { ownerUid, _ ->
+                FirebaseSchema.buildTransactionPayloadMap(
+                    record = record,
+                    ownerUid = ownerUid,
+                    fallbackDeviceId = preferencesRepository.getDeviceId(),
+                    fallbackDeviceName = preferencesRepository.getDeviceName(),
+                )
+            },
+            onResult = onResult,
+        )
     }
 
-    private fun publishInternal(
+    override fun pushLiveAlertIfEnabled(
+        record: TransactionRecord,
+        onResult: ((Result<String>) -> Unit)?,
+    ) {
+        publishNodeInternal(
+            nodeName = FirebaseSchema.NODE_LIVE_ALERTS,
+            record = record,
+            allowAuthBootstrap = true,
+            payloadBuilder = { ownerUid, key ->
+                FirebaseSchema.buildLiveAlertPayloadMap(
+                    record = record,
+                    txKey = key,
+                    ownerUid = ownerUid,
+                    fallbackDeviceId = preferencesRepository.getDeviceId(),
+                    fallbackDeviceName = preferencesRepository.getDeviceName(),
+                )
+            },
+            onResult = onResult,
+        )
+    }
+
+    private fun publishNodeInternal(
+        nodeName: String,
         record: TransactionRecord,
         allowAuthBootstrap: Boolean,
+        payloadBuilder: (ownerUid: String, key: String) -> Map<String, Any>?,
         onResult: ((Result<String>) -> Unit)?,
     ) {
         if (!preferencesRepository.isSharedFeedPublishEnabled()) return
-        val payload = FirebaseSchema.buildTransactionPayloadMap(
-            record = record,
-            ownerUid = authRepository.getActiveEcosystemOwnerUid() ?: run {
-                onResult?.invoke(Result.failure(IllegalStateException("Store ecosystem unavailable")))
-                return
-            },
-            fallbackDeviceId = preferencesRepository.getDeviceId(),
-            fallbackDeviceName = preferencesRepository.getDeviceName(),
-        ) ?: return
+        val ownerUid = authRepository.getActiveEcosystemOwnerUid()
+        if (ownerUid.isNullOrBlank()) {
+            onResult?.invoke(Result.failure(IllegalStateException("Store ecosystem unavailable")))
+            return
+        }
+        val key = buildTransactionKey(record)
+        val payload = payloadBuilder(ownerUid, key) ?: return
 
         val user = firebaseClients.authOrNull()?.currentUser
         if (user == null) {
             if (allowAuthBootstrap && preferencesRepository.isPairedRelayDevice()) {
                 authRepository.ensureViewerSignedIn { ready ->
                     if (ready) {
-                        publishInternal(record = record, allowAuthBootstrap = false, onResult = onResult)
+                        publishNodeInternal(
+                            nodeName = nodeName,
+                            record = record,
+                            allowAuthBootstrap = false,
+                            payloadBuilder = payloadBuilder,
+                            onResult = onResult,
+                        )
                     } else {
                         onResult?.invoke(Result.failure(IllegalStateException("Relay authentication failed")))
                     }
@@ -99,11 +139,6 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             onResult?.invoke(Result.failure(IllegalStateException("Device publishing not authorized")))
             return
         }
-        val ownerUid = authRepository.getActiveEcosystemOwnerUid()
-        if (ownerUid.isNullOrBlank()) {
-            onResult?.invoke(Result.failure(IllegalStateException("Store ecosystem unavailable")))
-            return
-        }
         val root = firebaseClients.databaseRefOrNull()
         if (root == null) {
             onResult?.invoke(Result.failure(IllegalStateException("Firebase Database unavailable")))
@@ -111,16 +146,15 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         }
 
         firebaseClients.ensureOnline()
-        val key = buildTransactionKey(record)
         FirebaseSchema.ecosystemRef(root, ownerUid)
-            .child(FirebaseSchema.NODE_TRANSACTIONS)
+            .child(nodeName)
             .child(key)
             .setValue(payload)
             .addOnSuccessListener {
                 onResult?.invoke(Result.success(key))
             }
             .addOnFailureListener { e ->
-                Log.w(TAG, "Failed to publish shared transaction #$key", e)
+                Log.w(TAG, "Failed to write $nodeName/$key", e)
                 onResult?.invoke(Result.failure(e))
             }
     }
@@ -221,8 +255,28 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             .addOnFailureListener { e -> onResult(Result.failure(e)) }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeSharedTransactions(): Flow<List<SharedTransactionItem>> {
+        return observeEcosystemNode(
+            nodeName = FirebaseSchema.NODE_TRANSACTIONS,
+            limitToLast = 100,
+            mapper = FirebaseSchema::parseSharedTransactionSnapshot,
+        )
+    }
+
+    override fun observeLiveAlerts(): Flow<List<SharedTransactionItem>> {
+        return observeEcosystemNode(
+            nodeName = FirebaseSchema.NODE_LIVE_ALERTS,
+            limitToLast = 15,
+            mapper = FirebaseSchema::parseLiveAlertSnapshot,
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun observeEcosystemNode(
+        nodeName: String,
+        limitToLast: Int,
+        mapper: (DataSnapshot) -> SharedTransactionItem?,
+    ): Flow<List<SharedTransactionItem>> {
         return combine(
             authRepository.activeOwnerUid,
             authRepository.currentUserUidFlow,
@@ -237,9 +291,9 @@ class FirebaseSharedTransactionRepository @Inject constructor(
 
             callbackFlow {
                 val query = FirebaseSchema.ecosystemRef(root, ownerUid)
-                    .child(FirebaseSchema.NODE_TRANSACTIONS)
+                    .child(nodeName)
                     .orderByChild("createdAt")
-                    .limitToLast(100)
+                    .limitToLast(limitToLast)
                 query.keepSynced(true)
 
                 val listener = object : ValueEventListener {
@@ -248,7 +302,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                     }
 
                     override fun onCancelled(error: DatabaseError) {
-                        Log.w(TAG, "Shared transactions listener cancelled: ${error.message}")
+                        Log.w(TAG, "$nodeName listener cancelled: ${error.message}")
                         close(error.toException())
                     }
                 }
@@ -260,7 +314,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             }.map { snapshot ->
                 val list = mutableListOf<SharedTransactionItem>()
                 for (child in snapshot.children) {
-                    FirebaseSchema.parseSharedTransactionSnapshot(child)?.let { item ->
+                    mapper(child)?.let { item ->
                         list.add(item)
                     }
                 }

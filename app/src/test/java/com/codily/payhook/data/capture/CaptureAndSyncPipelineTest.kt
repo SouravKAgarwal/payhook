@@ -252,9 +252,15 @@ class CaptureAndSyncPipelineTest {
         val now = 1_765_000_200_000L
         var capturedCallback: ((Result<String>) -> Unit)? = null
         val publishStarted = CompletableDeferred<Unit>()
+        val alertStarted = CompletableDeferred<Unit>()
+        var alertCallback: ((Result<String>) -> Unit)? = null
         sharedTransactionRepository.publishHandler = { _, cb ->
             capturedCallback = cb
             publishStarted.complete(Unit)
+        }
+        sharedTransactionRepository.liveAlertHandler = { _, cb ->
+            alertCallback = cb
+            alertStarted.complete(Unit)
         }
 
         val job = launch {
@@ -265,16 +271,19 @@ class CaptureAndSyncPipelineTest {
             )
         }
         publishStarted.await()
+        alertStarted.await()
         assertFalse(job.isCompleted)
         val pendingRow = dao.getAllTransactions(10).single()
         assertEquals(TransactionStatus.SYNC_PENDING, pendingRow.syncStatus)
 
         capturedCallback?.invoke(Result.success("tx_key_450"))
+        alertCallback?.invoke(Result.success("tx_key_450"))
         job.join()
 
         val syncedRow = dao.getAllTransactions(10).single()
         assertEquals(TransactionStatus.SYNC_SYNCED, syncedRow.syncStatus)
         assertEquals("tx_key_450", syncedRow.firebaseKey)
+        assertEquals(1, sharedTransactionRepository.pushedLiveAlerts.size)
     }
 
     @Test

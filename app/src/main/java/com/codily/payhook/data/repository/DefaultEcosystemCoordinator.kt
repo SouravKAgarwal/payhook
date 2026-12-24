@@ -123,6 +123,16 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
 
         appScope.launch {
+            sharedTransactionRepository.observeLiveAlerts().collect { alerts ->
+                if (!authRepository.getActiveEcosystemOwnerUid().isNullOrBlank() &&
+                    !authRepository.currentUserUid().isNullOrBlank()
+                ) {
+                    alertNotifier.onLiveAlertsUpdated(alerts)
+                }
+            }
+        }
+
+        appScope.launch {
             sharedTransactionRepository.observeSharedTransactions().collect { items ->
                 if (!authRepository.getActiveEcosystemOwnerUid().isNullOrBlank() &&
                     !authRepository.currentUserUid().isNullOrBlank()

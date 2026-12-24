@@ -3,7 +3,6 @@ package com.codily.payhook.features
 import android.content.Context
 import android.graphics.Bitmap
 import com.codily.payhook.MainActivity
-import com.codily.payhook.R
 import com.codily.payhook.core.common.Formatters
 import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.data.capture.PaymentAlertNotifier
@@ -22,12 +21,13 @@ import com.codily.payhook.features.activity.ActivityViewModel
 import com.codily.payhook.features.activity.DateRangeFilter
 import com.codily.payhook.features.activity.DeviceFilterOption
 import com.codily.payhook.features.activity.UnifiedListItem
-import com.codily.payhook.features.devices.ConnectedDeviceAdapter
+import com.codily.payhook.features.devices.DeviceDisplayRules
 import com.codily.payhook.features.devices.DevicesViewModel
 import com.codily.payhook.features.home.HomeViewModel
 import com.codily.payhook.features.qr.QrViewModel
 import com.codily.payhook.features.settings.SettingsViewModel
-import com.codily.payhook.features.shell.BiometricLockController
+import com.codily.payhook.features.shell.BiometricLockHelper
+import com.codily.payhook.features.shell.BiometricModality
 import com.codily.payhook.features.transactiondetail.TransactionDetailViewModel
 import com.codily.payhook.testing.FakeAuthRepository
 import com.codily.payhook.testing.FakeDeviceRepository
@@ -436,19 +436,19 @@ class FeatureViewModelsTest {
         )
         assertEquals(
             MainActivity.BackAction.COLLAPSE_SEARCH,
-            MainActivity.resolveBackAction(isLocked = false, currentTabId = R.id.nav_transactions, isActivitySearchOpen = true),
+            MainActivity.resolveBackAction(isLocked = false, currentTabId = MainActivity.TAB_TRANSACTIONS, isActivitySearchOpen = true),
         )
         assertEquals(
-            BiometricLockController.BiometricModality.FACE_OR_FINGERPRINT,
-            BiometricLockController.resolveBiometricModality(
+            BiometricModality.FACE_OR_FINGERPRINT,
+            BiometricLockHelper.resolveBiometricModality(
                 isBiometricAvailable = true,
                 hasFaceHardware = true,
                 hasFingerprintHardware = true,
             ),
         )
-        assertEquals("Tablet • Galaxy Tab S9", ConnectedDeviceAdapter.classifyDeviceType("Galaxy Tab S9", "ONLINE"))
+        assertEquals("Tablet • Galaxy Tab S9", DeviceDisplayRules.classifyDeviceType("Galaxy Tab S9", "ONLINE"))
         assertTrue(
-            ConnectedDeviceAdapter.isExpiredPending(
+            DeviceDisplayRules.isExpiredPending(
                 ConnectedDeviceItem("d1", "Cashier", "Phone", "VIEWER", "PENDING", expiresAt = 100L),
                 nowMillis = 200L,
             ),

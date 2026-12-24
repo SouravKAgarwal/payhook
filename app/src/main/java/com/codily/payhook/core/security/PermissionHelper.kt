@@ -8,14 +8,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.provider.Settings
-import android.widget.ImageView
-import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.codily.payhook.KeepAliveService
-import com.codily.payhook.R
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import java.io.File
 
@@ -41,28 +38,6 @@ object PermissionHelper {
     fun isBatteryOptimizationIgnored(context: Context): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         return pm.isIgnoringBatteryOptimizations(context.packageName)
-    }
-
-    fun applyPermissionRowState(
-        context: Context,
-        granted: Boolean,
-        icon: ImageView,
-        actionBadge: TextView,
-        missingActionTextRes: Int,
-    ) {
-        if (granted) {
-            icon.setImageResource(R.drawable.ic_check_circle)
-            icon.setColorFilter(ContextCompat.getColor(context, R.color.status_ok))
-            actionBadge.setText(R.string.perm_status_ok)
-            actionBadge.setBackgroundResource(R.drawable.bg_status_sent)
-            actionBadge.setTextColor(ContextCompat.getColor(context, R.color.status_sent_text))
-        } else {
-            icon.setImageResource(R.drawable.ic_warning)
-            icon.setColorFilter(ContextCompat.getColor(context, R.color.status_error_text))
-            actionBadge.setText(missingActionTextRes)
-            actionBadge.setBackgroundResource(R.drawable.bg_status_failed)
-            actionBadge.setTextColor(ContextCompat.getColor(context, R.color.status_failed_text))
-        }
     }
 
     fun openNotificationListenerSettings(activity: Activity) {

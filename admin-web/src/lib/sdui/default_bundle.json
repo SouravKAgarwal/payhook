@@ -1,0 +1,3265 @@
+{
+  "schemaVersion": 1,
+  "bundleVersion": 1,
+  "minAppVersionCode": 1,
+  "publishedAt": 1766500000000,
+  "publishedBy": "system",
+  "releaseNote": "Initial PayHook Jetpack Compose SDUI baseline bundle",
+  "theme": {
+    "lightColors": {
+      "primary": "#059669",
+      "onPrimary": "#FFFFFF",
+      "primaryContainer": "#D1FAE5",
+      "onPrimaryContainer": "#064E3B",
+      "secondary": "#1E293B",
+      "onSecondary": "#FFFFFF",
+      "secondaryContainer": "#E4E7EC",
+      "onSecondaryContainer": "#09090B",
+      "tertiary": "#0F766E",
+      "onTertiary": "#FFFFFF",
+      "tertiaryContainer": "#CCFBF1",
+      "onTertiaryContainer": "#134E4A",
+      "surface": "#F6F7F9",
+      "surfaceContainerLowest": "#FFFFFF",
+      "surfaceContainerLow": "#F0F2F5",
+      "surfaceContainer": "#E5E7EB",
+      "surfaceContainerHigh": "#DDE1E6",
+      "surfaceContainerHighest": "#E5E7EB",
+      "surfaceVariant": "#EAECEF",
+      "onSurface": "#09090B",
+      "onSurfaceVariant": "#52525B",
+      "outline": "#D4D4D8",
+      "outlineVariant": "#E4E7EC",
+      "inverseSurface": "#0B1F18",
+      "inverseOnSurface": "#F8FAFC",
+      "inversePrimary": "#34D399",
+      "error": "#DC2626",
+      "onError": "#FFFFFF",
+      "errorContainer": "#FEE2E2",
+      "onErrorContainer": "#7F1D1D",
+      "heroDivider": "#1E4D39",
+      "qaTileBg": "#ECFDF5",
+      "qaTileStroke": "#A7F3D0",
+      "qaTileIcon": "#059669",
+      "statusSentBg": "#D1FAE5",
+      "statusSentText": "#065F46",
+      "statusPendingBg": "#FEF3C7",
+      "statusPendingText": "#78350F",
+      "statusFailedBg": "#FEE2E2",
+      "statusFailedText": "#991B1B",
+      "statusErrorText": "#B91C1C",
+      "statusOk": "#059669",
+      "statusWarn": "#B45309",
+      "creditAmount": "#059669",
+      "shimmerPlaceholder": "#E4E7EC",
+      "qrDialogBackground": "#F6F7F9",
+      "qrDialogText": "#09090B",
+      "qrDialogCardText": "#464B4F"
+    },
+    "darkColors": {
+      "primary": "#10B981",
+      "onPrimary": "#022C22",
+      "primaryContainer": "#064E3B",
+      "onPrimaryContainer": "#A7F3D0",
+      "secondary": "#CBD5E1",
+      "onSecondary": "#09090B",
+      "secondaryContainer": "#1E1E24",
+      "onSecondaryContainer": "#F4F4F5",
+      "tertiary": "#2DD4BF",
+      "onTertiary": "#042F2E",
+      "tertiaryContainer": "#134E4A",
+      "onTertiaryContainer": "#CCFBF1",
+      "surface": "#09090B",
+      "surfaceContainerLowest": "#121216",
+      "surfaceContainerLow": "#18181D",
+      "surfaceContainer": "#1C1C22",
+      "surfaceContainerHigh": "#24242C",
+      "surfaceContainerHighest": "#2C2C36",
+      "surfaceVariant": "#1E1E24",
+      "onSurface": "#F4F4F5",
+      "onSurfaceVariant": "#A1A1AA",
+      "outline": "#3F3F46",
+      "outlineVariant": "#27272E",
+      "inverseSurface": "#0D241C",
+      "inverseOnSurface": "#F8FAFC",
+      "inversePrimary": "#34D399",
+      "error": "#F87171",
+      "onError": "#450A0A",
+      "errorContainer": "#7F1D1D",
+      "onErrorContainer": "#FEE2E2",
+      "heroDivider": "#1E4D39",
+      "qaTileBg": "#11241E",
+      "qaTileStroke": "#1E4D3B",
+      "qaTileIcon": "#34D399",
+      "statusSentBg": "#064E3B",
+      "statusSentText": "#A7F3D0",
+      "statusPendingBg": "#78350F",
+      "statusPendingText": "#FEF3C7",
+      "statusFailedBg": "#7F1D1D",
+      "statusFailedText": "#FEE2E2",
+      "statusErrorText": "#FCA5A5",
+      "statusOk": "#34D399",
+      "statusWarn": "#FBBF24",
+      "creditAmount": "#34D399",
+      "shimmerPlaceholder": "#24242C",
+      "qrDialogBackground": "#09090B",
+      "qrDialogText": "#F4F4F5",
+      "qrDialogCardText": "#464B4F"
+    },
+    "typography": {
+      "displayLgMobile": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 34,
+        "fontWeight": 700,
+        "lineHeightSp": 40,
+        "letterSpacingEm": -0.015,
+        "tabularNums": true
+      },
+      "headlineLg": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 28,
+        "fontWeight": 700,
+        "lineHeightSp": 34,
+        "letterSpacingEm": -0.012,
+        "tabularNums": false
+      },
+      "headlineMd": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 23,
+        "fontWeight": 700,
+        "lineHeightSp": 29,
+        "letterSpacingEm": -0.008,
+        "tabularNums": false
+      },
+      "headerBrand": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 20,
+        "fontWeight": 700,
+        "lineHeightSp": 26,
+        "letterSpacingEm": -0.005,
+        "tabularNums": false
+      },
+      "titleLg": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 18,
+        "fontWeight": 700,
+        "lineHeightSp": 24,
+        "letterSpacingEm": 0,
+        "tabularNums": false
+      },
+      "titleMd": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 16,
+        "fontWeight": 600,
+        "lineHeightSp": 22,
+        "letterSpacingEm": 0,
+        "tabularNums": false
+      },
+      "bodyLg": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 16,
+        "fontWeight": 400,
+        "lineHeightSp": 23,
+        "letterSpacingEm": 0,
+        "tabularNums": false
+      },
+      "bodyMd": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 15,
+        "fontWeight": 500,
+        "lineHeightSp": 21,
+        "letterSpacingEm": 0,
+        "tabularNums": false
+      },
+      "labelLg": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 15,
+        "fontWeight": 700,
+        "lineHeightSp": 20,
+        "letterSpacingEm": 0.005,
+        "tabularNums": false
+      },
+      "labelMd": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 13.5,
+        "fontWeight": 600,
+        "lineHeightSp": 18,
+        "letterSpacingEm": 0.01,
+        "tabularNums": false
+      },
+      "labelSm": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 12.5,
+        "fontWeight": 500,
+        "lineHeightSp": 16,
+        "letterSpacingEm": 0.01,
+        "tabularNums": false
+      },
+      "labelSmBold": {
+        "fontFamily": "instrument_sans",
+        "fontSizeSp": 12.5,
+        "fontWeight": 700,
+        "lineHeightSp": 16,
+        "letterSpacingEm": 0.01,
+        "tabularNums": false
+      },
+      "monoMd": {
+        "fontFamily": "red_hat_mono",
+        "fontSizeSp": 14,
+        "fontWeight": 500,
+        "lineHeightSp": 20,
+        "letterSpacingEm": 0,
+        "tabularNums": true
+      },
+      "monoSm": {
+        "fontFamily": "red_hat_mono",
+        "fontSizeSp": 12.5,
+        "fontWeight": 500,
+        "lineHeightSp": 17,
+        "letterSpacingEm": 0,
+        "tabularNums": true
+      }
+    },
+    "dimensions": {
+      "contentMaxWidthDp": 640,
+      "lockContentMaxWidthDp": 440,
+      "screenHorizontalPaddingDp": 16,
+      "headerHorizontalPaddingDp": 16,
+      "sectionSpacingDp": 14,
+      "cardCornerRadiusDp": 18,
+      "buttonCornerRadiusDp": 999,
+      "chipCornerRadiusDp": 10,
+      "inputCornerRadiusDp": 12,
+      "sheetTopCornerRadiusDp": 28,
+      "cardElevationDp": 0,
+      "cardStrokeWidthDp": 1
+    }
+  },
+  "icons": {
+    "ic_add": {
+      "id": "ic_add",
+      "label": "Add",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_app_logo": {
+      "id": "ic_app_logo",
+      "label": "App Logo",
+      "category": "general",
+      "viewportWidth": 64,
+      "viewportHeight": 64,
+      "defaultWidthDp": 48,
+      "defaultHeightDp": 48,
+      "autoMirrored": false,
+      "tintMode": "multicolor",
+      "paths": [
+        {
+          "pathData": "M16,2 H48 A14,14 0 0,1 62,16 V48 A14,14 0 0,1 48,62 H16 A14,14 0 0,1 2,48 V16 A14,14 0 0,1 16,2 Z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FFFFFF",
+            "darkHex": "#FFFFFF",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M16,2.6 H48 A13.4,13.4 0 0,1 61.4,16 V48 A13.4,13.4 0 0,1 48,61.4 H16 A13.4,13.4 0 0,1 2.6,48 V16 A13.4,13.4 0 0,1 16,2.6 Z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 1.5,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "strokeColor": {
+            "lightHex": "#D1FAE5",
+            "darkHex": "#D1FAE5",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": [
+        {
+          "name": "",
+          "translateX": -16.4,
+          "translateY": -16.4,
+          "scaleX": 0.9,
+          "scaleY": 0.9,
+          "rotation": 0,
+          "pivotX": 0,
+          "pivotY": 0,
+          "paths": [
+            {
+              "pathData": "M49.70,50.19 L43.80,60.41 A5.6,5.6 0 1,1 36.15,62.46 L42.63,51.24 A14.2,14.2 0 1,1 67.72,46.43 L62.31,44.98 A8.6,8.6 0 1,0 49.70,50.19 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#047857",
+                "darkHex": "#047857",
+                "alpha": 1
+              }
+            },
+            {
+              "pathData": "M62.70,57.81 L56.80,47.59 A5.6,5.6 0 1,1 58.85,39.94 L65.32,51.16 A14.2,14.2 0 1,1 56.96,75.29 L60.92,71.33 A8.6,8.6 0 1,0 62.70,57.81 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#0F291E",
+                "darkHex": "#0F291E",
+                "alpha": 1
+              }
+            },
+            {
+              "pathData": "M49.60,65.25 L61.40,65.25 A5.6,5.6 0 1,1 67.00,70.85 L54.05,70.85 A14.2,14.2 0 0,1 27.02,62.78 L32.53,63.76 A8.6,8.6 0 1,0 49.60,65.25 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#0F291E",
+                "darkHex": "#0F291E",
+                "alpha": 1
+              }
+            }
+          ],
+          "groups": []
+        }
+      ]
+    },
+    "ic_arrow_back": {
+      "id": "ic_arrow_back",
+      "label": "Arrow Back",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M20,11H7.83l5.59,-5.59L12,4l-8,8l8,8l1.41,-1.41L7.83,13H20V11z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_arrow_forward": {
+      "id": "ic_arrow_forward",
+      "label": "Arrow Forward",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M16.175,13H4v-2h12.175l-5.6,-5.6L12,4l8,8 -8,8 -1.425,-1.4 5.6,-5.6z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_check_circle": {
+      "id": "ic_check_circle",
+      "label": "Check Circle",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM9.29,16.29L5.7,12.7a0.996,0.996 0,1 1,1.41,-1.41L9.7,13.88l7.88,-7.88a0.996,0.996 0,1 1,1.41,1.41l-8.59,8.59a0.996,0.996 0,0 1,-1.41,0z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_chevron_right": {
+      "id": "ic_chevron_right",
+      "label": "Chevron Right",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M10,6L8.59,7.41L13.17,12l-4.58,4.59L10,18l6,-6z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_close": {
+      "id": "ic_close",
+      "label": "Close",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#000000",
+            "darkHex": "#000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_cloud_done": {
+      "id": "ic_cloud_done",
+      "label": "Cloud Done",
+      "category": "devices",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M19.35,10.04C18.67,6.59 15.64,4 12,4 9.11,4 6.6,5.64 5.35,8.04 2.34,8.36 0,10.91 0,14c0,3.31 2.69,6 6,6h13c2.76,0 5,-2.24 5,-5 0,-2.64 -2.05,-4.78 -4.65,-4.96zM10,17l-3.5,-3.5 1.41,-1.41L10,14.17 15.18,9l1.41,1.41L10,17z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_copy": {
+      "id": "ic_copy",
+      "label": "Copy",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M16,1H4C2.9,1 2,1.9 2,3v14h2V3h12V1zM19,5H8C6.9,5 6,5.9 6,7v14c0,1.1 0.9,2 2,2h11c1.1,0 2,-0.9 2,-2V7C21,5.9 20.1,5 19,5zM19,21H8V7h11V21z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_delete": {
+      "id": "ic_delete",
+      "label": "Delete",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_devices": {
+      "id": "ic_devices",
+      "label": "Devices",
+      "category": "devices",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M4,6h18V4H4c-1.1,0 -2,0.9 -2,2v11H0v3h14v-3H4V6zM23,8h-6c-0.55,0 -1,0.45 -1,1v10c0,0.55 0.45,1 1,1h6c0.55,0 1,-0.45 1,-1V9c0,-0.55 -0.45,-1 -1,-1zM22,17h-4v-7h4v7z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_download": {
+      "id": "ic_download",
+      "label": "Download",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M5,20h14v-2H5V20zM19,9h-4V3H9v6H5l7,7L19,9z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_edit": {
+      "id": "ic_edit",
+      "label": "Edit",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M3,17.25V21h3.75L17.81,9.94l-3.75,-3.75L3,17.25zM20.71,7.04c0.39,-0.39 0.39,-1.02 0,-1.41l-2.34,-2.34c-0.39,-0.39 -1.02,-0.39 -1.41,0l-1.83,1.83 3.75,3.75 1.83,-1.83z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_face_unlock": {
+      "id": "ic_face_unlock",
+      "label": "Face Unlock",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M4,8V6a2,2 0 0 1 2,-2h2M16,4h2a2,2 0 0 1 2,2v2M20,16v2a2,2 0 0 1 -2,2h-2M8,20H6a2,2 0 0 1 -2,-2v-2",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 2,
+          "strokeAlpha": 1,
+          "strokeCap": "round",
+          "strokeJoin": "round",
+          "strokeColor": {
+            "lightHex": "#000000",
+            "darkHex": "#000000",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M9,10m-1.1,0a1.1,1.1 0 1,1 2.2,0a1.1,1.1 0 1,1 -2.2,0M15,10m-1.1,0a1.1,1.1 0 1,1 2.2,0a1.1,1.1 0 1,1 -2.2,0",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#000000",
+            "darkHex": "#000000",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M12,9.5v3.5h-1",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 1.6,
+          "strokeAlpha": 1,
+          "strokeCap": "round",
+          "strokeJoin": "round",
+          "strokeColor": {
+            "lightHex": "#000000",
+            "darkHex": "#000000",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M9.2,15.5c0.8,1 1.7,1.5 2.8,1.5s2,-0.5 2.8,-1.5",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 1.8,
+          "strokeAlpha": 1,
+          "strokeCap": "round",
+          "strokeJoin": "miter",
+          "strokeColor": {
+            "lightHex": "#000000",
+            "darkHex": "#000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_filter_list": {
+      "id": "ic_filter_list",
+      "label": "Filter List",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M10,18h4v-2h-4v2zM3,6v2h18L21,6L3,6zM6,13h12v-2L6,11v2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_fingerprint": {
+      "id": "ic_fingerprint",
+      "label": "Fingerprint",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M17.81,4.47c-0.08,0 -0.16,-0.02 -0.23,-0.06C15.66,3.42 14,3 12.01,3c-1.98,0 -3.86,0.47 -5.57,1.41 -0.24,0.13 -0.54,0.04 -0.68,-0.2 -0.13,-0.24 -0.04,-0.55 0.2,-0.68C7.82,2.52 9.86,2 12.01,2c2.13,0 3.99,0.47 6.03,1.52 0.25,0.13 0.34,0.43 0.21,0.67 -0.09,0.18 -0.26,0.28 -0.44,0.28zM3.5,9.72c-0.1,0 -0.2,-0.03 -0.29,-0.09 -0.23,-0.16 -0.28,-0.47 -0.12,-0.7 0.99,-1.4 2.25,-2.5 3.75,-3.27C9.98,4.04 14,4.03 17.15,5.65c1.5,0.77 2.76,1.86 3.75,3.25 0.16,0.22 0.11,0.54 -0.12,0.7 -0.23,0.16 -0.54,0.11 -0.7,-0.12 -0.9,-1.26 -2.04,-2.25 -3.39,-2.94 -2.87,-1.47 -6.54,-1.47 -9.4,0.01 -1.36,0.7 -2.5,1.7 -3.4,2.96 -0.1,0.14 -0.24,0.21 -0.39,0.21zM9.75,21.79c-0.13,0 -0.26,-0.05 -0.35,-0.15 -0.87,-0.87 -1.34,-1.43 -2.01,-2.64 -0.69,-1.23 -1.05,-2.73 -1.05,-4.34 0,-2.97 2.54,-5.39 5.66,-5.39s5.66,2.42 5.66,5.39c0,0.28 -0.22,0.5 -0.5,0.5s-0.5,-0.22 -0.5,-0.5c0,-2.42 -2.09,-4.39 -4.66,-4.39 -2.57,0 -4.66,1.97 -4.66,4.39 0,1.44 0.32,2.77 0.93,3.85 0.64,1.15 1.08,1.64 1.85,2.42 0.19,0.2 0.19,0.51 0,0.71 -0.1,0.1 -0.23,0.15 -0.37,0.15zM16.92,19.94c-1.19,0 -2.24,-0.3 -3.1,-0.89 -1.49,-1.02 -2.38,-2.68 -2.38,-4.44 0,-0.28 0.22,-0.5 0.5,-0.5s0.5,0.22 0.5,0.5c0,1.43 0.72,2.78 1.94,3.61 0.69,0.47 1.54,0.72 2.54,0.72 0.26,0 0.66,-0.03 1.07,-0.1 0.27,-0.05 0.53,0.14 0.58,0.41 0.05,0.27 -0.14,0.53 -0.41,0.58 -0.5,0.09 -0.96,0.11 -1.24,0.11zM14.91,22c-0.04,0 -0.09,-0.01 -0.13,-0.02 -1.59,-0.44 -2.63,-1.03 -3.72,-2.1 -1.4,-1.39 -2.17,-3.24 -2.17,-5.22 0,-1.62 1.38,-2.94 3.08,-2.94 1.7,0 3.08,1.32 3.08,2.94 0,1.07 0.93,1.94 2.08,1.94s2.08,-0.87 2.08,-1.94c0,-3.77 -3.25,-6.83 -7.25,-6.83 -2.84,0 -5.44,1.58 -6.61,4.03 -0.39,0.81 -0.59,1.76 -0.59,2.8 0,0.78 0.07,2.05 0.67,3.61 0.1,0.26 -0.03,0.55 -0.29,0.64 -0.26,0.1 -0.55,-0.03 -0.64,-0.29 -0.49,-1.28 -0.74,-2.52 -0.74,-3.96 0,-1.2 0.24,-2.3 0.69,-3.24 1.34,-2.79 4.3,-4.59 7.51,-4.59 4.55,0 8.25,3.51 8.25,7.83 0,1.62 -1.38,2.94 -3.08,2.94s-3.08,-1.32 -3.08,-2.94c0,-1.07 -0.93,-1.94 -2.08,-1.94s-2.08,0.87 -2.08,1.94c0,1.71 0.66,3.31 1.87,4.51 0.95,0.94 1.86,1.46 3.27,1.85 0.27,0.07 0.42,0.35 0.35,0.62 -0.07,0.23 -0.27,0.37 -0.49,0.37z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_home_filled": {
+      "id": "ic_home_filled",
+      "label": "Home Filled",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M4,21V9l8,-6 8,6v12h-6v-7h-4v7H4z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_home_outline": {
+      "id": "ic_home_outline",
+      "label": "Home Outline",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M6,19h3v-6h6v6h3v-9l-6,-4.5L6,10v9zM4,21V9l8,-6 8,6v12h-7v-6h-2v6H4z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_more_vert": {
+      "id": "ic_more_vert",
+      "label": "More Vert",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_nav_activity": {
+      "id": "ic_nav_activity",
+      "label": "Nav Activity",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M4.5,3H19.5C20.88,3 22,4.12 22,5.5V18.5C22,19.88 20.88,21 19.5,21H4.5C3.12,21 2,19.88 2,18.5V5.5C2,4.12 3.12,3 4.5,3ZM4.5,5C4.22,5 4,5.22 4,5.5V18.5C4,18.78 4.22,19 4.5,19H19.5C19.78,19 20,18.78 20,18.5V5.5C20,5.22 19.78,5 19.5,5H4.5Z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M14.2,7.3L17.4,10.5H7.5C6.95,10.5 6.5,10.05 6.5,9.5C6.5,8.95 6.95,8.5 7.5,8.5H13.59L12.79,7.7C12.4,7.31 12.4,6.68 12.79,6.29C13.18,5.9 13.81,5.9 14.2,6.29V7.3Z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        },
+        {
+          "pathData": "M9.8,16.7L6.6,13.5H16.5C17.05,13.5 17.5,13.95 17.5,14.5C17.5,15.05 17.05,15.5 16.5,15.5H10.41L11.21,16.3C11.6,16.69 11.6,17.32 11.21,17.71C10.82,18.1 10.19,18.1 9.8,17.71V16.7Z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_notification": {
+      "id": "ic_notification",
+      "label": "Notification",
+      "category": "general",
+      "viewportWidth": 108,
+      "viewportHeight": 108,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [],
+      "groups": [
+        {
+          "name": "",
+          "translateX": -21.6,
+          "translateY": -21.6,
+          "scaleX": 1.4,
+          "scaleY": 1.4,
+          "rotation": 0,
+          "pivotX": 0,
+          "pivotY": 0,
+          "paths": [
+            {
+              "pathData": "M49.70,50.19 L43.80,60.41 A5.6,5.6 0 1,1 36.15,62.46 L42.63,51.24 A14.2,14.2 0 1,1 67.72,46.43 L62.31,44.98 A8.6,8.6 0 1,0 49.70,50.19 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#FFFFFF",
+                "darkHex": "#FFFFFF",
+                "alpha": 1
+              }
+            },
+            {
+              "pathData": "M62.70,57.81 L56.80,47.59 A5.6,5.6 0 1,1 58.85,39.94 L65.32,51.16 A14.2,14.2 0 1,1 56.96,75.29 L60.92,71.33 A8.6,8.6 0 1,0 62.70,57.81 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#FFFFFF",
+                "darkHex": "#FFFFFF",
+                "alpha": 1
+              }
+            },
+            {
+              "pathData": "M49.60,65.25 L61.40,65.25 A5.6,5.6 0 1,1 67.00,70.85 L54.05,70.85 A14.2,14.2 0 0,1 27.02,62.78 L32.53,63.76 A8.6,8.6 0 1,0 49.60,65.25 Z",
+              "fillAlpha": 1,
+              "fillType": "nonZero",
+              "strokeWidth": 0,
+              "strokeAlpha": 1,
+              "strokeCap": "butt",
+              "strokeJoin": "miter",
+              "fillColor": {
+                "lightHex": "#FFFFFF",
+                "darkHex": "#FFFFFF",
+                "alpha": 1
+              }
+            }
+          ],
+          "groups": []
+        }
+      ]
+    },
+    "ic_phonelink_ring": {
+      "id": "ic_phonelink_ring",
+      "label": "Phonelink Ring",
+      "category": "devices",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M20.1,7.7l-1,1c1.8,1.8 1.8,4.6 0,6.5l1,1c2.5,-2.3 2.5,-6.1 0,-8.5zM18,9.8l-1,1c0.5,0.7 0.5,1.6 0,2.3l1,1c1.2,-1.2 1.2,-3 0,-4.3zM14,1H4c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-2 -2,-2zM14,20H4V4h10v16z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_pin": {
+      "id": "ic_pin",
+      "label": "Pin",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M20,4H4c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V6c0,-1.1 -0.9,-2 -2,-2zM20,18H4V6h16v12zM6.49,14h1.15v-4.63h-0.9l-1.7,1.03v1l1.45,-0.88V14zM10.46,14h3.58v-0.96h-2.18l1.24,-1.05c0.63,-0.54 0.94,-1.02 0.94,-1.6 0,-0.86 -0.74,-1.44 -1.78,-1.44 -0.96,0 -1.66,0.52 -1.8,1.33l1.05,0.24c0.08,-0.4 0.37,-0.66 0.77,-0.66 0.44,0 0.73,0.25 0.73,0.61 0,0.34 -0.2,0.62 -0.66,1.02l-1.89,1.61V14zM16.96,14.12c1.12,0 1.88,-0.6 1.88,-1.48 0,-0.69 -0.45,-1.15 -1.16,-1.27v-0.04c0.56,-0.16 0.95,-0.58 0.95,-1.18 0,-0.78 -0.69,-1.3 -1.67,-1.3 -0.94,0 -1.64,0.47 -1.76,1.25l1.04,0.22c0.08,-0.34 0.35,-0.55 0.71,-0.55 0.41,0 0.67,0.22 0.67,0.56 0,0.36 -0.29,0.58 -0.78,0.58h-0.4v0.86h0.42c0.56,0 0.91,0.24 0.91,0.63 0,0.38 -0.32,0.63 -0.79,0.63 -0.43,0 -0.74,-0.22 -0.84,-0.58l-1.04,0.25c0.14,0.8 0.87,1.32 1.86,1.32z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_qr_code": {
+      "id": "ic_qr_code",
+      "label": "Qr Code",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M3,11h8V3H3v8zM5,5h4v4H5V5zM3,21h8v-8H3v8zM5,15h4v4H5v-4zM13,3v8h8V3h-8zM19,9h-4V5h4v4zM19,19h2v2h-2zM13,13h2v2h-2zM15,15h2v2h-2zM13,17h2v2h-2zM15,19h2v2h-2zM17,17h2v2h-2zM17,13h2v2h-2zM19,15h2v2h-2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_qr_code_empty": {
+      "id": "ic_qr_code_empty",
+      "label": "Qr Code Empty",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 40,
+      "defaultHeightDp": 40,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M3,11h8V3H3v8zM5,5h4v4H5V5zM3,21h8v-8H3v8zM5,15h4v4H5v-4zM13,3v8h8V3h-8zM19,9h-4V5h4v4zM19,19h2v2h-2zM13,13h2v2h-2zM15,15h2v2h-2zM13,17h2v2h-2zM15,19h2v2h-2zM17,17h2v2h-2zM17,13h2v2h-2zM19,15h2v2h-2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_qr_code_scanner": {
+      "id": "ic_qr_code_scanner",
+      "label": "Qr Code Scanner",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M9.5,6.5v3h-3v-3h3M11,5H5v6h6V5zM9.5,14.5v3h-3v-3h3M11,13H5v6h6V13zM17.5,6.5v3h-3v-3h3M19,5h-6v6h6V5zM13,13h1.5v1.5H13V13zM14.5,14.5H16V16h-1.5V14.5zM16,13h1.5v1.5H16V13zM13,16h1.5v1.5H13V16zM14.5,17.5H16V19h-1.5V17.5zM16,16h1.5v1.5H16V16zM17.5,14.5H19V16h-1.5V14.5zM17.5,17.5H19V19h-1.5V17.5zM22,7h-2V4h-3V2h5V7zM22,22v-5h-2v3h-3v2H22zM2,22h5v-2H4v-3H2V22zM2,2v5h2V4h3V2H2z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_receipt_long_filled": {
+      "id": "ic_receipt_long_filled",
+      "label": "Receipt Long Filled",
+      "category": "navigation",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M4.5,3H19.5C20.88,3 22,4.12 22,5.5V18.5C22,19.88 20.88,21 19.5,21H4.5C3.12,21 2,19.88 2,18.5V5.5C2,4.12 3.12,3 4.5,3ZM7.5,8.5C6.95,8.5 6.5,8.95 6.5,9.5C6.5,10.05 6.95,10.5 7.5,10.5H17.4L14.2,7.3V6.29C13.81,5.9 13.18,5.9 12.79,6.29C12.4,6.68 12.4,7.31 12.79,7.7L13.59,8.5H7.5ZM16.5,15.5C17.05,15.5 17.5,15.05 17.5,14.5C17.5,13.95 17.05,13.5 16.5,13.5H6.6L9.8,16.7V17.71C10.19,18.1 10.82,18.1 11.21,17.71C11.6,17.32 11.6,16.69 11.21,16.3L10.41,15.5H16.5Z",
+          "fillAlpha": 1,
+          "fillType": "evenOdd",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_rupee": {
+      "id": "ic_rupee",
+      "label": "Rupee",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M13.66,7C13.1,5.82 11.9,5 10.5,5H6V3h12v2h-3.26c0.48,0.58 0.84,1.26 1.05,2H18v2h-2.02c-0.25,2.8 -2.61,5 -5.48,5h-0.73l6.73,7h-2.77L7,14v-2h3.5c1.76,0 3.22,-1.3 3.46,-3H6V7h7.66z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_schedule": {
+      "id": "ic_schedule",
+      "label": "Schedule",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M11.99,2C6.47,2 2,6.48 2,12s4.47,10 9.99,10C17.52,22 22,17.52 22,12S17.52,2 11.99,2zM12,20c-4.42,0 -8,-3.58 -8,-8s3.58,-8 8,-8s8,3.58 8,8S16.42,20 12,20zM12.5,7H11v6l5.25,3.15l0.75,-1.23l-4.5,-2.67V7z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_search": {
+      "id": "ic_search",
+      "label": "Search",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19L15.5,14zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_settings_filled": {
+      "id": "ic_settings_filled",
+      "label": "Settings Filled",
+      "category": "settings",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_settings_outline": {
+      "id": "ic_settings_outline",
+      "label": "Settings Outline",
+      "category": "settings",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58c0.18,-0.14 0.23,-0.41 0.12,-0.61l-1.92,-3.32c-0.12,-0.22 -0.37,-0.29 -0.59,-0.22l-2.39,0.96c-0.5,-0.38 -1.03,-0.7 -1.62,-0.94L14.4,2.81c-0.04,-0.24 -0.24,-0.41 -0.48,-0.41h-3.84c-0.24,0 -0.43,0.17 -0.47,0.41L9.25,5.35C8.66,5.59 8.12,5.92 7.63,6.29L5.24,5.33c-0.22,-0.08 -0.47,0 -0.59,0.22L2.74,8.87C2.62,9.08 2.66,9.34 2.86,9.48l2.03,1.58C4.84,11.36 4.8,11.69 4.8,12s0.02,0.64 0.07,0.94l-2.03,1.58c-0.18,0.14 -0.23,0.41 -0.12,0.61l1.92,3.32c0.12,0.22 0.37,0.29 0.59,0.22l2.39,-0.96c0.5,0.38 1.03,0.7 1.62,0.94l0.36,2.54c0.05,0.24 0.24,0.41 0.48,0.41h3.84c0.24,0 0.44,-0.17 0.47,-0.41l0.36,-2.54c0.59,-0.24 1.13,-0.56 1.62,-0.94l2.39,0.96c0.22,0.08 0.47,0 0.59,-0.22l1.92,-3.32c0.12,-0.22 0.07,-0.47 -0.12,-0.61L19.14,12.94zM12,15.6c-1.98,0 -3.6,-1.62 -3.6,-3.6s1.62,-3.6 3.6,-3.6s3.6,1.62 3.6,3.6S13.98,15.6 12,15.6z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_share": {
+      "id": "ic_share",
+      "label": "Share",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M18,16.08c-0.76,0 -1.44,0.3 -1.96,0.77L8.91,12.7c0.05,-0.23 0.09,-0.46 0.09,-0.7s-0.04,-0.47 -0.09,-0.7l7.05,-4.11c0.54,0.5 1.25,0.81 2.04,0.81 1.66,0 3,-1.34 3,-3s-1.34,-3 -3,-3 -3,1.34 -3,3c0,0.24 0.04,0.47 0.09,0.7L8.04,9.81C7.5,9.31 6.79,9 6,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3c0.79,0 1.5,-0.31 2.04,-0.81l7.12,4.16c-0.05,0.21 -0.08,0.43 -0.08,0.65 0,1.61 1.31,2.92 2.92,2.92 1.61,0 2.92,-1.31 2.92,-2.92s-1.31,-2.92 -2.92,-2.92z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_smartphone": {
+      "id": "ic_smartphone",
+      "label": "Smartphone",
+      "category": "devices",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M17,1.01L7,1c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2V3c0,-1.1 -0.9,-1.99 -2,-1.99zM17,19H7V5h10v14z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_south_west": {
+      "id": "ic_south_west",
+      "label": "South West",
+      "category": "payments",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M15,19v-2H8.41L20,5.41 18.59,4 7,15.59V9H5v10H15z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_theme_dark": {
+      "id": "ic_theme_dark",
+      "label": "Theme Dark",
+      "category": "settings",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 18,
+      "defaultHeightDp": 18,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,3c-4.97,0 -9,4.03 -9,9s4.03,9 9,9 9,-4.03 9,-9c0,-0.46 -0.04,-0.92 -0.1,-1.36 -0.98,1.37 -2.58,2.26 -4.4,2.26 -2.98,0 -5.4,-2.42 -5.4,-5.4 0,-1.81 0.89,-3.42 2.26,-4.4 -0.44,-0.06 -0.9,-0.1 -1.36,-0.1z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_theme_light": {
+      "id": "ic_theme_light",
+      "label": "Theme Light",
+      "category": "settings",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 18,
+      "defaultHeightDp": 18,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,7c-2.76,0 -5,2.24 -5,5s2.24,5 5,5 5,-2.24 5,-5 -2.24,-5 -5,-5zM2,13h2c0.55,0 1,-0.45 1,-1s-0.45,-1 -1,-1H2c-0.55,0 -1,0.45 -1,1s0.45,1 1,1zM20,13h2c0.55,0 1,-0.45 1,-1s-0.45,-1 -1,-1h-2c-0.55,0 -1,0.45 -1,1s0.45,1 1,1zM11,2v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1V2c0,-0.55 -0.45,-1 -1,-1s-1,0.45 -1,1zM11,20v2c0,0.55 0.45,1 1,1s1,-0.45 1,-1v-2c0,-0.55 -0.45,-1 -1,-1s-1,0.45 -1,1zM5.99,4.58c-0.39,-0.39 -1.03,-0.39 -1.41,0 -0.39,0.39 -0.39,1.03 0,1.41l1.06,1.06c0.39,0.39 1.03,0.39 1.41,0s0.39,-1.03 0,-1.41L5.99,4.58zM18.36,16.95c-0.39,-0.39 -1.03,-0.39 -1.41,0 -0.39,0.39 -0.39,1.03 0,1.41l1.06,1.06c0.39,0.39 1.03,0.39 1.41,0 0.39,-0.39 0.39,-1.03 0,-1.41l-1.06,-1.06zM19.42,5.99c0.39,-0.39 0.39,-1.03 0,-1.41 -0.39,-0.39 -1.03,-0.39 -1.41,0l-1.06,1.06c-0.39,0.39 -0.39,1.03 0,1.41s1.03,0.39 1.41,0l1.06,-1.06zM7.05,18.36c0.39,-0.39 0.39,-1.03 0,-1.41 -0.39,-0.39 -1.03,-0.39 -1.41,0l-1.06,1.06c-0.39,0.39 -0.39,1.03 0,1.41s1.03,0.39 1.41,0l1.06,-1.06z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_theme_system": {
+      "id": "ic_theme_system",
+      "label": "Theme System",
+      "category": "settings",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 18,
+      "defaultHeightDp": 18,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20V4c4.41,0 8,3.59 8,8s-3.59,8 -8,8z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_warning": {
+      "id": "ic_warning",
+      "label": "Warning",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_warning_sm": {
+      "id": "ic_warning_sm",
+      "label": "Warning Sm",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 18,
+      "defaultHeightDp": 18,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M1,21h22L12,2 1,21zM13,18h-2v-2h2v2zM13,14h-2v-4h2v4z",
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          }
+        }
+      ],
+      "groups": []
+    },
+    "ic_megaphone": {
+      "id": "ic_megaphone",
+      "label": "Announcement",
+      "category": "general",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M3,9v6h4l5,5V4L7,9H3zm13.5,3c0,-1.77 -1.02,-3.29 -2.5,-4.03v8.05c1.48,-0.73 2.5,-2.25 2.5,-4.02zM14,3.23v2.06c2.89,0.86 5,3.54 5,6.71s-2.11,5.85 -5,6.71v2.06c4.01,-0.91 7,-4.49 7,-8.77s-2.99,-7.86 -7,-8.77z",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          },
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
+        }
+      ],
+      "groups": []
+    },
+    "ic_shield_check": {
+      "id": "ic_shield_check",
+      "label": "Shield Verified",
+      "category": "security",
+      "viewportWidth": 24,
+      "viewportHeight": 24,
+      "defaultWidthDp": 24,
+      "defaultHeightDp": 24,
+      "autoMirrored": false,
+      "tintMode": "token",
+      "paths": [
+        {
+          "pathData": "M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12V5l-9,-4zm-2,16l-4,-4 1.41,-1.41L10,14.17l6.59,-6.59L18,9l-8,8z",
+          "fillColor": {
+            "lightHex": "#FF000000",
+            "darkHex": "#FF000000",
+            "alpha": 1
+          },
+          "fillAlpha": 1,
+          "fillType": "nonZero",
+          "strokeWidth": 0,
+          "strokeAlpha": 1,
+          "strokeCap": "butt",
+          "strokeJoin": "miter"
+        }
+      ],
+      "groups": []
+    }
+  },
+  "strings": {
+    "app_name": "PayHook",
+    "home_collection_label": "Today's payments",
+    "home_view_all": "View all",
+    "home_quick_access": "Quick actions",
+    "home_recent_payments": "Recent payments",
+    "home_see_all": "See all",
+    "setup_banner_title": "Enable notification access to capture payments",
+    "setup_banner_action": "Allow",
+    "collect_disclaimer": "Payment capture relies on incoming UPI alerts and bank SMS."
+  },
+  "navigation": {
+    "topBar": {
+      "visible": true,
+      "showLogo": true,
+      "logoIcon": {
+        "iconId": "ic_app_logo",
+        "sizeDp": 28,
+        "badge": {
+          "shape": "rounded",
+          "containerSizeDp": 32,
+          "cornerRadiusDp": 10,
+          "backgroundColor": {
+            "token": "surfaceContainerLowest"
+          },
+          "borderColor": {
+            "token": "outlineVariant"
+          },
+          "borderWidthDp": 1
+        }
+      },
+      "title": "@str:app_name",
+      "titleStyle": "headerBrand",
+      "showQrShortcut": true,
+      "qrShortcutIcon": {
+        "iconId": "ic_qr_code",
+        "sizeDp": 20,
+        "tint": {
+          "token": "onSurface"
+        },
+        "badge": {
+          "shape": "circle",
+          "containerSizeDp": 40,
+          "backgroundColor": {
+            "token": "surfaceVariant"
+          },
+          "borderColor": {
+            "token": "outlineVariant"
+          },
+          "borderWidthDp": 1
+        }
+      },
+      "showDivider": true
+    },
+    "bottomNav": {
+      "visible": true,
+      "indicatorStyle": "pill",
+      "labelVisibility": "labeled",
+      "showDivider": true,
+      "tabs": [
+        {
+          "id": "nav_home",
+          "screenId": "tab_home",
+          "label": "Home",
+          "selectedIcon": {
+            "iconId": "ic_home_filled",
+            "sizeDp": 22
+          },
+          "unselectedIcon": {
+            "iconId": "ic_home_outline",
+            "sizeDp": 22
+          }
+        },
+        {
+          "id": "nav_transactions",
+          "screenId": "tab_activity",
+          "label": "Activity",
+          "selectedIcon": {
+            "iconId": "ic_receipt_long_filled",
+            "sizeDp": 22
+          },
+          "unselectedIcon": {
+            "iconId": "ic_nav_activity",
+            "sizeDp": 22
+          }
+        },
+        {
+          "id": "nav_collect",
+          "screenId": "tab_collect",
+          "label": "Collect",
+          "selectedIcon": {
+            "iconId": "ic_qr_code",
+            "sizeDp": 22
+          },
+          "unselectedIcon": {
+            "iconId": "ic_qr_code",
+            "sizeDp": 22
+          }
+        },
+        {
+          "id": "nav_devices",
+          "screenId": "tab_devices",
+          "label": "Devices",
+          "selectedIcon": {
+            "iconId": "ic_devices",
+            "sizeDp": 22
+          },
+          "unselectedIcon": {
+            "iconId": "ic_devices",
+            "sizeDp": 22
+          }
+        },
+        {
+          "id": "nav_system",
+          "screenId": "tab_settings",
+          "label": "Settings",
+          "selectedIcon": {
+            "iconId": "ic_settings_filled",
+            "sizeDp": 22
+          },
+          "unselectedIcon": {
+            "iconId": "ic_settings_outline",
+            "sizeDp": 22
+          }
+        }
+      ]
+    }
+  },
+  "screens": {
+    "tab_home": {
+      "screenId": "tab_home",
+      "title": "Home",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "home_root",
+        "spacingDp": 14,
+        "style": {
+          "widthMode": "fill",
+          "paddingStartDp": 16,
+          "paddingTopDp": 16,
+          "paddingEndDp": 16,
+          "paddingBottomDp": 24
+        },
+        "children": [
+          {
+            "type": "banner",
+            "id": "home_update_banner",
+            "variant": "update",
+            "title": "{{update.title}}",
+            "subtitle": "{{update.subtitle}}",
+            "icon": {
+              "iconId": "ic_download",
+              "sizeDp": 18,
+              "tint": {
+                "token": "qaTileIcon"
+              },
+              "badge": {
+                "shape": "rounded",
+                "containerSizeDp": 36,
+                "cornerRadiusDp": 10,
+                "backgroundColor": {
+                  "token": "qaTileBg"
+                },
+                "borderColor": {
+                  "token": "qaTileStroke"
+                },
+                "borderWidthDp": 1
+              }
+            },
+            "actionLabel": "{{update.actionLabel}}",
+            "onAction": {
+              "type": "start_app_update"
+            },
+            "dismissible": true,
+            "dismissKey": "home_update_banner",
+            "showProgressBinding": "update.progress",
+            "visibleIf": {
+              "type": "eq",
+              "key": "update.showBanner",
+              "value": "true"
+            }
+          },
+          {
+            "type": "banner",
+            "id": "home_setup_banner",
+            "variant": "warning",
+            "title": "@str:setup_banner_title",
+            "icon": {
+              "iconId": "ic_warning_sm",
+              "sizeDp": 18,
+              "tint": {
+                "token": "statusWarn"
+              }
+            },
+            "actionLabel": "@str:setup_banner_action",
+            "onAction": {
+              "type": "open_system_settings",
+              "target": "missing_setup"
+            },
+            "onClick": {
+              "type": "open_system_settings",
+              "target": "missing_setup"
+            },
+            "visibleIf": {
+              "type": "eq",
+              "key": "home.showSetupBanner",
+              "value": "true"
+            }
+          },
+          {
+            "type": "text",
+            "id": "home_greeting",
+            "text": "{{home.greeting}}",
+            "textToken": "headlineMd",
+            "color": {
+              "token": "onSurface"
+            },
+            "maxLines": 1
+          },
+          {
+            "type": "card",
+            "id": "home_hero_card",
+            "variant": "hero",
+            "spacingDp": 10,
+            "style": {
+              "widthMode": "fill",
+              "backgroundColor": {
+                "token": "inverseSurface"
+              },
+              "contentColor": {
+                "token": "inverseOnSurface"
+              },
+              "gradient": {
+                "type": "linear",
+                "angleDeg": 135,
+                "colors": [
+                  {
+                    "lightHex": "#0B2219",
+                    "darkHex": "#0E2920"
+                  },
+                  {
+                    "lightHex": "#064E3B",
+                    "darkHex": "#064E3B"
+                  }
+                ]
+              },
+              "borderWidthDp": 1,
+              "borderColor": {
+                "lightHex": "#10B981",
+                "darkHex": "#10B981",
+                "alpha": 0.24
+              },
+              "cornerRadiusDp": 20,
+              "paddingStartDp": 20,
+              "paddingTopDp": 18,
+              "paddingEndDp": 20,
+              "paddingBottomDp": 18
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "home_hero_label",
+                "text": "@str:home_collection_label",
+                "textToken": "labelMd",
+                "color": {
+                  "token": "inverseOnSurface",
+                  "alpha": 0.82
+                }
+              },
+              {
+                "type": "row",
+                "id": "home_hero_amount_row",
+                "spacingDp": 10,
+                "style": {
+                  "widthMode": "fill",
+                  "verticalAlignment": "bottom"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "id": "home_hero_amount",
+                    "text": "{{home.todayTotalFormatted}}",
+                    "textToken": "displayLgMobile",
+                    "color": {
+                      "token": "inverseOnSurface"
+                    },
+                    "tabularNums": true,
+                    "maxLines": 1,
+                    "style": {
+                      "weight": 1
+                    }
+                  },
+                  {
+                    "type": "text",
+                    "id": "home_hero_count",
+                    "text": "{{home.todayCountLabel}}",
+                    "textToken": "labelMd",
+                    "color": {
+                      "token": "inverseOnSurface",
+                      "alpha": 0.9
+                    },
+                    "tabularNums": true
+                  }
+                ]
+              },
+              {
+                "type": "divider",
+                "id": "home_hero_divider",
+                "color": {
+                  "token": "heroDivider"
+                },
+                "thicknessDp": 1
+              },
+              {
+                "type": "row",
+                "id": "home_hero_footer_row",
+                "spacingDp": 10,
+                "style": {
+                  "widthMode": "fill",
+                  "verticalAlignment": "center"
+                },
+                "children": [
+                  {
+                    "type": "text",
+                    "id": "home_hero_last_payment",
+                    "text": "{{home.lastPaymentLabel}}",
+                    "textToken": "labelSm",
+                    "color": {
+                      "token": "inverseOnSurface",
+                      "alpha": 0.9
+                    },
+                    "tabularNums": true,
+                    "maxLines": 1,
+                    "style": {
+                      "weight": 1
+                    }
+                  },
+                  {
+                    "type": "button",
+                    "id": "home_hero_view_all_btn",
+                    "text": "@str:home_view_all",
+                    "variant": "inverse",
+                    "fullWidth": false,
+                    "trailingIcon": {
+                      "iconId": "ic_arrow_forward",
+                      "sizeDp": 18,
+                      "tint": {
+                        "token": "inverseSurface"
+                      }
+                    },
+                    "onClick": {
+                      "type": "navigate_tab",
+                      "tabId": "nav_transactions"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "quick_action_grid",
+            "id": "home_quick_actions",
+            "title": "@str:home_quick_access",
+            "columns": 4,
+            "tiles": [
+              {
+                "id": "qa_collect",
+                "label": "My QR",
+                "icon": {
+                  "iconId": "ic_qr_code",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_collect"
+                }
+              },
+              {
+                "id": "qa_activity",
+                "label": "Activity",
+                "icon": {
+                  "iconId": "ic_nav_activity",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_transactions"
+                }
+              },
+              {
+                "id": "qa_devices",
+                "label": "Devices",
+                "icon": {
+                  "iconId": "ic_devices",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_devices"
+                }
+              },
+              {
+                "id": "qa_export",
+                "label": "Export",
+                "icon": {
+                  "iconId": "ic_download",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "export_transactions",
+                  "format": "prompt"
+                }
+              }
+            ]
+          },
+          {
+            "type": "recent_payments_composite",
+            "id": "home_recent_payments",
+            "title": "@str:home_recent_payments",
+            "seeAllText": "@str:home_see_all",
+            "seeAllIcon": {
+              "iconId": "ic_chevron_right",
+              "sizeDp": 16,
+              "tint": {
+                "token": "primary"
+              }
+            },
+            "emptyText": "Incoming payments will appear here",
+            "maxItems": 5,
+            "skeletonCount": 5,
+            "showDeviceBadge": false,
+            "showUtrBadge": false,
+            "itemIcon": {
+              "iconId": "ic_south_west",
+              "sizeDp": 18,
+              "tint": {
+                "token": "qaTileIcon"
+              },
+              "badge": {
+                "shape": "circle",
+                "containerSizeDp": 36,
+                "backgroundColor": {
+                  "token": "qaTileBg"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "tab_activity": {
+      "screenId": "tab_activity",
+      "title": "Activity",
+      "scrollable": false,
+      "root": {
+        "type": "transaction_feed_composite",
+        "id": "activity_feed_main",
+        "title": "Activity",
+        "showStatusInRow": false,
+        "searchPlaceholder": "Search name, UTR, amount…",
+        "searchIcon": {
+          "iconId": "ic_search",
+          "sizeDp": 20
+        },
+        "filterIcon": {
+          "iconId": "ic_filter_list",
+          "sizeDp": 20
+        },
+        "clearIcon": {
+          "iconId": "ic_delete",
+          "sizeDp": 18
+        },
+        "emptyIcon": {
+          "iconId": "ic_nav_activity",
+          "sizeDp": 32,
+          "tint": {
+            "token": "onSurfaceVariant"
+          },
+          "badge": {
+            "shape": "circle",
+            "containerSizeDp": 64,
+            "backgroundColor": {
+              "token": "surfaceVariant"
+            }
+          }
+        },
+        "rowIcon": {
+          "iconId": "ic_south_west",
+          "sizeDp": 18,
+          "tint": {
+            "token": "qaTileIcon"
+          },
+          "badge": {
+            "shape": "circle",
+            "containerSizeDp": 36,
+            "backgroundColor": {
+              "token": "qaTileBg"
+            }
+          }
+        }
+      }
+    },
+    "tab_collect": {
+      "screenId": "tab_collect",
+      "title": "Collect",
+      "scrollable": true,
+      "root": {
+        "type": "qr_collector_composite",
+        "id": "collect_qr_main",
+        "editIcon": {
+          "iconId": "ic_edit",
+          "sizeDp": 16
+        },
+        "scanIcon": {
+          "iconId": "ic_qr_code_scanner",
+          "sizeDp": 16
+        },
+        "uploadIcon": {
+          "iconId": "ic_qr_code",
+          "sizeDp": 16
+        },
+        "amountIcon": {
+          "iconId": "ic_rupee",
+          "sizeDp": 16,
+          "tint": {
+            "token": "primary"
+          }
+        },
+        "shareIcon": {
+          "iconId": "ic_share",
+          "sizeDp": 16
+        },
+        "emptyQrIcon": {
+          "iconId": "ic_qr_code_empty",
+          "sizeDp": 40,
+          "tint": {
+            "token": "qrDialogCardText"
+          }
+        }
+      }
+    },
+    "tab_devices": {
+      "screenId": "tab_devices",
+      "title": "Devices",
+      "scrollable": true,
+      "root": {
+        "type": "devices_composite",
+        "id": "devices_main",
+        "pairIcon": {
+          "iconId": "ic_add",
+          "sizeDp": 18
+        },
+        "deviceIcon": {
+          "iconId": "ic_smartphone",
+          "sizeDp": 20,
+          "tint": {
+            "token": "primary"
+          },
+          "badge": {
+            "shape": "squircle",
+            "containerSizeDp": 40,
+            "cornerRadiusDp": 12,
+            "backgroundColor": {
+              "token": "surfaceVariant"
+            }
+          }
+        },
+        "cloudIcon": {
+          "iconId": "ic_cloud_done",
+          "sizeDp": 22,
+          "tint": {
+            "token": "secondary"
+          },
+          "badge": {
+            "shape": "squircle",
+            "containerSizeDp": 40,
+            "cornerRadiusDp": 12,
+            "backgroundColor": {
+              "token": "surfaceVariant"
+            }
+          }
+        },
+        "deleteIcon": {
+          "iconId": "ic_delete",
+          "sizeDp": 20,
+          "tint": {
+            "token": "error"
+          }
+        },
+        "moreIcon": {
+          "iconId": "ic_more_vert",
+          "sizeDp": 20,
+          "tint": {
+            "token": "onSurfaceVariant"
+          }
+        }
+      }
+    },
+    "tab_settings": {
+      "screenId": "tab_settings",
+      "title": "Settings",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "settings_root",
+        "spacingDp": 16,
+        "style": {
+          "widthMode": "fill",
+          "paddingStartDp": 16,
+          "paddingTopDp": 16,
+          "paddingEndDp": 16,
+          "paddingBottomDp": 24
+        },
+        "children": [
+          {
+            "type": "column",
+            "id": "settings_heading_col",
+            "spacingDp": 4,
+            "children": [
+              {
+                "type": "text",
+                "id": "settings_title",
+                "text": "Settings",
+                "textToken": "headlineMd",
+                "color": {
+                  "token": "onSurface"
+                }
+              },
+              {
+                "type": "text",
+                "id": "settings_subtitle",
+                "text": "Alerts, capture security, theme, and data",
+                "textToken": "bodyMd",
+                "color": {
+                  "token": "onSurfaceVariant"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "settings_alerts_header",
+            "text": "Alerts & security",
+            "textToken": "titleMd",
+            "color": {
+              "token": "onSurface"
+            }
+          },
+          {
+            "type": "card",
+            "id": "settings_alerts_card",
+            "variant": "outlined",
+            "style": {
+              "widthMode": "fill"
+            },
+            "children": [
+              {
+                "type": "switch_row",
+                "id": "switch_listener",
+                "title": "UPI payment listener",
+                "subtitle": "Read incoming payment notifications automatically",
+                "checkedBinding": "settings.listenerEnabled",
+                "prefKey": "listener_enabled",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_listener_sms",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "switch_row",
+                "id": "switch_bank_sms",
+                "title": "Bank SMS UTR enrichment",
+                "subtitle": "Match bank SMS messages to attach 12-digit UTRs",
+                "checkedBinding": "settings.bankSmsEnabled",
+                "prefKey": "bank_sms_enabled",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_sms_spoof",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "switch_row",
+                "id": "switch_anti_spoof",
+                "title": "DLT sender anti-spoof",
+                "subtitle": "Accept bank SMS only from verified DLT sender headers",
+                "checkedBinding": "settings.smsAntiSpoof",
+                "prefKey": "sms_anti_spoof",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_spoof_alerts",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "switch_row",
+                "id": "switch_payment_alerts",
+                "title": "Payment notifications",
+                "subtitle": "Show notification banner when new payment arrives",
+                "checkedBinding": "settings.paymentAlerts",
+                "prefKey": "payment_alerts"
+              },
+              {
+                "type": "divider",
+                "id": "div_alerts_soundbox"
+              },
+              {
+                "type": "switch_row",
+                "id": "switch_soundbox",
+                "title": "Voice Soundbox alerts",
+                "subtitle": "Speak received rupee amounts out loud",
+                "checkedBinding": "settings.soundboxEnabled",
+                "prefKey": "soundbox_enabled"
+              },
+              {
+                "type": "divider",
+                "id": "div_soundbox_bio"
+              },
+              {
+                "type": "switch_row",
+                "id": "switch_biometric",
+                "title": "App lock",
+                "subtitle": "Require biometric or device PIN when opening PayHook",
+                "checkedBinding": "settings.biometricLock",
+                "prefKey": "biometric_lock"
+              }
+            ]
+          },
+          {
+            "type": "card",
+            "id": "settings_devices_entry_card",
+            "variant": "outlined",
+            "onClick": {
+              "type": "navigate_tab",
+              "tabId": "nav_devices"
+            },
+            "style": {
+              "widthMode": "fill"
+            },
+            "children": [
+              {
+                "type": "clickable_row",
+                "id": "row_connected_devices_shortcut",
+                "title": "Connected devices",
+                "subtitle": "{{settings.devicesSummary}}",
+                "leadingIcon": {
+                  "iconId": "ic_devices",
+                  "sizeDp": 22,
+                  "tint": {
+                    "token": "secondary"
+                  },
+                  "badge": {
+                    "shape": "squircle",
+                    "containerSizeDp": 40,
+                    "cornerRadiusDp": 12,
+                    "backgroundColor": {
+                      "token": "surfaceVariant"
+                    }
+                  }
+                },
+                "trailingIcon": {
+                  "iconId": "ic_chevron_right",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_devices"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "settings_appearance_header",
+            "text": "Appearance",
+            "textToken": "titleMd",
+            "color": {
+              "token": "onSurface"
+            }
+          },
+          {
+            "type": "segmented_control",
+            "id": "settings_theme_segments",
+            "selectedBinding": "settings.themeMode",
+            "actionType": "set_theme_mode",
+            "options": [
+              {
+                "value": "system",
+                "label": "System",
+                "icon": {
+                  "iconId": "ic_theme_system",
+                  "sizeDp": 18
+                }
+              },
+              {
+                "value": "light",
+                "label": "Light",
+                "icon": {
+                  "iconId": "ic_theme_light",
+                  "sizeDp": 18
+                }
+              },
+              {
+                "value": "dark",
+                "label": "Dark",
+                "icon": {
+                  "iconId": "ic_theme_dark",
+                  "sizeDp": 18
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "settings_data_header",
+            "text": "Data & setup",
+            "textToken": "titleMd",
+            "color": {
+              "token": "onSurface"
+            }
+          },
+          {
+            "type": "card",
+            "id": "settings_data_card",
+            "variant": "outlined",
+            "style": {
+              "widthMode": "fill"
+            },
+            "children": [
+              {
+                "type": "clickable_row",
+                "id": "row_capture_permissions",
+                "title": "Capture permissions",
+                "subtitle": "Check notification, SMS, and battery access",
+                "leadingIcon": {
+                  "iconId": "ic_phonelink_ring",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "trailingIcon": {
+                  "iconId": "ic_chevron_right",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "onClick": {
+                  "type": "open_dialog",
+                  "dialogId": "dialog_capture_permissions"
+                },
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_perm_wizard",
+                "visibleIf": {
+                  "type": "eq",
+                  "key": "capabilities.canListen",
+                  "value": "true"
+                }
+              },
+              {
+                "type": "clickable_row",
+                "id": "row_setup_wizard",
+                "title": "Setup wizard",
+                "subtitle": "Re-run store role or device pairing setup",
+                "leadingIcon": {
+                  "iconId": "ic_settings_outline",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "trailingIcon": {
+                  "iconId": "ic_chevron_right",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "onClick": {
+                  "type": "open_onboarding"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_wizard_export"
+              },
+              {
+                "type": "clickable_row",
+                "id": "row_export_logs",
+                "title": "Export history",
+                "subtitle": "Save transactions as CSV or JSON",
+                "leadingIcon": {
+                  "iconId": "ic_download",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "trailingIcon": {
+                  "iconId": "ic_chevron_right",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "onClick": {
+                  "type": "export_transactions",
+                  "format": "prompt"
+                }
+              },
+              {
+                "type": "divider",
+                "id": "div_export_clear"
+              },
+              {
+                "type": "clickable_row",
+                "id": "row_clear_logs",
+                "title": "Clear local history",
+                "subtitle": "Delete cached payment records from this phone",
+                "leadingIcon": {
+                  "iconId": "ic_delete",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "error"
+                  }
+                },
+                "destructive": true,
+                "onClick": {
+                  "type": "clear_local_logs"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "settings_app_version",
+            "text": "Version v{{app.versionName}}",
+            "textToken": "labelSm",
+            "color": {
+              "token": "onSurfaceVariant"
+            },
+            "textAlign": "center",
+            "style": {
+              "widthMode": "fill"
+            }
+          }
+        ]
+      }
+    },
+    "onboarding_role": {
+      "screenId": "onboarding_role",
+      "title": "Welcome to PayHook",
+      "scrollable": true,
+      "root": {
+        "type": "onboarding_step_composite",
+        "id": "ob_role_comp",
+        "stepType": "role",
+        "title": "Welcome to PayHook",
+        "subtitle": "Choose how this phone will be used in your store setup.",
+        "adminCardIcon": {
+          "iconId": "ic_smartphone",
+          "sizeDp": 26,
+          "tint": {
+            "token": "qaTileIcon"
+          },
+          "badge": {
+            "shape": "rounded",
+            "containerSizeDp": 52,
+            "cornerRadiusDp": 14,
+            "backgroundColor": {
+              "token": "qaTileBg"
+            },
+            "borderColor": {
+              "token": "qaTileStroke"
+            },
+            "borderWidthDp": 1
+          }
+        },
+        "teamCardIcon": {
+          "iconId": "ic_devices",
+          "sizeDp": 26,
+          "tint": {
+            "token": "primary"
+          },
+          "badge": {
+            "shape": "squircle",
+            "containerSizeDp": 52,
+            "cornerRadiusDp": 14,
+            "backgroundColor": {
+              "token": "surfaceVariant"
+            }
+          }
+        },
+        "chevronIcon": {
+          "iconId": "ic_chevron_right",
+          "sizeDp": 22,
+          "tint": {
+            "token": "onSurfaceVariant"
+          }
+        }
+      }
+    },
+    "onboarding_admin_auth": {
+      "screenId": "onboarding_admin_auth",
+      "title": "Admin account",
+      "scrollable": true,
+      "root": {
+        "type": "onboarding_step_composite",
+        "id": "ob_admin_comp",
+        "stepType": "admin_auth",
+        "title": "Admin account",
+        "subtitle": "Create a new store account or sign in to sync your devices.",
+        "primaryButtonText": "Continue"
+      }
+    },
+    "onboarding_team_pair": {
+      "screenId": "onboarding_team_pair",
+      "title": "Connect to Admin store",
+      "scrollable": true,
+      "root": {
+        "type": "onboarding_step_composite",
+        "id": "ob_team_comp",
+        "stepType": "team_pair",
+        "title": "Connect to Admin store",
+        "subtitle": "Scan the pairing QR code or paste the pairing code from the Admin phone.",
+        "primaryButtonText": "Connect to store",
+        "secondaryButtonText": "Scan pairing QR",
+        "qrScannerIcon": {
+          "iconId": "ic_qr_code_scanner",
+          "sizeDp": 20
+        }
+      }
+    },
+    "onboarding_permissions": {
+      "screenId": "onboarding_permissions",
+      "title": "Enable capture permissions",
+      "scrollable": true,
+      "root": {
+        "type": "onboarding_step_composite",
+        "id": "ob_perms_comp",
+        "stepType": "permissions",
+        "title": "Enable capture permissions",
+        "subtitle": "Allow access so PayHook can capture incoming UPI notifications and optional bank SMS UTRs. PayHook records alert data and does not independently verify bank settlement.",
+        "primaryButtonText": "Go to Dashboard",
+        "secondaryButtonText": "Finish later",
+        "footerNote": "Notification access is required to detect incoming payments."
+      }
+    },
+    "lock_overlay": {
+      "screenId": "lock_overlay",
+      "title": "PayHook Locked",
+      "scrollable": false,
+      "root": {
+        "type": "biometric_lock_composite",
+        "id": "lock_overlay_comp",
+        "fingerprintIcon": {
+          "iconId": "ic_fingerprint",
+          "sizeDp": 40,
+          "tint": {
+            "token": "primary"
+          }
+        },
+        "faceIcon": {
+          "iconId": "ic_face_unlock",
+          "sizeDp": 40,
+          "tint": {
+            "token": "primary"
+          }
+        },
+        "pinIcon": {
+          "iconId": "ic_pin",
+          "sizeDp": 18,
+          "tint": {
+            "token": "onSurface"
+          }
+        }
+      }
+    },
+    "sheet_transaction_detail": {
+      "screenId": "sheet_transaction_detail",
+      "title": "Transaction Detail",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "tx_sheet_root",
+        "spacingDp": 14,
+        "style": {
+          "widthMode": "fill",
+          "paddingStartDp": 20,
+          "paddingTopDp": 8,
+          "paddingEndDp": 20,
+          "paddingBottomDp": 24
+        },
+        "children": [
+          {
+            "type": "row",
+            "id": "tx_sheet_hero_row",
+            "spacingDp": 10,
+            "style": {
+              "widthMode": "fill",
+              "verticalAlignment": "center"
+            },
+            "children": [
+              {
+                "type": "text",
+                "id": "tx_sheet_amount",
+                "text": "{{tx.amountFormatted}}",
+                "textToken": "displayLgMobile",
+                "tabularNums": true,
+                "maxLines": 1,
+                "style": {
+                  "weight": 1
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "tx_sheet_time",
+            "text": "{{tx.dateTimeFormatted}}",
+            "textToken": "labelMd",
+            "color": {
+              "token": "onSurfaceVariant"
+            },
+            "tabularNums": true
+          },
+          {
+            "type": "card",
+            "id": "tx_sheet_details_card",
+            "variant": "filled",
+            "style": {
+              "widthMode": "fill",
+              "backgroundColor": {
+                "token": "surfaceContainerLow"
+              },
+              "paddingStartDp": 14,
+              "paddingTopDp": 6,
+              "paddingEndDp": 14,
+              "paddingBottomDp": 6
+            },
+            "children": [
+              {
+                "type": "key_value_row",
+                "id": "kv_sender",
+                "label": "Paid by",
+                "value": "{{tx.senderName}}"
+              },
+              {
+                "type": "divider",
+                "id": "kv_div_1"
+              },
+              {
+                "type": "key_value_row",
+                "id": "kv_source_app",
+                "label": "Source app",
+                "value": "{{tx.sourceApp}}"
+              },
+              {
+                "type": "divider",
+                "id": "kv_div_2"
+              },
+              {
+                "type": "key_value_row",
+                "id": "kv_device",
+                "label": "Receiving phone",
+                "value": "{{tx.deviceName}}"
+              },
+              {
+                "type": "divider",
+                "id": "kv_div_3"
+              },
+              {
+                "type": "key_value_row",
+                "id": "kv_utr",
+                "label": "UPI Ref (UTR)",
+                "value": "{{tx.utrDisplay}}",
+                "valueToken": "monoMd",
+                "trailingIcon": {
+                  "iconId": "ic_copy",
+                  "sizeDp": 18,
+                  "tint": {
+                    "token": "primary"
+                  }
+                },
+                "onTrailingClick": {
+                  "type": "copy_text",
+                  "bindingKey": "tx.utrRaw",
+                  "toastMessage": "UTR copied"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "tx_sheet_disclaimer",
+            "text": "Captured from payment alerts — verify final credit in your bank or UPI app.",
+            "textToken": "labelSm",
+            "color": {
+              "token": "onSurfaceVariant"
+            }
+          },
+          {
+            "type": "button",
+            "id": "tx_sheet_close_btn",
+            "text": "Close",
+            "variant": "tonal",
+            "onClick": {
+              "type": "dismiss_overlay"
+            }
+          },
+          {
+            "type": "button",
+            "id": "tx_sheet_delete_btn",
+            "text": "Delete transaction",
+            "variant": "destructive",
+            "leadingIcon": {
+              "iconId": "ic_delete",
+              "sizeDp": 18,
+              "tint": {
+                "token": "statusFailedText"
+              }
+            },
+            "visibleIf": {
+              "type": "eq",
+              "key": "tx.canDelete",
+              "value": "true"
+            },
+            "onClick": {
+              "type": "custom",
+              "key": "delete_transaction"
+            }
+          }
+        ]
+      }
+    },
+    "sheet_activity_filters": {
+      "screenId": "sheet_activity_filters",
+      "title": "Filter transactions",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "filter_sheet_root",
+        "spacingDp": 12,
+        "style": {
+          "widthMode": "fill",
+          "paddingStartDp": 20,
+          "paddingTopDp": 8,
+          "paddingEndDp": 20,
+          "paddingBottomDp": 24
+        },
+        "children": [
+          {
+            "type": "text",
+            "id": "filter_sheet_title",
+            "text": "Filter transactions",
+            "textToken": "titleLg"
+          },
+          {
+            "type": "text",
+            "id": "filter_date_label",
+            "text": "Date",
+            "textToken": "labelMd",
+            "color": {
+              "token": "onSurfaceVariant"
+            }
+          },
+          {
+            "type": "chip_group",
+            "id": "filter_date_chips",
+            "selectedBinding": "filter.dateRange",
+            "targetField": "filter.dateRange",
+            "staticOptions": [
+              {
+                "value": "ALL",
+                "label": "All dates"
+              },
+              {
+                "value": "TODAY",
+                "label": "Today"
+              },
+              {
+                "value": "LAST_7_DAYS",
+                "label": "Last 7 days"
+              },
+              {
+                "value": "LAST_30_DAYS",
+                "label": "Last 30 days"
+              }
+            ]
+          },
+          {
+            "type": "text",
+            "id": "filter_device_label",
+            "text": "Device",
+            "textToken": "labelMd",
+            "color": {
+              "token": "onSurfaceVariant"
+            }
+          },
+          {
+            "type": "chip_group",
+            "id": "filter_device_chips",
+            "selectedBinding": "filter.deviceId",
+            "optionsBinding": "filter.deviceOptions",
+            "targetField": "filter.deviceId"
+          },
+          {
+            "type": "button",
+            "id": "filter_apply_btn",
+            "text": "Apply filters",
+            "variant": "filled",
+            "onClick": {
+              "type": "submit_form",
+              "formId": "activity_filters"
+            }
+          }
+        ]
+      }
+    },
+    "sheet_pairing_drawer": {
+      "screenId": "sheet_pairing_drawer",
+      "title": "Pair Device",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "pairing_drawer_root",
+        "spacingDp": 12,
+        "children": [
+          {
+            "type": "text",
+            "id": "pairing_drawer_title",
+            "text": "{{pairing.sheetTitle}}",
+            "textToken": "titleLg"
+          },
+          {
+            "type": "text",
+            "id": "pairing_drawer_subtitle",
+            "text": "{{pairing.sheetSubtitle}}",
+            "textToken": "labelSm",
+            "color": {
+              "token": "onSurfaceVariant"
+            }
+          }
+        ]
+      }
+    },
+    "dialog_merchant_profile": {
+      "screenId": "dialog_merchant_profile",
+      "title": "Business UPI details",
+      "scrollable": true,
+      "root": {
+        "type": "column",
+        "id": "dialog_merchant_root",
+        "spacingDp": 10,
+        "children": [
+          {
+            "type": "text",
+            "id": "dialog_merchant_title",
+            "text": "Business UPI details",
+            "textToken": "titleLg"
+          }
+        ]
+      }
+    },
+    "dialog_set_amount": {
+      "screenId": "dialog_set_amount",
+      "title": "Set payment amount",
+      "scrollable": false,
+      "root": {
+        "type": "column",
+        "id": "dialog_amount_root",
+        "spacingDp": 12,
+        "children": [
+          {
+            "type": "text",
+            "id": "dialog_amount_title",
+            "text": "Set payment amount",
+            "textToken": "titleLg"
+          },
+          {
+            "type": "preset_chips",
+            "id": "dialog_amount_presets",
+            "fieldKey": "set_amount",
+            "presets": [
+              {
+                "value": "100",
+                "label": "₹100"
+              },
+              {
+                "value": "200",
+                "label": "₹200"
+              },
+              {
+                "value": "500",
+                "label": "₹500"
+              },
+              {
+                "value": "1000",
+                "label": "₹1,000"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "dialog_qr_preview_fullscreen": {
+      "screenId": "dialog_qr_preview_fullscreen",
+      "title": "UPI QR Preview",
+      "scrollable": false,
+      "root": {
+        "type": "column",
+        "id": "dialog_qr_fullscreen_root",
+        "spacingDp": 20,
+        "style": {
+          "widthMode": "fill",
+          "heightMode": "fill",
+          "backgroundColor": {
+            "token": "qrDialogBackground"
+          },
+          "horizontalAlignment": "center",
+          "verticalAlignment": "center"
+        },
+        "children": [
+          {
+            "type": "text",
+            "id": "qr_fullscreen_payee",
+            "text": "{{qr.payeeName}}",
+            "textToken": "headlineMd",
+            "color": {
+              "token": "qrDialogText"
+            },
+            "textAlign": "center",
+            "maxLines": 2
+          },
+          {
+            "type": "qr_image",
+            "id": "qr_fullscreen_image",
+            "bindingKey": "collect.qr",
+            "sizeDp": 280,
+            "showUpiIdBelow": true,
+            "upiIdBinding": "qr.upiId"
+          },
+          {
+            "type": "text",
+            "id": "qr_fullscreen_hint",
+            "text": "Scan to pay with any UPI app",
+            "textToken": "titleLg",
+            "color": {
+              "token": "qrDialogText"
+            },
+            "textAlign": "center"
+          }
+        ]
+      }
+    },
+    "dialog_capture_permissions": {
+      "screenId": "dialog_capture_permissions",
+      "title": "Capture permissions",
+      "scrollable": true,
+      "root": {
+        "type": "permissions_checklist_composite",
+        "id": "dialog_perms_checklist",
+        "grantedIcon": {
+          "iconId": "ic_check_circle",
+          "sizeDp": 24,
+          "tint": {
+            "token": "statusOk"
+          }
+        },
+        "missingIcon": {
+          "iconId": "ic_warning",
+          "sizeDp": 24,
+          "tint": {
+            "token": "statusErrorText"
+          }
+        },
+        "grantedBadgeText": "Allowed",
+        "items": [
+          {
+            "key": "notif",
+            "title": "Notification access",
+            "description": "Detect incoming UPI payment alerts",
+            "actionTarget": "notification_listener",
+            "actionLabel": "Allow"
+          },
+          {
+            "key": "sms",
+            "title": "SMS access",
+            "description": "Merge 12-digit UTR & sender from bank SMS",
+            "actionTarget": "sms_permission",
+            "actionLabel": "Allow"
+          },
+          {
+            "key": "battery",
+            "title": "Unrestricted battery",
+            "description": "Prevent background listener sleep",
+            "actionTarget": "battery_optimization",
+            "actionLabel": "Fix"
+          }
+        ]
+      }
+    },
+    "dialog_export_transactions": {
+      "screenId": "dialog_export_transactions",
+      "title": "Export Transactions",
+      "scrollable": false,
+      "root": {
+        "type": "column",
+        "id": "dialog_export_root",
+        "spacingDp": 10,
+        "children": [
+          {
+            "type": "text",
+            "id": "dialog_export_title",
+            "text": "Export Transactions",
+            "textToken": "titleLg"
+          },
+          {
+            "type": "button",
+            "id": "btn_export_csv",
+            "text": "Export as CSV ({{export.count}} rows)",
+            "variant": "tonal",
+            "onClick": {
+              "type": "export_transactions",
+              "format": "csv"
+            }
+          },
+          {
+            "type": "button",
+            "id": "btn_export_json",
+            "text": "Export as JSON ({{export.count}} rows)",
+            "variant": "tonal",
+            "onClick": {
+              "type": "export_transactions",
+              "format": "json"
+            }
+          }
+        ]
+      }
+    },
+    "dialog_confirmations": {
+      "screenId": "dialog_confirmations",
+      "title": "Confirmations",
+      "scrollable": false,
+      "root": {
+        "type": "column",
+        "id": "dialog_confirmations_root",
+        "spacingDp": 8,
+        "children": [
+          {
+            "type": "text",
+            "id": "confirm_title",
+            "text": "{{confirm.title}}",
+            "textToken": "titleLg"
+          },
+          {
+            "type": "text",
+            "id": "confirm_message",
+            "text": "{{confirm.message}}",
+            "textToken": "bodyMd",
+            "color": {
+              "token": "onSurfaceVariant"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

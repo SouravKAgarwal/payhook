@@ -363,10 +363,13 @@ class FakeSharedQrRepository(
 class FakeSharedTransactionRepository : SharedTransactionRepository {
 
     private val feed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
+    private val liveAlertsFeed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
     val publishedBatches = mutableListOf<List<TransactionRecord>>()
+    val pushedLiveAlerts = mutableListOf<TransactionRecord>()
     var nextBatchResult: Result<Int>? = null
     var nextPublishResult: Result<String>? = null
     var publishHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
+    var liveAlertHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
 
     override fun buildTransactionKey(record: TransactionRecord): String =
         record.firebaseKey ?: "tx_${record.transactionTimestamp}_${record.id}"
@@ -382,6 +385,19 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
         }
         val result = nextPublishResult ?: Result.success(buildTransactionKey(record))
         onResult?.invoke(result)
+    }
+
+    override fun pushLiveAlertIfEnabled(
+        record: TransactionRecord,
+        onResult: ((Result<String>) -> Unit)?,
+    ) {
+        pushedLiveAlerts.add(record)
+        val handler = liveAlertHandler
+        if (handler != null) {
+            handler.invoke(record) { result -> onResult?.invoke(result) }
+            return
+        }
+        onResult?.invoke(nextPublishResult ?: Result.success(buildTransactionKey(record)))
     }
 
     override fun publishBatch(
@@ -405,6 +421,8 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
     }
 
     override fun observeSharedTransactions(): Flow<List<SharedTransactionItem>> = feed
+
+    override fun observeLiveAlerts(): Flow<List<SharedTransactionItem>> = liveAlertsFeed
 }
 
 class FakeAuthRepository(

@@ -2,6 +2,7 @@
 
 -keep class com.codily.payhook.domain.model.** { *; }
 -keep class com.codily.payhook.domain.qr.** { *; }
+-keep class com.codily.payhook.domain.sdui.** { *; }
 
 # Keep AndroidManifest & WorkManager components explicitly
 -keep class com.codily.payhook.PayHookApplication { *; }

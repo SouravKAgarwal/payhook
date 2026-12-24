@@ -351,7 +351,7 @@ class DefaultAppUpdateRepository @Inject constructor(
 
             val launchIntent = Intent(appContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(MainActivity.EXTRA_OPEN_TAB, R.id.nav_home)
+                putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_HOME)
             }
             val contentIntent = PendingIntent.getActivity(
                 appContext,

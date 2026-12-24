@@ -6,13 +6,16 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import android.provider.Settings
-import android.view.View
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.codily.payhook.data.local.prefs.SecurePreferencesStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -24,6 +27,9 @@ import org.robolectric.shadows.ShadowApplication
 @RunWith(RobolectricTestRunner::class)
 @Config(application = PayHookApplication::class, sdk = [34])
 class KeepAliveServiceTest {
+
+    @get:Rule
+    val composeRule = createEmptyComposeRule()
 
     @Test
     fun `onStartCommand calls startForeground before stopping when listener is paused`() {
@@ -212,10 +218,11 @@ class KeepAliveServiceTest {
 
         val controller = Robolectric.buildActivity(OnboardingActivity::class.java).setup()
         try {
-            val onboarding = controller.get()
-            onboarding.findViewById<View>(R.id.btnStandaloneSkip).performClick()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            onboarding.findViewById<View>(R.id.btnOnboardingFinish).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Use standalone (this phone only)").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Go to Dashboard").performClick()
+            composeRule.waitForIdle()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
 
             assertEquals(emptyList<Intent>(), drainKeepAliveStarts(shadowApp))

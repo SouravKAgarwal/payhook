@@ -19,12 +19,18 @@ object FirebaseSchema {
     const val NODE_ECOSYSTEMS = "ecosystems"
     const val NODE_DEVICES = "devices"
     const val NODE_TRANSACTIONS = "transactions"
+    const val NODE_LIVE_ALERTS = "live_alerts"
     const val NODE_MEMBERS = "members"
     const val NODE_INVITATIONS = "invitations"
     const val NODE_INVITATION_LOOKUP = "invitation_lookup"
     const val NODE_SHARED_QR = "shared_qr"
     const val NODE_APP_CONFIG = "app_config"
     const val NODE_UPDATE = "update"
+    const val NODE_SDUI = "sdui"
+    const val NODE_SDUI_PUBLISHED = "published"
+    const val NODE_SDUI_DRAFT = "draft"
+    const val NODE_SDUI_HISTORY = "history"
+    const val NODE_DEVELOPER_ADMINS = "developer_admins"
 
     private val UNSAFE_KEY_CHARS_REGEX = Regex("""[.#$\[\]/]""")
 
@@ -39,6 +45,51 @@ object FirebaseSchema {
     }
 
     fun buildTransactionPayloadMap(
+        record: TransactionRecord,
+        ownerUid: String,
+        fallbackDeviceId: String,
+        fallbackDeviceName: String,
+    ): Map<String, Any>? {
+        val base = buildBasePaymentFields(
+            record = record,
+            ownerUid = ownerUid,
+            fallbackDeviceId = fallbackDeviceId,
+            fallbackDeviceName = fallbackDeviceName,
+        ) ?: return null
+
+        val map = hashMapOf<String, Any>().apply {
+            putAll(base)
+            put("currency", record.currency.ifBlank { "INR" })
+            put("status", TransactionStatus.SYNC_SYNCED)
+            put("captureStatus", record.captureStatus)
+        }
+        record.upiReference?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            map["upiReference"] = it.take(64)
+        }
+        return map
+    }
+
+    fun buildLiveAlertPayloadMap(
+        record: TransactionRecord,
+        txKey: String,
+        ownerUid: String,
+        fallbackDeviceId: String,
+        fallbackDeviceName: String,
+    ): Map<String, Any>? {
+        val base = buildBasePaymentFields(
+            record = record,
+            ownerUid = ownerUid,
+            fallbackDeviceId = fallbackDeviceId,
+            fallbackDeviceName = fallbackDeviceName,
+        ) ?: return null
+
+        return hashMapOf<String, Any>().apply {
+            putAll(base)
+            put("txKey", txKey.take(120))
+        }
+    }
+
+    private fun buildBasePaymentFields(
         record: TransactionRecord,
         ownerUid: String,
         fallbackDeviceId: String,
@@ -59,11 +110,8 @@ object FirebaseSchema {
         val map = hashMapOf<String, Any>(
             "amount" to amount,
             "amountMinor" to record.amountMinor,
-            "currency" to record.currency.ifBlank { "INR" },
             "senderName" to (record.senderName?.trim()?.takeIf { it.isNotEmpty() }?.take(80) ?: "Unknown"),
             "sourceApp" to record.sourceApp.trim().ifEmpty { "PayHook" }.take(40),
-            "status" to TransactionStatus.SYNC_SYNCED,
-            "captureStatus" to record.captureStatus,
             "createdAt" to record.transactionTimestamp,
             "ownerUid" to ownerUid,
             "deviceName" to resolvedDeviceName.take(60),
@@ -71,9 +119,6 @@ object FirebaseSchema {
         )
         record.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }?.let {
             map["upiRefNumber"] = it.take(32)
-        }
-        record.upiReference?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            map["upiReference"] = it.take(64)
         }
         return map
     }
@@ -114,9 +159,23 @@ object FirebaseSchema {
         }
     }
 
+    fun parseLiveAlertSnapshot(child: DataSnapshot): SharedTransactionItem? {
+        return parsePaymentSnapshot(
+            child = child,
+            overrideKey = child.child("txKey").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
+
     fun parseSharedTransactionSnapshot(child: DataSnapshot): SharedTransactionItem? {
+        return parsePaymentSnapshot(child = child, overrideKey = null)
+    }
+
+    private fun parsePaymentSnapshot(
+        child: DataSnapshot,
+        overrideKey: String?,
+    ): SharedTransactionItem? {
         return try {
-            val key = child.key ?: return null
+            val key = overrideKey ?: child.key ?: return null
             val rawMinor = child.child("amountMinor").getValue(Long::class.java)
             val amount = child.child("amount").getValue(Double::class.java)
                 ?: child.child("amount").getValue(Long::class.java)?.toDouble()
@@ -158,7 +217,7 @@ object FirebaseSchema {
                 upiReference = upiReference,
             )
         } catch (e: Exception) {
-            Log.w(TAG, "Skipping malformed shared transaction entry: ${e.javaClass.simpleName}")
+            Log.w(TAG, "Skipping malformed payment snapshot entry: ${e.javaClass.simpleName}")
             null
         }
     }
