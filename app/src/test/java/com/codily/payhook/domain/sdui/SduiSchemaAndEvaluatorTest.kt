@@ -90,5 +90,23 @@ class SduiSchemaAndEvaluatorTest {
             context = ctx,
         )
         assertEquals("Total: ₹1,500.00", rendered)
+
+        val multiRendered = SduiTemplateResolver.resolve(
+            rawTemplate = "v{{ app.versionName }} · {{home.todayCountLabel}}",
+            bundleStrings = mapOf(
+                "app.versionName" to "2.3.004",
+                "home.todayCountLabel" to "3 payments",
+            ),
+            context = ctx,
+        )
+        assertEquals("v2.3.004 · 3 payments", multiRendered)
+    }
+
+    @Test
+    fun `template placeholder regex escapes both opening and closing braces for Android ICU`() {
+        val field = SduiTemplateResolver::class.java.getDeclaredField("PLACEHOLDER_REGEX")
+        field.isAccessible = true
+        val regex = field.get(null) as Regex
+        assertEquals("""\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}""", regex.pattern)
     }
 }

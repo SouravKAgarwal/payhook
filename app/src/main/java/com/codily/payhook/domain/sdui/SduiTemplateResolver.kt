@@ -5,7 +5,8 @@ package com.codily.payhook.domain.sdui
  */
 object SduiTemplateResolver {
 
-    private val PLACEHOLDER_REGEX = Regex("""\{\{\s*([A-Za-z0-9_.-]+)\s*}}""")
+    // Escape both opening and closing braces because Android's ICU regex engine rejects literal `}`.
+    private val PLACEHOLDER_REGEX = Regex("""\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}""")
     private const val STRING_REF_PREFIX = "@str:"
 
     fun resolve(
