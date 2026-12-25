@@ -13,6 +13,7 @@ import tempfile
 import time
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
 from pathlib import Path
 
 
@@ -189,27 +190,89 @@ def cmd_verify_badging() -> None:
         )
 
 
+def _resolve_apk_filename(raw_filename: str, version_name: str, dist_dir: Path) -> str:
+    """Resolves and validates the release APK filename against dist/ when available."""
+    apk_filename = raw_filename.strip()
+    if not apk_filename:
+        if dist_dir.is_dir():
+            dist_apks = sorted(
+                p
+                for p in dist_dir.glob("*.apk")
+                if p.is_file() and not p.name.endswith("-unsigned.apk")
+            )
+            if len(dist_apks) != 1:
+                raise SystemExit(
+                    f"::error::Expected 1 release APK in '{dist_dir}', found {[p.name for p in dist_apks]}"
+                )
+            apk_filename = dist_apks[0].name
+        elif version_name:
+            apk_filename = f"payhook-v{version_name}.apk"
+
+    if (
+        not apk_filename
+        or not apk_filename.endswith(".apk")
+        or "/" in apk_filename
+        or "\\" in apk_filename
+        or apk_filename == "payhook-v.apk"
+    ):
+        raise SystemExit(f"::error::Invalid APK filename for RTDB update: {apk_filename!r}")
+
+    if dist_dir.is_dir() and not (dist_dir / apk_filename).is_file():
+        raise SystemExit(f"::error::APK '{apk_filename}' not found in '{dist_dir}'")
+    return apk_filename
+
+
+def _resolve_apk_sha256(raw_sha256: str, apk_filename: str, dist_dir: Path) -> str:
+    """Resolves and validates the 64-char hex APK SHA-256 checksum."""
+    sha256 = raw_sha256.strip()
+    if not sha256:
+        sha_file = dist_dir / f"{apk_filename}.sha256"
+        if sha_file.is_file():
+            tokens = sha_file.read_text(encoding="utf-8").strip().split()
+            if tokens:
+                sha256 = tokens[0]
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
+        raise SystemExit(f"::error::Invalid APK SHA-256 for RTDB update: {sha256!r}")
+    return sha256.lower()
+
+
+def build_update_payload(
+    env: Mapping[str, str] | None = None,
+    published_at_ms: int | None = None,
+) -> dict[str, object]:
+    """Builds and validates the Firebase RTDB app_config/update JSON payload."""
+    env_map = os.environ if env is None else env
+    repo = env_map.get("GITHUB_REPOSITORY", "").strip()
+    version_name = env_map.get("PAYHOOK_VERSION_NAME", "").strip()
+    if not repo or not version_name:
+        raise SystemExit("::error::GITHUB_REPOSITORY and PAYHOOK_VERSION_NAME are required.")
+
+    dist_dir = Path(env_map.get("APK_DIST_DIR", "").strip() or "dist")
+    apk_filename = _resolve_apk_filename(env_map.get("APK_FILENAME", ""), version_name, dist_dir)
+    sha256 = _resolve_apk_sha256(env_map.get("APK_SHA256", ""), apk_filename, dist_dir)
+    apk_url = f"https://github.com/{repo}/releases/download/v{version_name}/{apk_filename}"
+    if not apk_url.endswith(f"/{apk_filename}"):
+        raise SystemExit(f"::error::Generated apkUrl ({apk_url}) is missing APK filename ({apk_filename})")
+
+    return {
+        "latestVersionCode": int(env_map["PAYHOOK_VERSION_CODE"]),
+        "latestVersionName": version_name,
+        "minSupportedVersionCode": int(env_map["MIN_SUPPORTED_VERSION_CODE"]),
+        "apkUrl": apk_url,
+        "sha256": sha256,
+        "releaseNotes": env_map.get("RELEASE_NOTES", ""),
+        "publishedAt": published_at_ms if published_at_ms is not None else int(time.time() * 1000),
+    }
+
+
 def cmd_push_update() -> None:
     sa_json = os.environ.get("FIREBASE_SA", "").strip()
     if not sa_json:
         print("::warning::FIREBASE_SERVICE_ACCOUNT_JSON secret not set; skipping automatic RTDB update push.")
         return
 
+    payload = build_update_payload()
     access_token = get_firebase_token(sa_json)
-    repo = os.environ["GITHUB_REPOSITORY"]
-    version_name = os.environ["PAYHOOK_VERSION_NAME"]
-    apk_filename = os.environ["APK_FILENAME"]
-    apk_url = f"https://github.com/{repo}/releases/download/v{version_name}/{apk_filename}"
-
-    payload = {
-        "latestVersionCode": int(os.environ["PAYHOOK_VERSION_CODE"]),
-        "latestVersionName": version_name,
-        "minSupportedVersionCode": int(os.environ["MIN_SUPPORTED_VERSION_CODE"]),
-        "apkUrl": apk_url,
-        "sha256": os.environ["APK_SHA256"],
-        "releaseNotes": os.environ.get("RELEASE_NOTES", ""),
-        "publishedAt": int(time.time() * 1000),
-    }
 
     db_url = _resolved_db_url()
     put_req = urllib.request.Request(
@@ -222,7 +285,7 @@ def cmd_push_update() -> None:
         },
     )
     with urllib.request.urlopen(put_req, timeout=15) as resp:
-        print("Updated Firebase RTDB app_config/update:", resp.status)
+        print(f"Updated Firebase RTDB app_config/update ({resp.status}): apkUrl={payload['apkUrl']}")
 
 
 def main(argv: list[str]) -> int:

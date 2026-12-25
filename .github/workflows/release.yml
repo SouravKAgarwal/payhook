@@ -204,4 +204,5 @@ jobs:
           RELEASE_NOTES: ${{ needs.build.outputs.release_notes }}
           APK_FILENAME: ${{ needs.build.outputs.apk_filename }}
           APK_SHA256: ${{ needs.build.outputs.apk_sha256 }}
+          APK_DIST_DIR: dist
         run: python3 .github/scripts/firebase_rtdb.py push-update
