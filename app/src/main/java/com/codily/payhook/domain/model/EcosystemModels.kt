@@ -31,4 +31,6 @@ data class EcosystemSnapshot(
     val myDeviceId: String = "",
     val myDeviceName: String = "",
     val deviceCount: Int = 1,
+    val hasMoreTransactions: Boolean = false,
+    val isLoadingMoreTransactions: Boolean = false,
 )

@@ -29,4 +29,6 @@ interface EcosystemCoordinator {
         remoteKeys: List<String>,
         onRemoteError: (Throwable) -> Unit,
     )
+
+    fun loadMoreTransactions()
 }

@@ -15,6 +15,24 @@ object TransactionStatus {
     const val SYNC_FAILED = "SYNC_FAILED"
 }
 
+object OutboxSyncStatus {
+    const val PENDING = "PENDING"
+    const val IN_FLIGHT = "IN_FLIGHT"
+    const val SYNCED = "SYNCED"
+    const val FAILED_TRANSIENT = "FAILED_TRANSIENT"
+    const val FAILED_PERMANENT = "FAILED_PERMANENT"
+}
+
+object OutboxErrorCategory {
+    const val NETWORK = "NETWORK"
+    const val AUTH_PENDING = "AUTH_PENDING"
+    const val PERMISSION_DENIED = "PERMISSION_DENIED"
+    const val VALIDATION = "VALIDATION"
+    const val TIMEOUT = "TIMEOUT"
+    const val UNAUTHORIZED = "UNAUTHORIZED"
+    const val TRANSIENT = "TRANSIENT"
+}
+
 object TransactionRetentionPolicy {
     const val DEFAULT_DAYS = 30
 }
@@ -32,6 +50,10 @@ data class TransactionData(
     val amountMinor: Long? = null,
     val upiReference: String? = null,
     val transactionTimestampMillis: Long? = null,
+    val sourceEventKey: String? = null,
+    val notificationKey: String? = null,
+    val notificationWhenMillis: Long? = null,
+    val monotonicReceivedNanos: Long? = null,
 ) {
     fun resolvedAmountMinor(): Long {
         amountMinor?.let { return it }
@@ -65,12 +87,49 @@ data class TransactionRecord(
     val firebaseKey: String? = null,
     val createdAt: Long = transactionTimestamp,
     val updatedAt: Long = transactionTimestamp,
+    val sourceEventKey: String? = null,
+    val notificationKey: String? = null,
+    val notificationWhenMillis: Long? = null,
+    val payloadVersion: Int = 1,
 ) {
     val amount: Double?
         get() = if (amountMinor > 0L) BigDecimal.valueOf(amountMinor, 2).toDouble() else null
 
     val upiRefNumber: String?
         get() = utr?.takeIf { it.isNotBlank() } ?: upiReference?.takeIf { it.isNotBlank() }
+}
+
+data class OutboxEntry(
+    val eventId: String,
+    val transactionId: String,
+    val firebaseKey: String,
+    val syncStatus: String,
+    val payloadVersion: Int,
+    val syncedVersion: Int,
+    val retryCount: Int,
+    val nextAttemptAt: Long,
+    val leaseOwner: String? = null,
+    val leaseExpiresAt: Long = 0L,
+    val lastErrorCategory: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+data class ClaimedOutboxWork(
+    val outbox: OutboxEntry,
+    val record: TransactionRecord,
+)
+
+data class RemoteTransactionPage(
+    val items: List<SharedTransactionItem>,
+    val hasMore: Boolean,
+)
+
+sealed interface RemoteFeedEvent {
+    data class SnapshotLoaded(val items: List<SharedTransactionItem>) : RemoteFeedEvent
+    data class Added(val item: SharedTransactionItem) : RemoteFeedEvent
+    data class Changed(val item: SharedTransactionItem) : RemoteFeedEvent
+    data class Removed(val key: String) : RemoteFeedEvent
 }
 
 data class MerchantProfileRecord(

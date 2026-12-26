@@ -21,43 +21,43 @@ import androidx.work.WorkerParameters
 import com.codily.payhook.R
 import com.codily.payhook.data.remote.FirebaseClients
 import com.codily.payhook.domain.auth.AuthRepository
-import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.preferences.PreferencesRepository
-import com.codily.payhook.domain.synchronization.SharedTransactionRepository
-import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 
 /**
- * Schedules expedited background retries for pending Firebase RTDB transaction syncs once
+ * Schedules expedited background retries for pending Firebase RTDB outbox events once
  * network connectivity is available.
  */
 object FirebaseSyncScheduler {
     private const val TAG = "FirebaseSyncScheduler"
     const val UNIQUE_SYNC_WORK = "payhook_firebase_sync"
 
-    internal fun buildSyncRequest(): OneTimeWorkRequest {
+    internal fun buildSyncRequest(initialDelayMs: Long = 0L): OneTimeWorkRequest {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        return OneTimeWorkRequestBuilder<FirebaseSyncWorker>()
+        val builder = OneTimeWorkRequestBuilder<FirebaseSyncWorker>()
             .setConstraints(constraints)
-            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setBackoffCriteria(
                 BackoffPolicy.EXPONENTIAL,
                 WorkRequest.MIN_BACKOFF_MILLIS,
                 TimeUnit.MILLISECONDS,
             )
-            .build()
+        if (initialDelayMs > 0L) {
+            builder.setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+        } else {
+            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+        }
+        return builder.build()
     }
 
     fun enqueuePendingSync(
         context: Context,
         publishEnabled: Boolean,
         replacePending: Boolean = false,
+        initialDelayMs: Long = 0L,
     ) {
         if (!publishEnabled) return
         val appContext = context.applicationContext
@@ -70,7 +70,7 @@ object FirebaseSyncScheduler {
             WorkManager.getInstance(appContext).enqueueUniqueWork(
                 UNIQUE_SYNC_WORK,
                 policy,
-                buildSyncRequest(),
+                buildSyncRequest(initialDelayMs = initialDelayMs),
             )
         } catch (e: Exception) {
             // WorkManager may be uninitialized in JVM unit test contexts.
@@ -80,15 +80,13 @@ object FirebaseSyncScheduler {
 }
 
 /**
- * Flushes locally queued (SYNC_PENDING / SYNC_FAILED) transactions to Firebase RTDB
- * after offline capture, transient errors, or device restarts.
+ * WorkManager recovery entry point delegating to the shared [OutboxSyncManager] publisher.
  */
 @HiltWorker
 class FirebaseSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
-    private val transactionRepository: TransactionRepository,
-    private val sharedTransactionRepository: SharedTransactionRepository,
+    private val outboxSyncManager: OutboxSyncManager,
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
     private val firebaseClients: FirebaseClients,
@@ -101,14 +99,15 @@ class FirebaseSyncWorker @AssistedInject constructor(
         internal suspend fun executeWorkerSync(
             preferencesRepository: PreferencesRepository,
             authRepository: AuthRepository,
-            transactionRepository: TransactionRepository,
-            sharedTransactionRepository: SharedTransactionRepository,
+            outboxSyncManager: OutboxSyncManager,
             firebaseClients: FirebaseClients? = null,
         ): Result {
             firebaseClients?.ensureOnline()
             val publishEnabled = preferencesRepository.isSharedFeedPublishEnabled()
-            if (publishEnabled &&
-                preferencesRepository.isPairedRelayDevice() &&
+            if (!publishEnabled) {
+                return Result.success()
+            }
+            if (preferencesRepository.isPairedRelayDevice() &&
                 authRepository.currentUserUid().isNullOrBlank()
             ) {
                 authRepository.awaitViewerSignedIn()
@@ -116,60 +115,13 @@ class FirebaseSyncWorker @AssistedInject constructor(
             val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
                 preferencesRepository.isPairedRelayDevice()
             val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
-            return syncPendingBatch(
-                publishEnabled = publishEnabled,
-                isAuthorizedDevice = isAuthorizedDevice,
-                hasOwnerUid = hasOwnerUid,
-                transactionRepository = transactionRepository,
-                sharedTransactionRepository = sharedTransactionRepository,
-            )
-        }
-
-        internal suspend fun syncPendingBatch(
-            publishEnabled: Boolean,
-            isAuthorizedDevice: Boolean,
-            hasOwnerUid: Boolean,
-            transactionRepository: TransactionRepository,
-            sharedTransactionRepository: SharedTransactionRepository,
-            onSynced: () -> Unit = { transactionRepository.notifyDataChanged() },
-        ): Result {
-            if (!publishEnabled) {
-                return Result.success()
-            }
-            val pending = transactionRepository.getPendingSyncBatch(limit = 50)
-            if (pending.isEmpty()) {
-                return Result.success()
-            }
             if (!isAuthorizedDevice || !hasOwnerUid) {
                 return Result.failure()
             }
 
-            val publishResult = suspendCancellableCoroutine { cont ->
-                sharedTransactionRepository.publishBatch(pending) { result ->
-                    if (cont.isActive) {
-                        cont.resume(result)
-                    }
-                }
-            }
-
-            return if (publishResult.isSuccess) {
-                val updates = pending.map { record ->
-                    record.id to sharedTransactionRepository.buildTransactionKey(record)
-                }
-                transactionRepository.markSyncedBatch(updates)
-                onSynced()
-                Result.success()
-            } else {
-                val pendingIds = ArrayList<String>(pending.size)
-                for (item in pending) {
-                    if (item.syncStatus == TransactionStatus.SYNC_PENDING) {
-                        pendingIds.add(item.id)
-                    }
-                }
-                if (pendingIds.isNotEmpty()) {
-                    transactionRepository.markSyncFailedBatch(pendingIds)
-                }
-                Result.retry()
+            return when (outboxSyncManager.drainSync(callerTag = "wrk")) {
+                OutboxSyncManager.DrainOutcome.Complete -> Result.success()
+                is OutboxSyncManager.DrainOutcome.RetryNeeded -> Result.retry()
             }
         }
     }
@@ -200,8 +152,7 @@ class FirebaseSyncWorker @AssistedInject constructor(
         return executeWorkerSync(
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
-            transactionRepository = transactionRepository,
-            sharedTransactionRepository = sharedTransactionRepository,
+            outboxSyncManager = outboxSyncManager,
             firebaseClients = firebaseClients,
         )
     }

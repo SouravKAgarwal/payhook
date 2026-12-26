@@ -354,6 +354,7 @@ class MainActivity : FragmentActivity() {
                     onStartOrInstallUpdate = ::startOrInstallUpdate,
                     onSearchQueryChanged = { query -> activityViewModel.setSearchQuery(query) },
                     onApplyActivityFilters = { range, dev -> activityViewModel.applyFilters(range, dev) },
+                    onLoadMoreTransactions = { activityViewModel.loadMoreTransactions() },
                     onTogglePreference = { prefKey -> handlePreferenceToggle(prefKey, settingsState) },
                     onSetThemeMode = { mode -> settingsViewModel.setThemeMode(mode) },
                     onOpenOnboarding = {

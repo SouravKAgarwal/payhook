@@ -6,9 +6,10 @@ import android.content.pm.PackageManager
 import android.provider.Telephony
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.codily.payhook.core.common.BoundedTtlCache
 import com.codily.payhook.core.logging.DiagnosticSeverity
 import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
+import com.codily.payhook.core.logging.PipelineMetrics
+import com.codily.payhook.core.logging.PipelineStage
 import com.codily.payhook.di.ApplicationScope
 import com.codily.payhook.di.IoDispatcher
 import com.codily.payhook.domain.capture.SmsMatchDetails
@@ -24,8 +25,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Coordinates immediate capture and cross-source UTR/sender enrichment between
- * payment app notifications and bank credit SMS messages without artificial hold timers.
+ * Coordinates fast-path capture of payment notifications and bank credit SMS messages,
+ * keeping cross-source SMS inbox enrichment strictly asynchronous off the capture critical path.
  */
 @Singleton
 class SmsEnrichmentCoordinator @Inject constructor(
@@ -38,9 +39,7 @@ class SmsEnrichmentCoordinator @Inject constructor(
     companion object {
         private const val TAG = "SmsEnrichment"
         private const val LOG_CATEGORY_CAPTURE = "CAPTURE"
-        private const val DEDUP_CACHE_CAPACITY = 50
-        private const val DEDUP_WINDOW_MS = 60_000L
-        private const val RECENT_SMS_CAPACITY = 50
+        private const val RECENT_SMS_CAPACITY = 64
         private const val RECENT_SMS_TTL_MS = 5 * 60_000L
         private const val SMS_INBOX_LOOKBACK_MS = 120_000L
         private const val SMS_INBOX_LOOKAHEAD_MS = 60_000L
@@ -48,48 +47,92 @@ class SmsEnrichmentCoordinator @Inject constructor(
     }
 
     private data class RecentSmsEntry(
+        val utr: String,
         val body: String,
         val timestampMillis: Long,
     )
 
-    private val recentNotificationCache = BoundedTtlCache<String>(
-        maxEntries = DEDUP_CACHE_CAPACITY,
-        ttlMillis = DEDUP_WINDOW_MS,
-    )
-    private val recentSmsCache = BoundedTtlCache<String>(
-        maxEntries = DEDUP_CACHE_CAPACITY,
-        ttlMillis = DEDUP_WINDOW_MS,
-    )
     private val smsLock = Any()
     private val recentSmsEntries = ArrayDeque<RecentSmsEntry>(RECENT_SMS_CAPACITY)
 
-    fun onNotificationPayment(transaction: TransactionData, postTimeMillis: Long) {
-        val dedupKey = buildNotificationDedupKey(transaction)
-        if (!recentNotificationCache.putIfAbsentOrExpired(dedupKey)) {
-            PayHookDiagnosticsLogger.log(
-                severity = DiagnosticSeverity.DEBUG,
-                category = LOG_CATEGORY_CAPTURE,
-                message = "Skipped duplicate notification from ${transaction.sourceApp}",
-            )
-            return
-        }
-
+    /**
+     * Offloads parsing, durable SQLite commit, and outbox wake-up from `NotificationListenerService`.
+     * Never suppresses distinct payments based on amount/sender/text similarity alone.
+     */
+    fun onNotificationReceived(
+        packageName: String,
+        sbnKey: String?,
+        postTimeMillis: Long,
+        notificationWhenMillis: Long,
+        title: String,
+        body: String,
+        sourceEventKey: String,
+        monotonicReceivedNanos: Long,
+    ) {
         appScope.launch(ioDispatcher) {
-            val enriched = if (transaction.upiRefNumber.isNullOrBlank()) {
-                val match = findMatchingSms(
-                    amount = transaction.amount,
-                    senderName = transaction.senderName,
+            when (
+                val parsed = TransactionParser.parseWithDiagnostics(
+                    packageName = packageName,
+                    title = title,
+                    text = body,
                     postTimeMillis = postTimeMillis,
+                    sourceEventKey = sourceEventKey,
+                    notificationKey = sbnKey,
+                    notificationWhenMillis = notificationWhenMillis,
+                    monotonicReceivedNanos = monotonicReceivedNanos,
                 )
-                if (match != null) {
-                    SmsMatcherRules.mergeNotificationWithSms(transaction, match)
-                } else {
-                    transaction
+            ) {
+                is TransactionParser.ParseOutcome.Rejected -> {
+                    PipelineMetrics.recordStage(PipelineStage.PARSE_REJECTED, parsed.reason)
                 }
+                is TransactionParser.ParseOutcome.Parsed -> {
+                    PipelineMetrics.recordStage(PipelineStage.PARSED)
+                    handleParsedNotificationOnIo(parsed.data, postTimeMillis)
+                }
+            }
+        }
+    }
+
+    fun onNotificationPayment(transaction: TransactionData, postTimeMillis: Long) {
+        appScope.launch(ioDispatcher) {
+            handleParsedNotificationOnIo(transaction, postTimeMillis)
+        }
+    }
+
+    private fun handleParsedNotificationOnIo(
+        transaction: TransactionData,
+        postTimeMillis: Long,
+    ) {
+        // Fast path: commit and wake outbox immediately without waiting on SMS inbox I/O.
+        val memoryEnriched = if (transaction.upiRefNumber.isNullOrBlank()) {
+            val inMemoryMatch = findMatchingSmsInMemory(
+                amount = transaction.amount,
+                senderName = transaction.senderName,
+                postTimeMillis = postTimeMillis,
+            )
+            if (inMemoryMatch != null) {
+                SmsMatcherRules.mergeNotificationWithSms(transaction, inMemoryMatch)
             } else {
                 transaction
             }
-            captureCoordinator.captureAndSyncFromIo(enriched)
+        } else {
+            transaction
+        }
+
+        val outcome = captureCoordinator.captureFromIo(memoryEnriched) ?: return
+        if (outcome.isNewInsert && outcome.record.utr.isNullOrBlank()) {
+            appScope.launch(ioDispatcher) {
+                val inboxMatch = queryInboxForMatch(
+                    amount = outcome.record.amount ?: return@launch,
+                    senderName = outcome.record.senderName,
+                    postTimeMillis = postTimeMillis,
+                ) ?: return@launch
+                captureCoordinator.applyAsyncEnrichment(
+                    recordId = outcome.record.id,
+                    utr = inboxMatch.utr,
+                    smsSenderName = inboxMatch.senderName,
+                )
+            }
         }
     }
 
@@ -100,28 +143,32 @@ class SmsEnrichmentCoordinator @Inject constructor(
         body: String,
         timestampMillis: Long,
         senderAddress: String?,
+        monotonicReceivedNanos: Long? = null,
     ) {
         val parsed = prepareIncomingSms(
             body = body,
             timestampMillis = timestampMillis,
             senderAddress = senderAddress,
+            monotonicReceivedNanos = monotonicReceivedNanos,
         ) ?: return
         captureCoordinator.captureFromIo(parsed)
     }
 
     /**
-     * Processes a bank credit SMS and awaits RTDB sync completion within a bounded window
+     * Processes a bank credit SMS and awaits bounded RTDB sync completion
      * (used by [com.codily.payhook.SmsReceiver] inside `goAsync()`).
      */
     suspend fun processIncomingSmsAndAwaitSyncFromIo(
         body: String,
         timestampMillis: Long,
         senderAddress: String?,
+        monotonicReceivedNanos: Long? = null,
     ) {
         val parsed = prepareIncomingSms(
             body = body,
             timestampMillis = timestampMillis,
             senderAddress = senderAddress,
+            monotonicReceivedNanos = monotonicReceivedNanos,
         ) ?: return
         captureCoordinator.captureAndSyncFromIo(parsed)
     }
@@ -130,6 +177,7 @@ class SmsEnrichmentCoordinator @Inject constructor(
         body: String,
         timestampMillis: Long,
         senderAddress: String?,
+        monotonicReceivedNanos: Long?,
     ): TransactionData? {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return null
@@ -137,6 +185,7 @@ class SmsEnrichmentCoordinator @Inject constructor(
         if (preferencesRepository.isSmsAntiSpoofEnabled() &&
             !SmsMatcherRules.isAllowedSmsSender(senderAddress)
         ) {
+            PipelineMetrics.recordStage(PipelineStage.PARSE_REJECTED, "SMS_UNTRUSTED_SENDER")
             PayHookDiagnosticsLogger.log(
                 severity = DiagnosticSeverity.INFO,
                 category = LOG_CATEGORY_CAPTURE,
@@ -145,15 +194,10 @@ class SmsEnrichmentCoordinator @Inject constructor(
             return null
         }
 
-        val amountMinor = TransactionParser.extractAmountMinor(trimmed)
         val utr = TransactionParser.extractUtr(trimmed)
-        val dedupKey = "${amountMinor ?: 0L}:${utr.orEmpty()}:${trimmed.hashCode()}"
-        if (!recentSmsCache.putIfAbsentOrExpired(dedupKey)) {
-            return null
-        }
-
+        val amountMinor = TransactionParser.extractAmountMinor(trimmed)
         if ((amountMinor != null) && (utr != null)) {
-            recordRecentSms(trimmed, timestampMillis)
+            recordRecentSms(utr = utr, body = trimmed, timestampMillis = timestampMillis)
         }
 
         if (!preferencesRepository.isBankSmsEnabled() ||
@@ -163,23 +207,48 @@ class SmsEnrichmentCoordinator @Inject constructor(
             return null
         }
 
-        return TransactionParser.parseCreditSms(trimmed, timestampMillis)
+        val sourceEventKey = if (utr != null) {
+            "sms:${utr.uppercase()}:${trimmed.hashCode()}"
+        } else {
+            "sms:${senderAddress.orEmpty()}:$timestampMillis:${trimmed.hashCode()}"
+        }
+
+        return when (
+            val outcome = TransactionParser.parseCreditSmsWithDiagnostics(
+                body = trimmed,
+                timestampMillis = timestampMillis,
+                sourceEventKey = sourceEventKey,
+                monotonicReceivedNanos = monotonicReceivedNanos,
+            )
+        ) {
+            is TransactionParser.ParseOutcome.Rejected -> {
+                PipelineMetrics.recordStage(PipelineStage.PARSE_REJECTED, outcome.reason)
+                null
+            }
+            is TransactionParser.ParseOutcome.Parsed -> {
+                PipelineMetrics.recordStage(PipelineStage.PARSED)
+                outcome.data
+            }
+        }
     }
 
-    private fun recordRecentSms(body: String, timestampMillis: Long) {
+    private fun recordRecentSms(utr: String, body: String, timestampMillis: Long) {
         val cutoff = System.currentTimeMillis() - RECENT_SMS_TTL_MS
         synchronized(smsLock) {
             while (recentSmsEntries.isNotEmpty() && (recentSmsEntries.first().timestampMillis < cutoff)) {
                 recentSmsEntries.removeFirst()
             }
+            if (recentSmsEntries.any { it.utr.equals(utr, ignoreCase = true) && it.body == body }) {
+                return
+            }
             if (recentSmsEntries.size >= RECENT_SMS_CAPACITY) {
                 recentSmsEntries.removeFirst()
             }
-            recentSmsEntries.addLast(RecentSmsEntry(body = body, timestampMillis = timestampMillis))
+            recentSmsEntries.addLast(RecentSmsEntry(utr = utr, body = body, timestampMillis = timestampMillis))
         }
     }
 
-    private fun findMatchingSms(
+    private fun findMatchingSmsInMemory(
         amount: Double?,
         senderName: String?,
         postTimeMillis: Long,
@@ -193,20 +262,20 @@ class SmsEnrichmentCoordinator @Inject constructor(
             recentSmsEntries.toList()
         }
 
+        var matched: SmsMatchDetails? = null
         for (entry in snapshot.asReversed()) {
-            val match = SmsMatcherRules.matchSmsCandidateDetails(
+            val candidate = SmsMatcherRules.matchSmsCandidateDetails(
                 txAmount = amount,
                 txSender = senderName,
                 smsBody = entry.body,
-            )
-            if (match != null) return match
+            ) ?: continue
+            if (matched != null && !matched.utr.equals(candidate.utr, ignoreCase = true)) {
+                // Multiple ambiguous SMS candidates in memory; let SQLite reconciliation decide safely.
+                return null
+            }
+            matched = candidate
         }
-
-        return queryInboxForMatch(
-            amount = amount,
-            senderName = senderName,
-            postTimeMillis = postTimeMillis,
-        )
+        return matched
     }
 
     private fun queryInboxForMatch(
@@ -236,6 +305,7 @@ class SmsEnrichmentCoordinator @Inject constructor(
                 val addressIdx = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
                 val bodyIdx = cursor.getColumnIndex(Telephony.Sms.BODY)
                 var checked = 0
+                var match: SmsMatchDetails? = null
                 while (cursor.moveToNext() && (checked < MAX_INBOX_ROWS)) {
                     checked++
                     val address = if (addressIdx >= 0) cursor.getString(addressIdx) else null
@@ -244,16 +314,17 @@ class SmsEnrichmentCoordinator @Inject constructor(
                     }
                     val body = if (bodyIdx >= 0) cursor.getString(bodyIdx) else null
                     if (body.isNullOrBlank()) continue
-                    val match = SmsMatcherRules.matchSmsCandidateDetails(
+                    val candidate = SmsMatcherRules.matchSmsCandidateDetails(
                         txAmount = amount,
                         txSender = senderName,
                         smsBody = body,
-                    )
-                    if (match != null) {
-                        return match
+                    ) ?: continue
+                    if (match != null && !match.utr.equals(candidate.utr, ignoreCase = true)) {
+                        return null
                     }
+                    match = candidate
                 }
-                null
+                match
             }
         } catch (e: SecurityException) {
             Log.w(TAG, "READ_SMS permission denied during inbox lookup", e)
@@ -262,13 +333,5 @@ class SmsEnrichmentCoordinator @Inject constructor(
             Log.w(TAG, "SMS inbox lookup failed", e)
             null
         }
-    }
-
-    private fun buildNotificationDedupKey(tx: TransactionData): String {
-        val minor = tx.resolvedAmountMinor()
-        val utr = tx.upiRefNumber?.trim().orEmpty().uppercase()
-        val sender = tx.senderName?.trim().orEmpty().lowercase()
-        val rawHash = tx.rawMessage.trim().take(80).hashCode()
-        return "${tx.sourceApp}:$minor:$utr:$sender:$rawHash"
     }
 }

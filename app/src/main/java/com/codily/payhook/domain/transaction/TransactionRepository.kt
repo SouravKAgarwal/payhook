@@ -29,13 +29,7 @@ interface TransactionRepository {
 
     suspend fun getPendingSyncBatch(limit: Int = 50): List<TransactionRecord>
 
-    suspend fun markSynced(id: String, firebaseKey: String?)
-
     suspend fun markSyncedBatch(updates: List<Pair<String, String?>>)
-
-    suspend fun markSyncFailed(id: String)
-
-    suspend fun markSyncFailedBatch(ids: List<String>)
 
     suspend fun clearAll()
 

@@ -12,19 +12,18 @@
    - Tap the QR for a fullscreen preview, share a branded `960×1220` PNG payment card via Android Sharesheet (`QrShareManager` + `FileProvider`), and publish the **amount-free merchant QR** from an Admin/Owner phone to all connected `RELAY` and `VIEWER` devices (while allowing local temporary amount overrides per device).
    - Generating, importing, or displaying a QR code **never** writes a transaction or marks a payment received.
 
-2. **Real-Time Payment Capture & SMS UTR Enrichment**
-   - `PaytmNotificationListener` captures incoming credit alerts from Paytm, Paytm for Business, PhonePe, PhonePe Business, Google Pay, Google Pay for Business, BharatPe, BharatPe Merchant, and BHIM.
-   - `SmsReceiver` (running asynchronously inside `goAsync()` with an 8-second timeout) and `SmsEnrichmentCoordinator` validate bank SMS sender headers against Indian DLT anti-spoofing rules (`SmsMatcherRules`), extract 12-digit UTR/RRN numbers, and enrich matching UPI transactions in-place inside SQLite (`TransactionDao`).
-   - When multiple candidate records could match an incoming SMS or notification, the incoming record is inserted separately with `UNMATCHED` (`Needs review`) status rather than falsely merged into an existing row, and distinct UTRs are never collapsed even when amount and sender match.
-   - `PaymentAlertNotifier` raises high-priority payment notifications and optional spoken Indian-numbering-scale TTS announcements (*Soundbox* mode).
+2. **Real-Time Payment Capture, Durable Outbox & Async SMS Enrichment**
+   - `PaytmNotificationListener` filters group-summary/ongoing flags, captures incoming credit alerts from Paytm, Paytm for Business, PhonePe, PhonePe Business, Google Pay, Google Pay for Business, BharatPe, BharatPe Merchant, and BHIM, and offloads parsing off the binder thread via `SmsEnrichmentCoordinator` (never dropping distinct simultaneous payments based on amount or template text similarity).
+   - `SmsReceiver` (`goAsync()`, 8-second timeout) and `SmsEnrichmentCoordinator` validate bank SMS sender headers against Indian DLT anti-spoofing rules (`SmsMatcherRules`), extract 12-digit UTR/RRN numbers, and reconcile or asynchronously enrich matching UPI notifications in-place by stable `record.id` (`TransactionDao`, `payload_version` fenced, zero duplicate alert).
+   - `PaymentCaptureCoordinator` atomically commits the `transactions` row and a `sync_outbox` entry inside SQLite (`DB_VERSION = 11`, WAL mode), dispatches `PaymentAlertNotifier` (per-event grouped notifications + FIFO `TextToSpeech.QUEUE_ADD` queue with burst summaries), and wakes `OutboxSyncManager` for 4-worker concurrent publishing while `PipelineMetrics` captures monotonic stage counts and p50/p95/p99 latencies.
 
 3. **Home Dashboard, Activity & Export**
    - **Home:** Time-of-day device greeting, today's matched total (`amount_minor` paise integer arithmetic), quick actions (**My QR**, **Activity**, **Devices**, **Export** for CSV/JSON export via `TransactionLogExporter`), 5 most recent payments, setup readiness banner, and in-app update banner.
-   - **Activity:** Debounced search (`250 ms`), Date (`All dates`, `Today`, `Last 7 days`, `Last 30 days`) and Device filter bottom sheet, date-grouped transaction list with relative subtitles (`Today` / `Yesterday` / `dd MMM yyyy · hh:mm a`), and detailed inspection sheet (`TransactionDetailSheet`) separating **Detected via** (`capture_status`) from **Cloud backup** (`sync_status`). CSV/JSON export is also accessible in **Settings**.
+   - **Activity:** Debounced search (`250 ms`), Date (`All dates`, `Today`, `Last 7 days`, `Last 30 days`) and Device filter bottom sheet, date-grouped transaction list with infinite scrolling across local SQLite (`200`/page) and Firebase RTDB (`100`/page via `endBefore`), relative subtitles (`Today` / `Yesterday` / `dd MMM yyyy · hh:mm a`), and detailed inspection sheet (`TransactionDetailSheet`) separating **Detected via** (`capture_status`) from **Cloud backup** (`sync_status`). CSV/JSON export is also accessible in **Settings**.
 
 4. **Multi-Device Ecosystem & Serverless Updates**
    - **Instant Pairing:** Owners generate 130-bit Base32 invitations (`PHK-...`) stored exclusively as SHA-256 hashes with a 5-minute TTL (`PairingTokenCodec`, `FirebasePairingRepository`) and claimed atomically by `RELAY` or `VIEWER` devices via QR scan or manual code entry.
-   - **Resilient Cloud Sync:** `FirebaseSyncWorker` (`@HiltWorker`) and `FirebaseSyncScheduler` flush queued `SYNC_PENDING` / `SYNC_FAILED` transactions in batches when connectivity returns.
+   - **Resilient Outbox & Incremental Cloud Sync:** `OutboxSyncManager` drains `sync_outbox` concurrently (4 workers, 30s leases, exponential backoff with jitter, process-death lease recovery, and idempotent `transactions/{key}` RTDB writes), backed by `FirebaseSyncWorker` (`@HiltWorker`), `NetworkMonitor`, and `ChildEventListener` incremental streams + keyset pagination on paired receivers.
    - **Self-Hosted APK Updates:** `DefaultAppUpdateRepository` observes `app_config/update` via RTDB (with a cooldown-guarded OkHttp REST fallback), verifies downloaded APKs by SHA-256, and hands off installation via `FileProvider`.
 
 ---
@@ -37,7 +36,7 @@
 | **Language & Build** | Kotlin `2.5.0` (`KOTLIN_2_4`), Gradle `9.9.3`, AGP `9.5.3`, KSP `2.3.15`, Java `11` bytecode (JDK `25` in CI) |
 | **UI** | XML Layouts, ViewBinding, Material 3 (`1.14.0`) with `DayNight` System/Light/Dark themes |
 | **Architecture & DI** | Layered MVVM (`di/`, `core/`, `domain/`, `data/`, `features/`), Hilt `2.61`, Coroutines `1.11.0`, Lifecycle `2.11.1` |
-| **Local Persistence** | SQLite (`payhook.db`, `DB_VERSION = 9`, WAL mode) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
+| **Local Persistence** | SQLite (`payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
 | **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password + Anonymous, Firebase Realtime Database + `database.rules.json`) |
 | **Background & Networking** | WorkManager `2.12.0` (`androidx.hilt:hilt-work` `1.4.0`), `KeepAliveService` (`specialUse`), `BootReceiver`, OkHttp `5.5.1` |
 | **QR & Security** | ZXing Core `3.5.4`, ML Kit Code Scanner `16.1.0`, AndroidX Biometric `1.4.0`, `FLAG_SECURE`, SHA-256 hashed pairing tokens |
@@ -80,10 +79,10 @@ Tagging `v*` (or dispatching [.github/workflows/release.yml](.github/workflows/r
 | Document | Scope |
 | --- | --- |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Package layout, MVVM/Hilt boundaries, capture/sync flows, and update pipeline |
-| [DATABASE.md](docs/DATABASE.md) | `payhook.db` v9 schema, indexes, deduplication/enrichment rules, and legacy migration |
-| [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) | Firebase Auth, RTDB data model, `database.rules.json` enforcement, and CI helper |
+| [DATABASE.md](docs/DATABASE.md) | `payhook.db` v11 schema, `sync_outbox`, indexes, capture/enrichment rules, and migrations |
+| [FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) | Firebase Auth, RTDB data model (`transactions`, `devices`, `shared_qr`), `database.rules.json`, and CI helper |
 | [PAIRING.md](docs/PAIRING.md) | 130-bit invitations, SHA-256 hashing, atomic RTDB claim flow, and revocation |
 | [QR_PAYMENTS.md](docs/QR_PAYMENTS.md) | `UpiUriBuilder`, `BigDecimal` validation, QR decoding, sharing cards, and team QR sync |
 | [PERMISSIONS.md](docs/PERMISSIONS.md) | Manifest permissions, foreground service channels, `FileProvider`, and app hardening |
-| [TESTING.md](docs/TESTING.md) | Gradle unit/lint checks, Firebase Emulator rules suite, CI gates, and device checklist |
+| [TESTING.md](docs/TESTING.md) | Android unit tests, 6 Firebase Emulator RTDB rules tests, CI gates, and device checklist |
 | [CHANGELOG.md](CHANGELOG.md) | Chronological release history (`v1.1.000` baseline through `v2.3.001`) |

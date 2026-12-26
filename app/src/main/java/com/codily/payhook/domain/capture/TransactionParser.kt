@@ -75,8 +75,18 @@ object TransactionParser {
         RegexOption.IGNORE_CASE,
     )
 
+    private val POSITIVE_INCOMING_HINT_REGEX = Regex(
+        """\b(received|credited|deposited)\b|\b(?:paid|sent)\s+you\b|\bsent\s+from\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val OUTGOING_PAYMENT_REGEX = Regex(
-        """\b(?:you\s+(?:have\s+)?(?:paid|sent|transferred)|(?:paid|sent)\s+(?:₹|Rs\.?|INR)\s*[0-9,.]+\s+to|(?:paid|sent)\s+to)\b""",
+        """\b(?:you\s+(?:have\s+)?(?:paid|sent|transferred)|payment\s+(?:of\s+(?:₹|Rs\.?|INR)\s*[0-9,.]+\s+)?(?:sent|transferred)|(?:paid|sent|transferred)\s+(?:₹|Rs\.?|INR)?\s*[0-9,.]*\s*(?:to|at))\b|^\s*(?:money\s+|payment\s+)?(?:paid|sent|transferred)\b(?!\s+(?:you|from)\b)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val FAILED_OR_PENDING_REGEX = Regex(
+        """\b(failed|failure|unsuccessful|declined|rejected|cancelled|canceled|pending|processing|in\s+progress|expired|reverted|requested|requesting|collect\s+request|approval\s+pending|mandate|autopay\s+upcoming)\b""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -94,6 +104,11 @@ object TransactionParser {
         """\b(offer|cashback|win|reward|scratch|lottery|prepaid|recharge|apply\s+now|loan)\b""",
         RegexOption.IGNORE_CASE,
     )
+
+    sealed interface ParseOutcome {
+        data class Parsed(val data: TransactionData) : ParseOutcome
+        data class Rejected(val reason: String) : ParseOutcome
+    }
 
     fun mapSourceAppName(packageName: String): String {
         return when (packageName) {
@@ -160,64 +175,167 @@ object TransactionParser {
         return beforeVerb?.takeIf { it.isNotEmpty() && (it.lowercase() !in CONNECTOR_ONLY_WORDS) }
     }
 
-    fun parse(packageName: String, title: String, text: String, postTimeMillis: Long): TransactionData? {
+    fun parseWithDiagnostics(
+        packageName: String,
+        title: String,
+        text: String,
+        postTimeMillis: Long,
+        sourceEventKey: String? = null,
+        notificationKey: String? = null,
+        notificationWhenMillis: Long? = null,
+        monotonicReceivedNanos: Long? = null,
+    ): ParseOutcome {
         val combined = "$title $text".trim()
 
-        if (!PAYMENT_KEYWORD_REGEX.containsMatchIn(combined)) return null
-        if (DEBIT_KEYWORD_REGEX.containsMatchIn(combined)) return null
-        if (OUTGOING_PAYMENT_REGEX.containsMatchIn(combined)) return null
+        if (!PAYMENT_KEYWORD_REGEX.containsMatchIn(combined)) {
+            return ParseOutcome.Rejected("NO_PAYMENT_KEYWORD")
+        }
+        if (DEBIT_KEYWORD_REGEX.containsMatchIn(combined)) {
+            return ParseOutcome.Rejected("DEBIT_KEYWORD")
+        }
+        if (FAILED_OR_PENDING_REGEX.containsMatchIn(combined)) {
+            return ParseOutcome.Rejected("FAILED_OR_PENDING")
+        }
+        if (OUTGOING_PAYMENT_REGEX.containsMatchIn(title) ||
+            OUTGOING_PAYMENT_REGEX.containsMatchIn(text) ||
+            OUTGOING_PAYMENT_REGEX.containsMatchIn(combined)
+        ) {
+            return ParseOutcome.Rejected("OUTGOING_PAYMENT")
+        }
+        // Reject bare "Sent ₹500" notifications unless there's an incoming cue or "<Sender> paid ₹...".
+        val hasSentWord = Regex("""\bsent\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
+        val hasPaidWord = Regex("""\bpaid\b""", RegexOption.IGNORE_CASE).containsMatchIn(combined)
+        if (hasSentWord && !POSITIVE_INCOMING_HINT_REGEX.containsMatchIn(combined)) {
+            return ParseOutcome.Rejected("OUTGOING_SENT")
+        }
+        if (hasPaidWord && !POSITIVE_INCOMING_HINT_REGEX.containsMatchIn(combined)) {
+            val hasPayerBeforePaid = SENDER_BEFORE_VERB_REGEX.containsMatchIn(title.trim()) ||
+                SENDER_BEFORE_VERB_REGEX.containsMatchIn(text.trim()) ||
+                SENDER_BEFORE_VERB_REGEX.containsMatchIn(combined)
+            if (!hasPayerBeforePaid) {
+                return ParseOutcome.Rejected("OUTGOING_OR_AMBIGUOUS_PAID")
+            }
+        }
 
         val utr = extractUtr(combined)
-        if ((utr == null) && PROMO_REGEX.containsMatchIn(combined)) return null
+        if ((utr == null) && PROMO_REGEX.containsMatchIn(combined)) {
+            return ParseOutcome.Rejected("PROMO")
+        }
 
-        val amountMinor = extractAmountMinor(combined) ?: return null
+        val amountMinor = extractAmountMinor(combined)
+            ?: return ParseOutcome.Rejected("NO_VALID_AMOUNT")
         val amount = BigDecimal.valueOf(amountMinor, 2).toDouble()
 
         val rawSender = extractSender(text) ?: extractSender(title)
         val sender = cleanSenderName(rawSender).ifEmpty { null }
+        val resolvedTimestamp = if (postTimeMillis > 0L) postTimeMillis else System.currentTimeMillis()
 
-        val isoUtcSeconds = Instant.ofEpochMilli(postTimeMillis)
+        val isoUtcSeconds = Instant.ofEpochMilli(resolvedTimestamp)
             .truncatedTo(ChronoUnit.SECONDS)
             .toString()
 
-        return TransactionData(
-            sourceApp = mapSourceAppName(packageName),
-            amount = amount,
-            senderName = sender,
-            upiRefNumber = utr,
-            transactionDateIso = isoUtcSeconds,
-            title = title,
-            rawMessage = text,
-            amountMinor = amountMinor,
-            transactionTimestampMillis = postTimeMillis,
+        return ParseOutcome.Parsed(
+            TransactionData(
+                sourceApp = mapSourceAppName(packageName),
+                amount = amount,
+                senderName = sender,
+                upiRefNumber = utr,
+                transactionDateIso = isoUtcSeconds,
+                title = title,
+                rawMessage = text,
+                amountMinor = amountMinor,
+                transactionTimestampMillis = resolvedTimestamp,
+                sourceEventKey = sourceEventKey,
+                notificationKey = notificationKey,
+                notificationWhenMillis = notificationWhenMillis?.takeIf { it > 0L },
+                monotonicReceivedNanos = monotonicReceivedNanos,
+            ),
         )
     }
 
-    fun parseCreditSms(body: String, timestampMillis: Long): TransactionData? {
-        val trimmed = body.trim()
-        if (trimmed.isEmpty()) return null
-        if (!CREDIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return null
-        if (DEBIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return null
+    fun parse(
+        packageName: String,
+        title: String,
+        text: String,
+        postTimeMillis: Long,
+        sourceEventKey: String? = null,
+        notificationKey: String? = null,
+        notificationWhenMillis: Long? = null,
+        monotonicReceivedNanos: Long? = null,
+    ): TransactionData? {
+        return when (
+            val outcome = parseWithDiagnostics(
+                packageName = packageName,
+                title = title,
+                text = text,
+                postTimeMillis = postTimeMillis,
+                sourceEventKey = sourceEventKey,
+                notificationKey = notificationKey,
+                notificationWhenMillis = notificationWhenMillis,
+                monotonicReceivedNanos = monotonicReceivedNanos,
+            )
+        ) {
+            is ParseOutcome.Parsed -> outcome.data
+            is ParseOutcome.Rejected -> null
+        }
+    }
 
-        val utr = extractUtr(trimmed) ?: return null
-        val amountMinor = extractAmountMinor(trimmed) ?: return null
+    fun parseCreditSmsWithDiagnostics(
+        body: String,
+        timestampMillis: Long,
+        sourceEventKey: String? = null,
+        monotonicReceivedNanos: Long? = null,
+    ): ParseOutcome {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return ParseOutcome.Rejected("EMPTY_SMS")
+        if (!CREDIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("NO_CREDIT_KEYWORD")
+        if (DEBIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("DEBIT_KEYWORD")
+        if (FAILED_OR_PENDING_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("FAILED_OR_PENDING")
+        if (OUTGOING_PAYMENT_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("OUTGOING_PAYMENT")
+
+        val utr = extractUtr(trimmed) ?: return ParseOutcome.Rejected("SMS_NO_UTR")
+        val amountMinor = extractAmountMinor(trimmed) ?: return ParseOutcome.Rejected("NO_VALID_AMOUNT")
         val amount = BigDecimal.valueOf(amountMinor, 2).toDouble()
         val sender = cleanSenderName(extractSender(trimmed)).ifEmpty { null }
+        val resolvedTimestamp = if (timestampMillis > 0L) timestampMillis else System.currentTimeMillis()
 
-        val isoUtcSeconds = Instant.ofEpochMilli(timestampMillis)
+        val isoUtcSeconds = Instant.ofEpochMilli(resolvedTimestamp)
             .truncatedTo(ChronoUnit.SECONDS)
             .toString()
 
-        return TransactionData(
-            sourceApp = SOURCE_SMS,
-            amount = amount,
-            senderName = sender,
-            upiRefNumber = utr,
-            transactionDateIso = isoUtcSeconds,
-            title = "Payment Credited (SMS)",
-            rawMessage = trimmed,
-            amountMinor = amountMinor,
-            transactionTimestampMillis = timestampMillis,
+        return ParseOutcome.Parsed(
+            TransactionData(
+                sourceApp = SOURCE_SMS,
+                amount = amount,
+                senderName = sender,
+                upiRefNumber = utr,
+                transactionDateIso = isoUtcSeconds,
+                title = "Payment Credited (SMS)",
+                rawMessage = trimmed,
+                amountMinor = amountMinor,
+                transactionTimestampMillis = resolvedTimestamp,
+                sourceEventKey = sourceEventKey,
+                monotonicReceivedNanos = monotonicReceivedNanos,
+            ),
         )
+    }
+
+    fun parseCreditSms(
+        body: String,
+        timestampMillis: Long,
+        sourceEventKey: String? = null,
+        monotonicReceivedNanos: Long? = null,
+    ): TransactionData? {
+        return when (
+            val outcome = parseCreditSmsWithDiagnostics(
+                body = body,
+                timestampMillis = timestampMillis,
+                sourceEventKey = sourceEventKey,
+                monotonicReceivedNanos = monotonicReceivedNanos,
+            )
+        ) {
+            is ParseOutcome.Parsed -> outcome.data
+            is ParseOutcome.Rejected -> null
+        }
     }
 }

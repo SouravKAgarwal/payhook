@@ -12,9 +12,15 @@ import com.codily.payhook.data.local.db.TransactionDao
 import com.codily.payhook.data.remote.FirebaseClients
 import com.codily.payhook.data.repository.DefaultEcosystemCoordinator
 import com.codily.payhook.data.repository.FirebaseSharedTransactionRepository
+import com.codily.payhook.data.repository.LocalTransactionRepository
 import com.codily.payhook.data.sync.FirebaseSyncScheduler
 import com.codily.payhook.data.sync.FirebaseSyncWorker
+import com.codily.payhook.data.sync.OutboxSyncManager
 import com.codily.payhook.domain.capture.TransactionParser
+import com.codily.payhook.domain.model.OutboxSyncStatus
+import com.codily.payhook.domain.model.RemoteFeedEvent
+import com.codily.payhook.domain.model.RemoteTransactionPage
+import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionData
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.TransactionStatus
@@ -23,6 +29,8 @@ import com.codily.payhook.testing.FakeDeviceRepository
 import com.codily.payhook.testing.FakePreferencesRepository
 import com.codily.payhook.testing.FakeSharedTransactionRepository
 import com.codily.payhook.testing.FakeTransactionRepository
+import com.google.firebase.database.ChildEventListener
+import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.DatabaseReference
@@ -36,14 +44,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlin.time.Duration.Companion.milliseconds
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,7 +62,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -72,9 +83,13 @@ class CaptureAndSyncPipelineTest {
     private lateinit var transactionRepository: FakeTransactionRepository
     private lateinit var sharedTransactionRepository: FakeSharedTransactionRepository
     private lateinit var authRepository: FakeAuthRepository
+    private lateinit var firebaseClients: FirebaseClients
     private lateinit var alertNotifier: PaymentAlertNotifier
+    private lateinit var outboxSyncManager: OutboxSyncManager
     private lateinit var captureCoordinator: PaymentCaptureCoordinator
     private lateinit var smsCoordinator: SmsEnrichmentCoordinator
+    private lateinit var testDispatcher: TestDispatcher
+    private lateinit var testScope: CoroutineScope
 
     @Before
     fun setUp() {
@@ -90,39 +105,54 @@ class CaptureAndSyncPipelineTest {
         transactionRepository = FakeTransactionRepository()
         sharedTransactionRepository = FakeSharedTransactionRepository()
         authRepository = FakeAuthRepository(ownerAuthenticated = true, ownerUid = "owner-1")
+        firebaseClients = mockk(relaxed = true)
         alertNotifier = PaymentAlertNotifier(context, preferencesRepository)
 
-        val dispatcher = UnconfinedTestDispatcher()
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        captureCoordinator = PaymentCaptureCoordinator(
+        testDispatcher = UnconfinedTestDispatcher()
+        testScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        outboxSyncManager = OutboxSyncManager(
             context = context,
             transactionDao = dao,
             transactionRepository = transactionRepository,
             sharedTransactionRepository = sharedTransactionRepository,
             authRepository = authRepository,
             preferencesRepository = preferencesRepository,
+            firebaseClients = firebaseClients,
+            ioDispatcher = testDispatcher,
+            appScope = testScope,
+        ).apply {
+            networkCheckOverride = { true }
+        }
+        captureCoordinator = PaymentCaptureCoordinator(
+            context = context,
+            transactionDao = dao,
+            transactionRepository = transactionRepository,
+            outboxSyncManager = outboxSyncManager,
+            authRepository = authRepository,
+            preferencesRepository = preferencesRepository,
             alertNotifier = alertNotifier,
-            ioDispatcher = dispatcher,
-            appScope = scope,
+            ioDispatcher = testDispatcher,
+            appScope = testScope,
         )
         smsCoordinator = SmsEnrichmentCoordinator(
             context = context,
             preferencesRepository = preferencesRepository,
             captureCoordinator = captureCoordinator,
-            ioDispatcher = dispatcher,
-            appScope = scope,
+            ioDispatcher = testDispatcher,
+            appScope = testScope,
         )
     }
 
     @After
     fun tearDown() {
+        testScope.cancel()
         alertNotifier.shutdown()
         helper.close()
         context.deleteDatabase(dbName)
     }
 
     @Test
-    fun notifEnrichesAndDedupes() {
+    fun notifEnrichesAndDedupesRepeatedSourceCallback() {
         val now = 1_765_000_000_000L
         smsCoordinator.processIncomingSmsFromIo(
             body = "Rs. 625.00 credited to A/c via UPI from Nisha Kapoor. UTR: 612345678901",
@@ -140,6 +170,9 @@ class CaptureAndSyncPipelineTest {
             rawMessage = "Received ₹625 from Nisha",
             amountMinor = 62_500L,
             transactionTimestampMillis = now + 1_000L,
+            sourceEventKey = "sbn:paytm|101:${now + 1_000L}",
+            notificationKey = "paytm|101",
+            notificationWhenMillis = now + 1_000L,
         )
         smsCoordinator.onNotificationPayment(notif, postTimeMillis = now + 1_000L)
         smsCoordinator.onNotificationPayment(notif, postTimeMillis = now + 1_500L)
@@ -178,54 +211,65 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
-    fun syncBatchSuccessAndRetry() = runTest {
-        val records = listOf(
-            TransactionRecord(
-                id = "tx_1",
-                amountMinor = 10_000L,
-                senderName = "Buyer 1",
-                sourceApp = "Paytm",
-                utr = "111111111111",
-                transactionTimestamp = 1_000L,
-                syncStatus = TransactionStatus.SYNC_PENDING,
-            ),
-            TransactionRecord(
-                id = "tx_2",
-                amountMinor = 20_000L,
-                senderName = "Buyer 2",
-                sourceApp = "PhonePe",
-                utr = "222222222222",
-                transactionTimestamp = 2_000L,
-                syncStatus = TransactionStatus.SYNC_PENDING,
-            ),
-        )
-        transactionRepository.records.addAll(records)
+    fun outboxSyncSuccessAndTransientRetryWithWorker() = runTest(testDispatcher) {
+        val t0 = 1_765_000_150_000L
+        outboxSyncManager.nowMillisProvider = { t0 }
 
-        val failResult = FirebaseSyncWorker.syncPendingBatch(
-            publishEnabled = true,
-            isAuthorizedDevice = true,
-            hasOwnerUid = true,
-            transactionRepository = transactionRepository,
-            sharedTransactionRepository = sharedTransactionRepository.apply {
-                nextBatchResult = Result.failure(IllegalStateException("Network timeout"))
-            },
+        dao.captureAndEnqueueOutbox(
+            TransactionData(
+                sourceApp = "Paytm",
+                amount = 100.0,
+                senderName = "Buyer 1",
+                upiRefNumber = "111111111111",
+                transactionDateIso = "2026-11-15T10:00:00Z",
+                title = "Received ₹100",
+                rawMessage = "Received ₹100 from Buyer 1",
+                amountMinor = 10_000L,
+                transactionTimestampMillis = t0,
+            ),
+            nowMillis = t0,
+            initialSyncStatus = TransactionStatus.SYNC_PENDING,
+            enqueueOutbox = true,
+        )
+        dao.captureAndEnqueueOutbox(
+            TransactionData(
+                sourceApp = "PhonePe",
+                amount = 200.0,
+                senderName = "Buyer 2",
+                upiRefNumber = "222222222222",
+                transactionDateIso = "2026-11-15T10:00:01Z",
+                title = "Received ₹200",
+                rawMessage = "Received ₹200 from Buyer 2",
+                amountMinor = 20_000L,
+                transactionTimestampMillis = t0 + 1_000L,
+            ),
+            nowMillis = t0 + 1_000L,
+            initialSyncStatus = TransactionStatus.SYNC_PENDING,
+            enqueueOutbox = true,
+        )
+
+        sharedTransactionRepository.nextPublishResult = Result.failure(IOException("Network timeout"))
+        val failResult = FirebaseSyncWorker.executeWorkerSync(
+            preferencesRepository = preferencesRepository,
+            authRepository = authRepository,
+            outboxSyncManager = outboxSyncManager,
+            firebaseClients = firebaseClients,
         )
         assertEquals(ListenableWorker.Result.retry(), failResult)
-        assertTrue(transactionRepository.records.all { it.syncStatus == TransactionStatus.SYNC_FAILED })
+        assertTrue(dao.getAllTransactions(10).all { it.syncStatus == TransactionStatus.SYNC_FAILED })
+        assertTrue(dao.getOutboxEntries().all { it.syncStatus == OutboxSyncStatus.FAILED_TRANSIENT })
 
-        sharedTransactionRepository.nextBatchResult = Result.success(2)
-        var syncedCallbackInvoked = false
-        val successResult = FirebaseSyncWorker.syncPendingBatch(
-            publishEnabled = true,
-            isAuthorizedDevice = true,
-            hasOwnerUid = true,
-            transactionRepository = transactionRepository,
-            sharedTransactionRepository = sharedTransactionRepository,
-            onSynced = { syncedCallbackInvoked = true },
+        sharedTransactionRepository.nextPublishResult = null
+        dao.resetTransientBackoffForOnlineRetry(t0 + 5_000L)
+        val successResult = FirebaseSyncWorker.executeWorkerSync(
+            preferencesRepository = preferencesRepository,
+            authRepository = authRepository,
+            outboxSyncManager = outboxSyncManager,
+            firebaseClients = firebaseClients,
         )
         assertEquals(ListenableWorker.Result.success(), successResult)
-        assertTrue(syncedCallbackInvoked)
-        assertTrue(transactionRepository.records.all { it.syncStatus == TransactionStatus.SYNC_SYNCED })
+        assertTrue(dao.getAllTransactions(10).all { it.syncStatus == TransactionStatus.SYNC_SYNCED })
+        assertTrue(dao.getOutboxEntries().all { it.syncStatus == OutboxSyncStatus.SYNCED })
     }
 
     @Test
@@ -248,19 +292,14 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
-    fun `captureAndSyncFromIo awaits async RTDB publish before returning`() = runTest {
+    fun `captureAndSyncFromIo awaits atomic RTDB publish before returning`() = runTest(testDispatcher) {
         val now = 1_765_000_200_000L
+        outboxSyncManager.nowMillisProvider = { now }
         var capturedCallback: ((Result<String>) -> Unit)? = null
         val publishStarted = CompletableDeferred<Unit>()
-        val alertStarted = CompletableDeferred<Unit>()
-        var alertCallback: ((Result<String>) -> Unit)? = null
-        sharedTransactionRepository.publishHandler = { _, cb ->
+        sharedTransactionRepository.transactionPublishHandler = { _, _, cb ->
             capturedCallback = cb
             publishStarted.complete(Unit)
-        }
-        sharedTransactionRepository.liveAlertHandler = { _, cb ->
-            alertCallback = cb
-            alertStarted.complete(Unit)
         }
 
         val job = launch {
@@ -271,19 +310,17 @@ class CaptureAndSyncPipelineTest {
             )
         }
         publishStarted.await()
-        alertStarted.await()
         assertFalse(job.isCompleted)
         val pendingRow = dao.getAllTransactions(10).single()
         assertEquals(TransactionStatus.SYNC_PENDING, pendingRow.syncStatus)
 
         capturedCallback?.invoke(Result.success("tx_key_450"))
-        alertCallback?.invoke(Result.success("tx_key_450"))
         job.join()
 
         val syncedRow = dao.getAllTransactions(10).single()
         assertEquals(TransactionStatus.SYNC_SYNCED, syncedRow.syncStatus)
         assertEquals("tx_key_450", syncedRow.firebaseKey)
-        assertEquals(1, sharedTransactionRepository.pushedLiveAlerts.size)
+        assertEquals(1, sharedTransactionRepository.publishedWrites.size)
     }
 
     @Test
@@ -327,6 +364,31 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
+    fun `publishTransaction always invokes callback when disabled or ineligible`() {
+        val clients = mockk<FirebaseClients>(relaxed = true)
+        val prefs = FakePreferencesRepository().apply {
+            setSharedFeedPublishEnabled(false)
+        }
+        val repo = FirebaseSharedTransactionRepository(clients, authRepository, prefs)
+        val valid = TransactionRecord(
+            id = "tx_1",
+            amountMinor = 10_000L,
+            senderName = "A",
+            sourceApp = "Paytm",
+            transactionTimestamp = 1_000L,
+        )
+        var disabledResult: Result<String>? = null
+        repo.publishTransaction(valid, "tx_k") { disabledResult = it }
+        assertTrue(disabledResult?.isFailure == true)
+
+        prefs.setSharedFeedPublishEnabled(true)
+        val zeroAmount = valid.copy(amountMinor = 0L)
+        var invalidResult: Result<String>? = null
+        repo.publishTransaction(zeroAmount, "tx_k") { invalidResult = it }
+        assertTrue(invalidResult?.isFailure == true)
+    }
+
+    @Test
     fun `scheduler enqueues expedited sync with 10s backoff and replacePending swaps existing job`() {
         runCatching {
             WorkManager.initialize(context, Configuration.Builder().build())
@@ -354,17 +416,30 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
-    fun `syncPendingBatchForWorker awaits relay sign-in before batch publish`() = runTest {
-        val pending = TransactionRecord(
-            id = "tx_worker_1",
-            amountMinor = 15_000L,
-            senderName = "Kiran",
-            sourceApp = "Paytm",
-            utr = "555444333222",
-            transactionTimestamp = 1_765_000_400_000L,
-            syncStatus = TransactionStatus.SYNC_PENDING,
+    fun `worker sync awaits relay sign-in before draining outbox`() = runTest(testDispatcher) {
+        val now = 1_765_000_400_000L
+        val relayPrefs = FakePreferencesRepository(
+            deviceId = "dev-relay",
+            pairedRole = "RELAY",
+            pairedOwnerUid = "owner-1",
+        ).apply { setSharedFeedPublishEnabled(true) }
+
+        dao.captureAndEnqueueOutbox(
+            TransactionData(
+                sourceApp = "Paytm",
+                amount = 150.0,
+                senderName = "Kiran",
+                upiRefNumber = "555444333222",
+                transactionDateIso = "2026-11-15T10:00:00Z",
+                title = "Received ₹150",
+                rawMessage = "Received ₹150 from Kiran",
+                amountMinor = 15_000L,
+                transactionTimestampMillis = now,
+            ),
+            nowMillis = now,
+            initialSyncStatus = TransactionStatus.SYNC_PENDING,
+            enqueueOutbox = true,
         )
-        transactionRepository.records.add(pending)
 
         var signedInReady = false
         val relayAuth = object : com.codily.payhook.domain.auth.AuthRepository by FakeAuthRepository(
@@ -377,25 +452,32 @@ class CaptureAndSyncPipelineTest {
                 return true
             }
         }
-        val relayPrefs = FakePreferencesRepository(
-            deviceId = "dev-relay",
-            pairedRole = "RELAY",
-            pairedOwnerUid = "owner-1",
-        ).apply { setSharedFeedPublishEnabled(true) }
+        val relayOutbox = OutboxSyncManager(
+            context = context,
+            transactionDao = dao,
+            transactionRepository = transactionRepository,
+            sharedTransactionRepository = sharedTransactionRepository,
+            authRepository = relayAuth,
+            preferencesRepository = relayPrefs,
+            firebaseClients = firebaseClients,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+            appScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)),
+        ).apply {
+            networkCheckOverride = { true }
+        }
 
         val result = FirebaseSyncWorker.executeWorkerSync(
             preferencesRepository = relayPrefs,
             authRepository = relayAuth,
-            transactionRepository = transactionRepository,
-            sharedTransactionRepository = sharedTransactionRepository,
+            outboxSyncManager = relayOutbox,
         )
         assertEquals(ListenableWorker.Result.success(), result)
         assertTrue(signedInReady)
-        assertEquals(TransactionStatus.SYNC_SYNCED, transactionRepository.records.single().syncStatus)
+        assertEquals(TransactionStatus.SYNC_SYNCED, dao.getAllTransactions(10).single().syncStatus)
     }
 
     @Test
-    fun `observeSharedTransactions waits for authenticated uid and retries on cancellation`() = runTest {
+    fun `observeSharedTransactions uses child listeners waits for uid and retries on cancellation`() = runTest(testDispatcher) {
         val clients = mockk<FirebaseClients>(relaxed = true)
         val rootRef = mockk<DatabaseReference>(relaxed = true)
         val ecoRef = mockk<DatabaseReference>(relaxed = true)
@@ -410,11 +492,16 @@ class CaptureAndSyncPipelineTest {
         every { txRef.orderByChild("createdAt") } returns orderedQuery
         every { orderedQuery.limitToLast(100) } returns limitedQuery
 
-        val listeners = mutableListOf<ValueEventListener>()
-        val listenerSlot = slot<ValueEventListener>()
-        every { limitedQuery.addValueEventListener(capture(listenerSlot)) } answers {
-            listeners.add(listenerSlot.captured)
-            listenerSlot.captured
+        val childListeners = mutableListOf<ChildEventListener>()
+        val childSlot = slot<ChildEventListener>()
+        every { limitedQuery.addChildEventListener(capture(childSlot)) } answers {
+            childListeners.add(childSlot.captured)
+            childSlot.captured
+        }
+
+        val baselineSlot = slot<ValueEventListener>()
+        every { limitedQuery.addListenerForSingleValueEvent(capture(baselineSlot)) } answers {
+            baselineSlot.captured
         }
 
         val uidFlow = MutableStateFlow<String?>(null)
@@ -441,26 +528,25 @@ class CaptureAndSyncPipelineTest {
         }
         runCurrent()
 
-        assertEquals(0, listeners.size)
+        assertEquals(0, childListeners.size)
 
         uidFlow.value = "anon-uid"
         runCurrent()
-        assertEquals(1, listeners.size)
+        assertEquals(1, childListeners.size)
         verify(atLeast = 1) { limitedQuery.keepSynced(true) }
 
         val err = mockk<DatabaseError>(relaxed = true)
         every { err.toException() } returns DatabaseException("transient")
-        listeners[0].onCancelled(err)
+        childListeners[0].onCancelled(err)
 
-        // After cancellation + retry delay, observer re-attaches cleanly.
         advanceTimeBy(1500.milliseconds)
         runCurrent()
-        assertTrue(listeners.size >= 2)
+        assertTrue(childListeners.size >= 2)
         collectJob.cancel()
     }
 
     @Test
-    fun `coordinator calls ensureOnline and schedules sync flush when transitioning online`() {
+    fun `coordinator calls ensureOnline and wakes outbox when transitioning online`() {
         val clients = mockk<FirebaseClients>(relaxed = true)
         val prefs = FakePreferencesRepository().apply {
             setSharedFeedPublishEnabled(true)
@@ -475,12 +561,196 @@ class CaptureAndSyncPipelineTest {
             appUpdateRepository = mockk(relaxed = true),
             alertNotifier = alertNotifier,
             firebaseClients = clients,
-            appScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher()),
+            outboxSyncManager = outboxSyncManager,
+            appScope = testScope,
         )
 
         coordinator.setOnline(false)
         coordinator.setOnline(true)
 
         verify(atLeast = 1) { clients.ensureOnline() }
+    }
+
+    @Test
+    fun `fetchOlderTransactions queries endBefore createdAt and key and computes hasMore`() = runTest(testDispatcher) {
+        val clients = mockk<FirebaseClients>(relaxed = true)
+        val rootRef = mockk<DatabaseReference>(relaxed = true)
+        val ecoRef = mockk<DatabaseReference>(relaxed = true)
+        val txRef = mockk<DatabaseReference>(relaxed = true)
+        val orderedQuery = mockk<Query>(relaxed = true)
+        val endBeforeQuery = mockk<Query>(relaxed = true)
+        val limitedQuery = mockk<Query>(relaxed = true)
+
+        every { clients.databaseRefOrNull() } returns rootRef
+        every { rootRef.child("ecosystems") } returns ecoRef
+        every { ecoRef.child("owner-1") } returns ecoRef
+        every { ecoRef.child("transactions") } returns txRef
+        every { txRef.orderByChild("createdAt") } returns orderedQuery
+        every { orderedQuery.endBefore(10_000.0, "tx_10000_dev_b") } returns endBeforeQuery
+        every { endBeforeQuery.limitToLast(3) } returns limitedQuery
+
+        fun mockChildSnapshot(key: String, createdAt: Long, amount: Double): DataSnapshot {
+            val emptyNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(String::class.java) } returns null
+                every { getValue(Long::class.java) } returns null
+                every { getValue(Double::class.java) } returns null
+            }
+            val amountNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(Double::class.java) } returns amount
+            }
+            val createdAtNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(Long::class.java) } returns createdAt
+            }
+            val senderNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(String::class.java) } returns "Payer $key"
+            }
+            val appNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(String::class.java) } returns "Paytm"
+            }
+            val statusNode = mockk<DataSnapshot>(relaxed = true) {
+                every { getValue(String::class.java) } returns TransactionStatus.SYNC_SYNCED
+            }
+            return mockk(relaxed = true) {
+                every { this@mockk.key } returns key
+                every { child(any()) } returns emptyNode
+                every { child("amount") } returns amountNode
+                every { child("createdAt") } returns createdAtNode
+                every { child("senderName") } returns senderNode
+                every { child("sourceApp") } returns appNode
+                every { child("status") } returns statusNode
+            }
+        }
+
+        val listenerSlot = slot<ValueEventListener>()
+        every { limitedQuery.addListenerForSingleValueEvent(capture(listenerSlot)) } answers {
+            val snap = mockk<DataSnapshot>(relaxed = true) {
+                every { children } returns listOf(
+                    mockChildSnapshot("tx_7000_dev_a", 7_000L, 100.0),
+                    mockChildSnapshot("tx_8000_dev_a", 8_000L, 200.0),
+                    mockChildSnapshot("tx_9000_dev_a", 9_000L, 300.0),
+                    // Cursor boundary itself should be excluded if returned by mock.
+                    mockChildSnapshot("tx_10000_dev_b", 10_000L, 400.0),
+                )
+            }
+            listenerSlot.captured.onDataChange(snap)
+            listenerSlot.captured
+        }
+
+        val repo = FirebaseSharedTransactionRepository(
+            firebaseClients = clients,
+            authRepository = authRepository,
+            preferencesRepository = preferencesRepository,
+            computeDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        val res = repo.fetchOlderTransactions(
+            beforeCreatedAt = 10_000L,
+            beforeKey = "tx_10000_dev_b",
+            limit = 2,
+        )
+        assertTrue(res.isSuccess)
+        val page = res.getOrThrow()
+        assertTrue(page.hasMore)
+        assertEquals(listOf("tx_9000_dev_a", "tx_8000_dev_a"), page.items.map { it.key })
+    }
+
+    @Test
+    fun `DefaultEcosystemCoordinator keeps page limits and loads older local and remote pages`() = runTest(
+        testDispatcher,
+    ) {
+        val baseTs = System.currentTimeMillis() - 500_000L
+        repeat(205) { idx ->
+            dao.captureAndEnqueueOutbox(
+                TransactionData(
+                    sourceApp = "Paytm",
+                    amount = 100.0,
+                    senderName = "Local $idx",
+                    upiRefNumber = "50000000${1000 + idx}",
+                    transactionDateIso = "2026-12-26T10:00:00Z",
+                    title = "Received ₹100",
+                    rawMessage = "Received ₹100",
+                    amountMinor = 10_000L,
+                    transactionTimestampMillis = baseTs + idx * 1_000L,
+                    sourceEventKey = "sbn:page:$idx",
+                ),
+                nowMillis = baseTs + idx * 1_000L,
+                initialSyncStatus = TransactionStatus.SYNC_SYNCED,
+                enqueueOutbox = false,
+            )
+        }
+
+        val remoteAll = (1..105).map { idx ->
+            SharedTransactionItem(
+                key = "tx_${baseTs + idx * 1_000L}_DEV-R_tx_${idx.toString().padStart(16, '0')}",
+                amount = 200.0,
+                senderName = "Remote $idx",
+                sourceApp = "PhonePe",
+                upiRefNumber = "60000000${1000 + idx}",
+                status = TransactionStatus.SYNC_SYNCED,
+                createdAt = baseTs + idx * 1_000L,
+                deviceId = "DEV-R",
+                deviceName = "Other Counter",
+            )
+        }.sortedByDescending { it.createdAt }
+
+        var olderCalls = 0
+        sharedTransactionRepository.olderPageHandler = { beforeCreatedAt, beforeKey, limit ->
+            olderCalls++
+            val older = remoteAll.filter { item ->
+                (item.createdAt < beforeCreatedAt) ||
+                    ((item.createdAt == beforeCreatedAt) && (item.key < beforeKey))
+            }
+            val page = older.take(limit)
+            Result.success(RemoteTransactionPage(items = page, hasMore = older.size > limit))
+        }
+
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val coordScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val coordinator = DefaultEcosystemCoordinator(
+            context = context,
+            authRepository = authRepository,
+            deviceRepository = FakeDeviceRepository(),
+            sharedTransactionRepository = sharedTransactionRepository,
+            transactionRepository = LocalTransactionRepository(dao, dispatcher),
+            preferencesRepository = preferencesRepository,
+            appUpdateRepository = mockk(relaxed = true),
+            alertNotifier = alertNotifier,
+            firebaseClients = firebaseClients,
+            outboxSyncManager = outboxSyncManager,
+            computeDispatcher = dispatcher,
+            appScope = coordScope,
+        )
+        coordinator.startIfNeeded()
+        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.SnapshotLoaded(remoteAll.take(100)))
+
+        val initial = coordinator.snapshot.value
+        assertEquals(200, initial.localTransactions.size)
+        assertEquals(100, initial.sharedTransactions.size)
+        assertTrue(initial.hasMoreTransactions)
+
+        coordinator.loadMoreTransactions()
+
+        val afterMore = coordinator.snapshot.value
+        assertEquals(1, olderCalls)
+        assertEquals(205, afterMore.localTransactions.size)
+        assertEquals(105, afterMore.sharedTransactions.size)
+        assertFalse(afterMore.hasMoreTransactions)
+
+        // Evicting the bottom of the 100-item live window when a new live item arrives keeps older paged items.
+        val newestRemote = SharedTransactionItem(
+            key = "tx_${baseTs + 200_000L}_DEV-R_tx_ffffffffffffffff",
+            amount = 999.0,
+            senderName = "Live Arrival",
+            sourceApp = "GPay",
+            upiRefNumber = "700000009999",
+            status = TransactionStatus.SYNC_SYNCED,
+            createdAt = baseTs + 200_000L,
+            deviceId = "DEV-R",
+            deviceName = "Other Counter",
+        )
+        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Added(newestRemote))
+        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Removed(remoteAll[99].key))
+
+        assertEquals(106, coordinator.snapshot.value.sharedTransactions.size)
+        coordScope.cancel()
     }
 }

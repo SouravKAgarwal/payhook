@@ -11,11 +11,18 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.codily.payhook.MainActivity
 import com.codily.payhook.R
 import com.codily.payhook.core.common.Formatters
+import com.codily.payhook.core.logging.DiagnosticSeverity
+import com.codily.payhook.core.logging.LatencyMetric
+import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
+import com.codily.payhook.core.logging.PipelineMetrics
+import com.codily.payhook.core.logging.PipelineStage
+import com.codily.payhook.domain.model.RemoteFeedEvent
 import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.preferences.PreferencesRepository
@@ -24,18 +31,39 @@ import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Dispatches distinct system payment notifications and queued Text-to-Speech announcements.
+ *
+ * Delivery semantics across process restarts: deduplication state (`seenAlertEventKeys`) is
+ * memory-bounded per process. Within a running process, duplicate delivery across `transactions`
+ * and enrichment updates is suppressed deterministically. Across a cold restart,
+ * initial `SnapshotLoaded` baselines suppress historical notifications while process crashes
+ * mid-speech remain at-most-once best-effort.
+ */
 @Singleton
 class PaymentAlertNotifier @Inject constructor(
     @ApplicationContext context: Context,
     private val preferencesRepository: PreferencesRepository,
 ) {
     companion object {
+        private const val TAG = "PaymentAlertNotifier"
         private const val CHANNEL_ID = "payhook_payment_alerts"
-        private const val LATEST_PAYMENT_NOTIF_ID = 2001
-        private const val MAX_SEEN_KEYS = 200
+        private const val PAYMENT_ALERT_GROUP = "payhook_payments"
+        private const val NOTIFICATION_ID_BASE = 2100
+        private const val NOTIFICATION_ID_SPAN = 100_000
+        private const val MAX_SEEN_KEYS = 1000
+        private const val RECENT_ALERT_WINDOW_MS = 120_000L
+        private const val BURST_INDIVIDUAL_SPEECH_LIMIT = 8
+        private const val MAX_SPEECH_QUEUE = 24
+
+        fun buildNotificationId(eventKey: String): Int {
+            val nonNegativeHash = eventKey.hashCode() and 0x7FFFFFFF
+            return NOTIFICATION_ID_BASE + (nonNegativeHash % NOTIFICATION_ID_SPAN)
+        }
 
         fun buildNotificationContent(
             context: Context,
@@ -59,6 +87,10 @@ class PaymentAlertNotifier @Inject constructor(
         fun buildPaymentSpeechUtterance(amount: Double, senderName: String): String {
             val cleanSender = senderName.trim().ifEmpty { "Unknown" }
             return "Received ${amountToSpokenWords(amount)} from $cleanSender"
+        }
+
+        fun buildBurstSummaryUtterance(count: Int, totalAmount: Double): String {
+            return "Received $count payments totaling ${amountToSpokenWords(totalAmount)}"
         }
 
         /**
@@ -139,17 +171,23 @@ class PaymentAlertNotifier @Inject constructor(
         }
     }
 
+    private data class QueuedSpeechItem(
+        val amount: Double,
+        val utterance: String,
+    )
+
     private val appContext = context.applicationContext
     private val seenLock = Any()
-    private val seenSharedKeys = LinkedHashSet<String>()
-    private val seenLocalIds = LinkedHashSet<String>()
+    private val seenAlertEventKeys = LinkedHashSet<String>()
+    private val speechLock = Any()
+    private val pendingSpeechQueue = ArrayDeque<QueuedSpeechItem>(MAX_SPEECH_QUEUE)
+    private val utteranceSeq = AtomicLong(0L)
 
     @Volatile
     private var sharedBaselineReady = false
 
-    @Volatile
-    private var liveAlertsBaselineReady = false
-    private val sessionStartedAtMs = System.currentTimeMillis()
+    internal var nowMillisProvider: () -> Long = System::currentTimeMillis
+    private var sessionStartedAtMs: Long = nowMillisProvider()
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -158,77 +196,162 @@ class PaymentAlertNotifier @Inject constructor(
 
     @Volatile
     private var ttsReady = false
-    private var pendingSpeech: String? = null
+
+    // Optional test sink for verifying QUEUE_ADD ordering without Android TTS binder service.
+    internal var speechTestSink: ((utterance: String, queueMode: Int, utteranceId: String) -> Unit)? = null
 
     fun resetBaseline() {
         synchronized(seenLock) {
             sharedBaselineReady = false
-            liveAlertsBaselineReady = false
-            seenSharedKeys.clear()
+            seenAlertEventKeys.clear()
+            sessionStartedAtMs = nowMillisProvider()
+        }
+    }
+
+    fun onSharedFeedEvent(event: RemoteFeedEvent) {
+        when (event) {
+            is RemoteFeedEvent.SnapshotLoaded -> {
+                processRemoteBatch(items = event.items)
+            }
+            is RemoteFeedEvent.Added -> {
+                val item = event.item
+                val myDeviceId = preferencesRepository.getDeviceId()
+                val now = nowMillisProvider()
+                val shouldNotify: Boolean
+                synchronized(seenLock) {
+                    val added = seenAlertEventKeys.add(item.key)
+                    trimSeenKeysLocked()
+                    if (!sharedBaselineReady) {
+                        shouldNotify = false
+                    } else {
+                        val isFromOtherDevice = item.deviceId.isNullOrBlank() || (item.deviceId != myDeviceId)
+                        val cutoff = maxOf(sessionStartedAtMs - RECENT_ALERT_WINDOW_MS, now - RECENT_ALERT_WINDOW_MS)
+                        val isRecent = item.createdAt >= cutoff
+                        shouldNotify = added && isFromOtherDevice && isRecent
+                    }
+                }
+                if (shouldNotify) {
+                    PipelineMetrics.recordCrossDeviceDeliveryLatency(item.createdAt, now)
+                    dispatchRemoteBatch(listOf(item))
+                }
+            }
+            is RemoteFeedEvent.Changed -> {
+                // Enrichment/modification never re-announces the payment.
+                synchronized(seenLock) {
+                    seenAlertEventKeys.add(event.item.key)
+                    trimSeenKeysLocked()
+                }
+            }
+            is RemoteFeedEvent.Removed -> Unit
         }
     }
 
     fun onSharedFeedUpdated(items: List<SharedTransactionItem>) {
-        processRemoteStreamUpdate(items = items, isLiveAlertStream = false)
+        processRemoteBatch(items = items)
     }
 
-    fun onLiveAlertsUpdated(items: List<SharedTransactionItem>) {
-        processRemoteStreamUpdate(items = items, isLiveAlertStream = true)
-    }
-
-    private fun processRemoteStreamUpdate(
-        items: List<SharedTransactionItem>,
-        isLiveAlertStream: Boolean,
-    ) {
+    private fun processRemoteBatch(items: List<SharedTransactionItem>) {
         val myDeviceId = preferencesRepository.getDeviceId()
+        val now = nowMillisProvider()
         val newlyArrived = mutableListOf<SharedTransactionItem>()
 
         synchronized(seenLock) {
-            val baselineReady = if (isLiveAlertStream) liveAlertsBaselineReady else sharedBaselineReady
-            if (!baselineReady) {
-                if (isLiveAlertStream) liveAlertsBaselineReady = true else sharedBaselineReady = true
-                items.forEach { item -> seenSharedKeys.add(item.key) }
-                trimSetLocked(seenSharedKeys, MAX_SEEN_KEYS)
+            if (!sharedBaselineReady) {
+                sharedBaselineReady = true
+                items.forEach { item -> seenAlertEventKeys.add(item.key) }
+                trimSeenKeysLocked()
                 return
             }
 
+            val cutoff = maxOf(sessionStartedAtMs - RECENT_ALERT_WINDOW_MS, now - RECENT_ALERT_WINDOW_MS)
             for (item in items) {
-                if (seenSharedKeys.add(item.key)) {
+                if (seenAlertEventKeys.add(item.key)) {
                     val isFromOtherDevice = item.deviceId.isNullOrBlank() || (item.deviceId != myDeviceId)
-                    val isRecent = item.createdAt >= (sessionStartedAtMs - 120_000L)
+                    val isRecent = item.createdAt >= cutoff
                     if (isFromOtherDevice && isRecent) {
                         newlyArrived.add(item)
                     }
                 }
             }
-            trimSetLocked(seenSharedKeys, MAX_SEEN_KEYS)
+            trimSeenKeysLocked()
         }
 
-        val latest = newlyArrived.maxByOrNull { it.createdAt } ?: return
-        val sender = latest.senderName.ifBlank { "Customer" }
-        val device = latest.deviceName?.takeIf { it.isNotBlank() } ?: appContext.getString(R.string.app_name)
-        notifyPayment(
-            amount = latest.amount,
-            senderName = sender,
-            deviceName = device,
-            utr = latest.upiRefNumber,
-        )
+        if (newlyArrived.isEmpty()) return
+        newlyArrived.sortBy { it.createdAt }
+        for (item in newlyArrived) {
+            PipelineMetrics.recordCrossDeviceDeliveryLatency(item.createdAt, now)
+        }
+        dispatchRemoteBatch(newlyArrived)
     }
 
-    fun onLocalPaymentCaptured(record: TransactionRecord) {
-        val amount = record.amount ?: return
-        synchronized(seenLock) {
-            if (!seenLocalIds.add(record.id)) return
-            trimSetLocked(seenLocalIds, MAX_SEEN_KEYS / 2, triggerSize = MAX_SEEN_KEYS)
+    private fun dispatchRemoteBatch(items: List<SharedTransactionItem>) {
+        if (items.isEmpty()) return
+        val speakIndividually = items.size <= BURST_INDIVIDUAL_SPEECH_LIMIT
+        if (!speakIndividually && preferencesRepository.isSoundboxEnabled()) {
+            val totalAmount = items.sumOf { it.amount }
+            enqueueSpeechUtterance(
+                amount = totalAmount,
+                utterance = buildBurstSummaryUtterance(items.size, totalAmount),
+            )
         }
+
+        for (item in items) {
+            val sender = item.senderName.ifBlank { "Customer" }
+            val device = item.deviceName?.takeIf { it.isNotBlank() }
+                ?: appContext.getString(R.string.app_name)
+            if (speakIndividually && preferencesRepository.isSoundboxEnabled()) {
+                enqueueSpeechUtterance(
+                    amount = item.amount,
+                    utterance = buildPaymentSpeechUtterance(item.amount, sender),
+                )
+            }
+            postPaymentNotification(
+                eventKey = item.key,
+                amount = item.amount,
+                senderName = sender,
+                deviceName = device,
+                utr = item.upiRefNumber,
+            )
+            PipelineMetrics.recordStage(PipelineStage.ALERT_DISPATCHED)
+        }
+    }
+
+    fun onLocalPaymentCaptured(
+        record: TransactionRecord,
+        monotonicReceivedNanos: Long? = null,
+    ) {
+        val amount = record.amount ?: return
+        val eventKey = record.firebaseKey?.takeIf { it.isNotBlank() } ?: record.id
+        synchronized(seenLock) {
+            val addedId = seenAlertEventKeys.add(record.id)
+            val addedKey = (eventKey == record.id) || seenAlertEventKeys.add(eventKey)
+            trimSeenKeysLocked()
+            if (!addedId || !addedKey) return
+        }
+
         val sender = record.senderName?.takeIf { it.isNotBlank() } ?: "Customer"
         val device = record.deviceName?.takeIf { it.isNotBlank() } ?: preferencesRepository.getDeviceName()
-        notifyPayment(
+
+        if (preferencesRepository.isSoundboxEnabled()) {
+            enqueueSpeechUtterance(
+                amount = amount,
+                utterance = buildPaymentSpeechUtterance(amount, sender),
+            )
+        }
+        postPaymentNotification(
+            eventKey = eventKey,
             amount = amount,
             senderName = sender,
             deviceName = device,
             utr = record.upiRefNumber,
         )
+        PipelineMetrics.recordStage(PipelineStage.ALERT_DISPATCHED)
+        monotonicReceivedNanos?.let { startNanos ->
+            PipelineMetrics.recordDurationNanos(
+                LatencyMetric.CAPTURE_TO_ALERT,
+                PipelineMetrics.monotonicNanos() - startNanos,
+            )
+        }
     }
 
     fun warmUpTtsIfEnabled() {
@@ -239,12 +362,23 @@ class PaymentAlertNotifier @Inject constructor(
     }
 
     fun shutdown() {
+        synchronized(speechLock) {
+            pendingSpeechQueue.clear()
+        }
         mainHandler.post {
-            pendingSpeech = null
             ttsReady = false
-            tts?.stop()
-            tts?.shutdown()
+            try {
+                tts?.stop()
+                tts?.shutdown()
+            } catch (_: Exception) {
+            }
             tts = null
+        }
+    }
+
+    internal fun getPendingSpeechQueueSnapshot(): List<String> {
+        synchronized(speechLock) {
+            return pendingSpeechQueue.map { it.utterance }
         }
     }
 
@@ -253,33 +387,112 @@ class PaymentAlertNotifier @Inject constructor(
         try {
             tts = TextToSpeech(appContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
-                    tts?.language = Locale.forLanguageTag("en-IN")
-                    ttsReady = true
-                    val pending = pendingSpeech
-                    pendingSpeech = null
-                    if (!pending.isNullOrBlank()) {
-                        tts?.speak(
-                            pending,
-                            TextToSpeech.QUEUE_ADD,
-                            null,
-                            "payhook_${System.currentTimeMillis()}",
-                        )
+                    try {
+                        tts?.language = Locale.forLanguageTag("en-IN")
+                        ttsReady = true
+                        drainPendingSpeechQueue()
+                    } catch (e: Exception) {
+                        ttsReady = false
+                        Log.w(TAG, "TTS configuration failed: ${e.javaClass.simpleName}")
                     }
+                } else {
+                    ttsReady = false
+                    synchronized(speechLock) {
+                        pendingSpeechQueue.clear()
+                    }
+                    PayHookDiagnosticsLogger.log(
+                        severity = DiagnosticSeverity.WARNING,
+                        category = "ALERT",
+                        message = "TTS initialization returned status=$status",
+                    )
                 }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            ttsReady = false
+            Log.w(TAG, "TTS init skipped: ${e.javaClass.simpleName}")
         }
     }
 
-    private fun notifyPayment(
+    private fun drainPendingSpeechQueue() {
+        val itemsToSpeak: List<QueuedSpeechItem> = synchronized(speechLock) {
+            if (pendingSpeechQueue.isEmpty()) return
+            pendingSpeechQueue.toList().also { pendingSpeechQueue.clear() }
+        }
+        val engine = tts ?: return
+        for (item in itemsToSpeak) {
+            speakSafely(engine, item.utterance)
+        }
+    }
+
+    private fun enqueueSpeechUtterance(amount: Double, utterance: String) {
+        val testSink = speechTestSink
+        if (testSink != null) {
+            testSink(utterance, TextToSpeech.QUEUE_ADD, "payhook_${utteranceSeq.incrementAndGet()}")
+            return
+        }
+
+        val readyEngine = if (ttsReady) tts else null
+        if (readyEngine != null) {
+            mainHandler.post {
+                val engine = tts
+                if ((engine != null) && ttsReady) {
+                    drainPendingSpeechQueue()
+                    speakSafely(engine, utterance)
+                } else {
+                    enqueueToPendingQueue(amount, utterance)
+                    ensureTtsInitialized()
+                }
+            }
+        } else {
+            enqueueToPendingQueue(amount, utterance)
+            mainHandler.post {
+                if ((tts != null) && ttsReady) {
+                    drainPendingSpeechQueue()
+                } else {
+                    ensureTtsInitialized()
+                }
+            }
+        }
+    }
+
+    private fun enqueueToPendingQueue(amount: Double, utterance: String) {
+        synchronized(speechLock) {
+            if (pendingSpeechQueue.size >= MAX_SPEECH_QUEUE) {
+                // Keep earliest announcements and fold overflow into a trailing summary.
+                val overflowTail = mutableListOf<QueuedSpeechItem>()
+                while (pendingSpeechQueue.size > BURST_INDIVIDUAL_SPEECH_LIMIT) {
+                    overflowTail.add(pendingSpeechQueue.removeLast())
+                }
+                val count = overflowTail.size + 1
+                val totalAmount = overflowTail.sumOf { it.amount } + amount
+                pendingSpeechQueue.addLast(
+                    QueuedSpeechItem(
+                        amount = totalAmount,
+                        utterance = buildBurstSummaryUtterance(count, totalAmount),
+                    ),
+                )
+            } else {
+                pendingSpeechQueue.addLast(QueuedSpeechItem(amount = amount, utterance = utterance))
+            }
+        }
+    }
+
+    private fun speakSafely(engine: TextToSpeech, utterance: String) {
+        try {
+            val utteranceId = "payhook_${utteranceSeq.incrementAndGet()}"
+            engine.speak(utterance, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        } catch (e: Exception) {
+            Log.w(TAG, "TTS speak failed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun postPaymentNotification(
+        eventKey: String,
         amount: Double,
         senderName: String,
         deviceName: String,
         utr: String?,
     ) {
-        if (preferencesRepository.isSoundboxEnabled()) {
-            speakPayment(amount, senderName)
-        }
         if (!preferencesRepository.isPaymentAlertsEnabled()) return
 
         if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) &&
@@ -294,13 +507,14 @@ class PaymentAlertNotifier @Inject constructor(
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(manager)
 
+        val notifId = buildNotificationId(eventKey)
         val launchIntent = Intent(appContext, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_TRANSACTIONS)
         }
         val contentIntent = PendingIntent.getActivity(
             appContext,
-            LATEST_PAYMENT_NOTIF_ID,
+            notifId,
             launchIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -311,12 +525,13 @@ class PaymentAlertNotifier @Inject constructor(
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setGroup(PAYMENT_ALERT_GROUP)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .build()
 
-        manager.notify(LATEST_PAYMENT_NOTIF_ID, notification)
+        manager.notify(notifId, notification)
     }
 
     private fun ensureChannel(manager: NotificationManager) {
@@ -331,27 +546,11 @@ class PaymentAlertNotifier @Inject constructor(
         manager.createNotificationChannel(channel)
     }
 
-    private fun speakPayment(amount: Double, senderName: String) {
-        val utterance = buildPaymentSpeechUtterance(amount, senderName)
-        mainHandler.post {
-            val engine = tts
-            if ((engine != null) && ttsReady) {
-                engine.speak(utterance, TextToSpeech.QUEUE_ADD, null, "payhook_${System.currentTimeMillis()}")
-            } else {
-                pendingSpeech = utterance
-                ensureTtsInitialized()
-            }
-        }
-    }
-
-    private fun trimSetLocked(
-        set: LinkedHashSet<String>,
-        targetSize: Int,
-        triggerSize: Int = targetSize,
-    ) {
-        if (set.size <= triggerSize) return
-        val iter = set.iterator()
-        while ((set.size > targetSize) && iter.hasNext()) {
+    private fun trimSeenKeysLocked() {
+        if (seenAlertEventKeys.size <= MAX_SEEN_KEYS) return
+        val targetSize = MAX_SEEN_KEYS / 2
+        val iter = seenAlertEventKeys.iterator()
+        while ((seenAlertEventKeys.size > targetSize) && iter.hasNext()) {
             iter.next()
             iter.remove()
         }

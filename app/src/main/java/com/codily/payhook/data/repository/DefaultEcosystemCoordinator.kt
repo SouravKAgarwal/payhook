@@ -4,44 +4,54 @@ import android.content.Context
 import android.util.Log
 import com.codily.payhook.core.common.NetworkMonitor
 import com.codily.payhook.core.logging.DiagnosticSeverity
+import com.codily.payhook.core.logging.LatencyMetric
 import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
+import com.codily.payhook.core.logging.PipelineMetrics
+import com.codily.payhook.core.logging.PipelineStage
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.data.remote.FirebaseClients
-import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.data.sync.OutboxSyncManager
 import com.codily.payhook.di.ApplicationScope
+import com.codily.payhook.di.DefaultDispatcher
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.capture.TransactionMerger
 import com.codily.payhook.domain.device.DeviceRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.EcosystemSnapshot
+import com.codily.payhook.domain.model.RemoteFeedEvent
+import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
+import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.TransactionRetentionPolicy
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import com.codily.payhook.domain.update.AppUpdateRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Single source of truth coordinating local SQLite state, Firebase RTDB feeds,
- * app update checks, and device permissions across all screen ViewModels.
+ * Single source of truth coordinating local SQLite state, incremental Firebase RTDB feeds,
+ * app update checks, and device permissions across all screen ViewModels without conflating
+ * incoming payment events or cancelling in-flight reloads.
  */
 @Singleton
 class DefaultEcosystemCoordinator @Inject constructor(
@@ -54,11 +64,44 @@ class DefaultEcosystemCoordinator @Inject constructor(
     private val appUpdateRepository: AppUpdateRepository,
     private val alertNotifier: PaymentAlertNotifier,
     private val firebaseClients: FirebaseClients,
+    private val outboxSyncManager: OutboxSyncManager,
+    @DefaultDispatcher private val computeDispatcher: CoroutineDispatcher,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : EcosystemCoordinator {
 
+    constructor(
+        context: Context,
+        authRepository: AuthRepository,
+        deviceRepository: DeviceRepository,
+        sharedTransactionRepository: SharedTransactionRepository,
+        transactionRepository: TransactionRepository,
+        preferencesRepository: PreferencesRepository,
+        appUpdateRepository: AppUpdateRepository,
+        alertNotifier: PaymentAlertNotifier,
+        firebaseClients: FirebaseClients,
+        outboxSyncManager: OutboxSyncManager,
+        appScope: CoroutineScope,
+    ) : this(
+        context = context,
+        authRepository = authRepository,
+        deviceRepository = deviceRepository,
+        sharedTransactionRepository = sharedTransactionRepository,
+        transactionRepository = transactionRepository,
+        preferencesRepository = preferencesRepository,
+        appUpdateRepository = appUpdateRepository,
+        alertNotifier = alertNotifier,
+        firebaseClients = firebaseClients,
+        outboxSyncManager = outboxSyncManager,
+        computeDispatcher = Dispatchers.Default,
+        appScope = appScope,
+    )
+
     companion object {
         private const val TAG = "EcosystemCoordinator"
+        private const val BURST_RELOAD_COALESCE_MS = 35L
+        private const val REMOTE_UI_COALESCE_MS = 35L
+        private const val LOCAL_PAGE_SIZE = 200
+        private const val REMOTE_PAGE_SIZE = 100
     }
 
     private val _snapshot = MutableStateFlow(buildInitialSnapshot())
@@ -67,11 +110,25 @@ class DefaultEcosystemCoordinator @Inject constructor(
     private val _revocationEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
     override val revocationEvents: SharedFlow<Unit> = _revocationEvents.asSharedFlow()
 
-    private val reloadTriggers = MutableSharedFlow<Unit>(
-        extraBufferCapacity = 1,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST,
-    )
     private val started = AtomicBoolean(false)
+    private val localReloadRequested = AtomicBoolean(false)
+    private val localReloadRunning = AtomicBoolean(false)
+    private val includePermissionsInReload = AtomicBoolean(true)
+
+    private val localPageLock = Any()
+    private var latestLocalHead: List<TransactionRecord> = emptyList()
+    private val olderLocalTransactionsMap = LinkedHashMap<String, TransactionRecord>()
+    private var hasMoreLocal = false
+
+    private val sharedMapLock = Any()
+    private var currentRemoteOwnerUid: String? = null
+    private val sharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
+    private val olderSharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
+    private var hasMoreRemote = false
+
+    private val remoteRefreshRequested = AtomicBoolean(false)
+    private val remoteRefreshRunning = AtomicBoolean(false)
+    private val loadingMore = AtomicBoolean(false)
 
     private fun buildInitialSnapshot(): EcosystemSnapshot {
         return EcosystemSnapshot(
@@ -101,12 +158,13 @@ class DefaultEcosystemCoordinator @Inject constructor(
 
         appScope.launch {
             transactionRepository.pruneOldTransactions(TransactionRetentionPolicy.DEFAULT_DAYS)
-            performLocalReload()
+            scheduleLocalReload(refreshPermissions = true)
+            outboxSyncManager.signalImmediateSync()
         }
 
         appScope.launch {
-            merge(transactionRepository.dataChangedFlow, reloadTriggers).collectLatest {
-                performLocalReload()
+            transactionRepository.dataChangedFlow.collect {
+                scheduleLocalReload(refreshPermissions = false)
             }
         }
 
@@ -123,30 +181,17 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
 
         appScope.launch {
-            sharedTransactionRepository.observeLiveAlerts().collect { alerts ->
-                if (!authRepository.getActiveEcosystemOwnerUid().isNullOrBlank() &&
-                    !authRepository.currentUserUid().isNullOrBlank()
-                ) {
-                    alertNotifier.onLiveAlertsUpdated(alerts)
+            sharedTransactionRepository.observeSharedTransactionEvents().collect { event ->
+                val receivedNanos = PipelineMetrics.monotonicNanos()
+                val ownerUid = authRepository.getActiveEcosystemOwnerUid()
+                val authUid = authRepository.currentUserUid()
+                if (!ownerUid.isNullOrBlank() && !authUid.isNullOrBlank()) {
+                    if (event is RemoteFeedEvent.Added) {
+                        PipelineMetrics.recordStage(PipelineStage.RECEIVER_RECEIVED)
+                    }
+                    alertNotifier.onSharedFeedEvent(event)
                 }
-            }
-        }
-
-        appScope.launch {
-            sharedTransactionRepository.observeSharedTransactions().collect { items ->
-                if (!authRepository.getActiveEcosystemOwnerUid().isNullOrBlank() &&
-                    !authRepository.currentUserUid().isNullOrBlank()
-                ) {
-                    alertNotifier.onSharedFeedUpdated(items)
-                }
-                if (items.isNotEmpty()) {
-                    PayHookDiagnosticsLogger.log(
-                        DiagnosticSeverity.INFO,
-                        "SYNC",
-                        "Synced ${items.size} ecosystem transaction(s)",
-                    )
-                }
-                updateMerged { current -> current.copy(sharedTransactions = items) }
+                applyIncrementalRemoteEvent(event, ownerUid, authUid, receivedNanos)
             }
         }
 
@@ -162,50 +207,214 @@ class DefaultEcosystemCoordinator @Inject constructor(
             }
         }
 
-        appScope.launch {
-            val restUpdate = appUpdateRepository.checkForUpdateViaRest(force = true)
-            if (restUpdate != null) {
-                _snapshot.update { current -> current.copy(availableUpdate = restUpdate) }
-            }
-        }
-
         authRepository.ensureViewerSignedIn { ready ->
             refreshIdentityAndPermissions()
             if (ready) {
                 registerOrUpdateCurrentDevice()
+                if (preferencesRepository.isSharedFeedPublishEnabled()) {
+                    outboxSyncManager.signalImmediateSync()
+                }
             }
         }
     }
 
     override fun reloadLocalAndConfig() {
-        reloadTriggers.tryEmit(Unit)
+        scheduleLocalReload(refreshPermissions = true)
     }
 
-    private suspend fun performLocalReload() {
-        val local = transactionRepository.getTransactionsPage(
-            limit = 200,
+    private fun scheduleLocalReload(refreshPermissions: Boolean) {
+        if (refreshPermissions) {
+            includePermissionsInReload.set(true)
+        }
+        localReloadRequested.set(true)
+        if (localReloadRunning.compareAndSet(false, true)) {
+            appScope.launch {
+                runCoalescedLocalReloadLoop()
+            }
+        }
+    }
+
+    private suspend fun runCoalescedLocalReloadLoop() {
+        try {
+            var firstPass = true
+            while (localReloadRequested.getAndSet(false)) {
+                if (!firstPass) {
+                    delay(BURST_RELOAD_COALESCE_MS.milliseconds)
+                    localReloadRequested.set(false)
+                }
+                firstPass = false
+                performLocalReload(refreshPermissions = includePermissionsInReload.getAndSet(false))
+            }
+        } finally {
+            localReloadRunning.set(false)
+            if (localReloadRequested.get() && localReloadRunning.compareAndSet(false, true)) {
+                appScope.launch {
+                    runCoalescedLocalReloadLoop()
+                }
+            }
+        }
+    }
+
+    private suspend fun performLocalReload(refreshPermissions: Boolean) {
+        val rawLocal = transactionRepository.getTransactionsPage(
+            limit = LOCAL_PAGE_SIZE + 1,
             beforeTimestamp = null,
             beforeId = null,
         )
+        val moreLocal = rawLocal.size > LOCAL_PAGE_SIZE
+        val headPage = if (moreLocal) rawLocal.take(LOCAL_PAGE_SIZE) else rawLocal
+        val combinedLocal = synchronized(localPageLock) {
+            val previousHead = latestLocalHead
+            latestLocalHead = headPage
+            if (!moreLocal) {
+                olderLocalTransactionsMap.clear()
+                hasMoreLocal = false
+            } else {
+                val headIds = headPage.mapTo(HashSet(headPage.size)) { it.id }
+                for (id in headIds) {
+                    olderLocalTransactionsMap.remove(id)
+                }
+                if (olderLocalTransactionsMap.isNotEmpty()) {
+                    val oldestHead = headPage.last()
+                    for (prev in previousHead) {
+                        val isOlderThanHead = (prev.transactionTimestamp < oldestHead.transactionTimestamp) ||
+                            ((prev.transactionTimestamp == oldestHead.transactionTimestamp) && (prev.id < oldestHead.id))
+                        if ((prev.id !in headIds) && isOlderThanHead) {
+                            olderLocalTransactionsMap[prev.id] = prev
+                        }
+                    }
+                } else {
+                    hasMoreLocal = true
+                }
+            }
+            combinedLocalLocked()
+        }
+        val hasMore = computeHasMoreTransactions()
         val stats = transactionRepository.getStats()
-        val perms = readPermissionsSnapshot(currentOnline = NetworkMonitor.isNetworkAvailable(context))
-        updateMerged { current ->
-            current.copy(
-                isLocalLoaded = true,
-                localTransactions = local,
-                stats = stats,
-                permissions = perms,
-                isOwner = authRepository.isOwnerAuthenticated(),
-                ownerUid = authRepository.getActiveEcosystemOwnerUid(),
-                ownerEmail = authRepository.currentOwnerEmail(),
-                isPairedUser = preferencesRepository.isPairedUserDevice(),
-                isViewer = preferencesRepository.isPairedViewerDevice(),
-                capabilities = deviceRepository.getCapabilities(),
-                isListenerPaused = preferencesRepository.isListenerPaused(),
-                isSharedPublishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                myDeviceId = preferencesRepository.getDeviceId(),
-                myDeviceName = preferencesRepository.getDeviceName(),
+        val perms = if (refreshPermissions || !_snapshot.value.isLocalLoaded) {
+            readPermissionsSnapshot(currentOnline = NetworkMonitor.isNetworkAvailable(context))
+        } else {
+            _snapshot.value.permissions
+        }
+        withContext(computeDispatcher) {
+            updateMerged { current ->
+                current.copy(
+                    isLocalLoaded = true,
+                    localTransactions = combinedLocal,
+                    stats = stats,
+                    permissions = perms,
+                    isOwner = authRepository.isOwnerAuthenticated(),
+                    ownerUid = authRepository.getActiveEcosystemOwnerUid(),
+                    ownerEmail = authRepository.currentOwnerEmail(),
+                    isPairedUser = preferencesRepository.isPairedUserDevice(),
+                    isViewer = preferencesRepository.isPairedViewerDevice(),
+                    capabilities = deviceRepository.getCapabilities(),
+                    isListenerPaused = preferencesRepository.isListenerPaused(),
+                    isSharedPublishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    myDeviceId = preferencesRepository.getDeviceId(),
+                    myDeviceName = preferencesRepository.getDeviceName(),
+                    hasMoreTransactions = hasMore,
+                )
+            }
+        }
+        PipelineMetrics.recordStage(PipelineStage.UI_UPDATED)
+    }
+
+    private fun applyIncrementalRemoteEvent(
+        event: RemoteFeedEvent,
+        ownerUid: String?,
+        authUid: String?,
+        receivedNanos: Long,
+    ) {
+        synchronized(sharedMapLock) {
+            val activeRemote = !ownerUid.isNullOrBlank() && !authUid.isNullOrBlank()
+            when (event) {
+                is RemoteFeedEvent.SnapshotLoaded -> {
+                    val ownerChanged = currentRemoteOwnerUid != ownerUid
+                    currentRemoteOwnerUid = ownerUid
+                    sharedTransactionsMap.clear()
+                    for (item in event.items) {
+                        sharedTransactionsMap[item.key] = item
+                        olderSharedTransactionsMap.remove(item.key)
+                    }
+                    if (!activeRemote || ownerChanged) {
+                        olderSharedTransactionsMap.clear()
+                        hasMoreRemote = activeRemote && (event.items.size >= REMOTE_PAGE_SIZE)
+                    } else if (olderSharedTransactionsMap.isEmpty()) {
+                        hasMoreRemote = event.items.size >= REMOTE_PAGE_SIZE
+                    }
+                }
+                is RemoteFeedEvent.Added -> {
+                    sharedTransactionsMap[event.item.key] = event.item
+                    olderSharedTransactionsMap.remove(event.item.key)
+                    PipelineMetrics.recordStage(PipelineStage.RECEIVER_APPLIED)
+                }
+                is RemoteFeedEvent.Changed -> {
+                    sharedTransactionsMap[event.item.key] = event.item
+                    olderSharedTransactionsMap.remove(event.item.key)
+                }
+                is RemoteFeedEvent.Removed -> {
+                    val removed = sharedTransactionsMap.remove(event.key)
+                    if ((removed != null) &&
+                        (olderSharedTransactionsMap.isNotEmpty()) &&
+                        (sharedTransactionsMap.size >= REMOTE_PAGE_SIZE)
+                    ) {
+                        olderSharedTransactionsMap[removed.key] = removed
+                    } else {
+                        olderSharedTransactionsMap.remove(event.key)
+                    }
+                    if ((sharedTransactionsMap.size >= REMOTE_PAGE_SIZE) && olderSharedTransactionsMap.isEmpty()) {
+                        hasMoreRemote = true
+                    }
+                }
+            }
+        }
+
+        if ((event is RemoteFeedEvent.SnapshotLoaded) && event.items.isNotEmpty()) {
+            PayHookDiagnosticsLogger.log(
+                DiagnosticSeverity.INFO,
+                "SYNC",
+                "Synced ${event.items.size} ecosystem transaction(s)",
             )
+        }
+        scheduleRemoteUiProjection(receivedNanos)
+    }
+
+    private fun scheduleRemoteUiProjection(triggerNanos: Long) {
+        remoteRefreshRequested.set(true)
+        if (remoteRefreshRunning.compareAndSet(false, true)) {
+            appScope.launch(computeDispatcher) {
+                try {
+                    var firstPass = true
+                    while (remoteRefreshRequested.getAndSet(false)) {
+                        if (!firstPass) {
+                            delay(REMOTE_UI_COALESCE_MS.milliseconds)
+                            remoteRefreshRequested.set(false)
+                        }
+                        firstPass = false
+                        val list = synchronized(sharedMapLock) {
+                            combinedSharedLocked()
+                        }
+                        val hasMore = computeHasMoreTransactions()
+                        updateMerged { current ->
+                            current.copy(
+                                sharedTransactions = list,
+                                hasMoreTransactions = hasMore,
+                            )
+                        }
+                        PipelineMetrics.recordStage(PipelineStage.UI_UPDATED)
+                        PipelineMetrics.recordDurationNanos(
+                            LatencyMetric.RECEIVER_TO_UI,
+                            PipelineMetrics.monotonicNanos() - triggerNanos,
+                        )
+                    }
+                } finally {
+                    remoteRefreshRunning.set(false)
+                    if (remoteRefreshRequested.get() && remoteRefreshRunning.compareAndSet(false, true)) {
+                        scheduleRemoteUiProjection(PipelineMetrics.monotonicNanos())
+                    }
+                }
+            }
         }
     }
 
@@ -264,11 +473,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
         if (!wasOnline && isOnline) {
             if (preferencesRepository.isSharedFeedPublishEnabled()) {
-                FirebaseSyncScheduler.enqueuePendingSync(
-                    context = context,
-                    publishEnabled = true,
-                    replacePending = true,
-                )
+                outboxSyncManager.onNetworkAvailable()
             }
             if (_snapshot.value.availableUpdate == null) {
                 appScope.launch {
@@ -290,11 +495,9 @@ class DefaultEcosystemCoordinator @Inject constructor(
     override fun refreshAll() {
         if (NetworkMonitor.isNetworkAvailable(context)) {
             firebaseClients.ensureOnline()
-            FirebaseSyncScheduler.enqueuePendingSync(
-                context = context,
-                publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                replacePending = false,
-            )
+            if (preferencesRepository.isSharedFeedPublishEnabled()) {
+                outboxSyncManager.signalImmediateSync()
+            }
         }
         registerOrUpdateCurrentDevice()
         reloadLocalAndConfig()
@@ -306,6 +509,111 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
     }
 
+    override fun loadMoreTransactions() {
+        val localCursor = synchronized(localPageLock) {
+            if (hasMoreLocal) {
+                combinedLocalLocked().lastOrNull()?.let { it.transactionTimestamp to it.id }
+            } else {
+                null
+            }
+        }
+
+        val remoteOwnerUid = authRepository.getActiveEcosystemOwnerUid()
+        val remoteCursor = synchronized(sharedMapLock) {
+            val remoteActive = hasMoreRemote &&
+                !remoteOwnerUid.isNullOrBlank() &&
+                !authRepository.currentUserUid().isNullOrBlank()
+            if (remoteActive) {
+                combinedSharedLocked().lastOrNull()?.let { it.createdAt to it.key }
+            } else {
+                null
+            }
+        }
+
+        if ((localCursor == null) && (remoteCursor == null)) return
+        if (!loadingMore.compareAndSet(false, true)) return
+
+        _snapshot.update { current ->
+            current.copy(
+                isLoadingMoreTransactions = true,
+                hasMoreTransactions = computeHasMoreTransactions(),
+            )
+        }
+
+        appScope.launch {
+            try {
+                var loadedNewLocal = false
+                var loadedNewRemote = false
+
+                if (localCursor != null) {
+                    val (beforeLocalTs, beforeLocalId) = localCursor
+                    val nextLocalRaw = transactionRepository.getTransactionsPage(
+                        limit = LOCAL_PAGE_SIZE + 1,
+                        beforeTimestamp = beforeLocalTs,
+                        beforeId = beforeLocalId,
+                    )
+                    val moreLocal = nextLocalRaw.size > LOCAL_PAGE_SIZE
+                    val page = if (moreLocal) nextLocalRaw.take(LOCAL_PAGE_SIZE) else nextLocalRaw
+                    synchronized(localPageLock) {
+                        for (rec in page) {
+                            olderLocalTransactionsMap[rec.id] = rec
+                        }
+                        hasMoreLocal = moreLocal
+                        loadedNewLocal = page.isNotEmpty()
+                    }
+                }
+
+                if (remoteCursor != null) {
+                    val (beforeRemoteCreatedAt, beforeRemoteKey) = remoteCursor
+                    val remoteResult = sharedTransactionRepository.fetchOlderTransactions(
+                        beforeCreatedAt = beforeRemoteCreatedAt,
+                        beforeKey = beforeRemoteKey,
+                        limit = REMOTE_PAGE_SIZE,
+                    )
+                    remoteResult.onSuccess { page ->
+                        synchronized(sharedMapLock) {
+                            if (currentRemoteOwnerUid == remoteOwnerUid) {
+                                for (item in page.items) {
+                                    if (!sharedTransactionsMap.containsKey(item.key)) {
+                                        olderSharedTransactionsMap[item.key] = item
+                                    }
+                                }
+                                hasMoreRemote = page.hasMore
+                                loadedNewRemote = page.items.isNotEmpty()
+                            }
+                        }
+                    }.onFailure { err ->
+                        Log.w(TAG, "Failed to load older remote transactions: ${err.message}")
+                    }
+                }
+
+                withContext(computeDispatcher) {
+                    val combinedLocal = if (loadedNewLocal) synchronized(localPageLock) { combinedLocalLocked() } else null
+                    val combinedShared = if (loadedNewRemote) synchronized(sharedMapLock) { combinedSharedLocked() } else null
+                    val hasMore = computeHasMoreTransactions()
+                    updateMerged { current ->
+                        current.copy(
+                            localTransactions = combinedLocal ?: current.localTransactions,
+                            sharedTransactions = combinedShared ?: current.sharedTransactions,
+                            hasMoreTransactions = hasMore,
+                            isLoadingMoreTransactions = false,
+                        )
+                    }
+                }
+            } finally {
+                loadingMore.set(false)
+                if (_snapshot.value.isLoadingMoreTransactions) {
+                    _snapshot.update { current ->
+                        current.copy(
+                            isLoadingMoreTransactions = false,
+                            hasMoreTransactions = computeHasMoreTransactions(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     override fun removeLocalAndRemoteTransactions(
         localId: String?,
         remoteKeys: List<String>,
@@ -313,15 +621,27 @@ class DefaultEcosystemCoordinator @Inject constructor(
     ) {
         appScope.launch {
             if (!localId.isNullOrBlank()) {
+                synchronized(localPageLock) {
+                    olderLocalTransactionsMap.remove(localId)
+                }
                 transactionRepository.deleteTransaction(localId)
             } else {
                 reloadLocalAndConfig()
             }
             if (remoteKeys.isNotEmpty()) {
                 val keySet = remoteKeys.toSet()
+                val updatedShared = synchronized(sharedMapLock) {
+                    keySet.forEach { key ->
+                        sharedTransactionsMap.remove(key)
+                        olderSharedTransactionsMap.remove(key)
+                    }
+                    combinedSharedLocked()
+                }
+                val hasMore = computeHasMoreTransactions()
                 updateMerged { current ->
                     current.copy(
-                        sharedTransactions = current.sharedTransactions.filterNot { item -> item.key in keySet },
+                        sharedTransactions = updatedShared,
+                        hasMoreTransactions = hasMore,
                     )
                 }
                 sharedTransactionRepository.deleteTransactions(remoteKeys) { result ->
@@ -376,9 +696,55 @@ class DefaultEcosystemCoordinator @Inject constructor(
             "SECURITY",
             "Device pairing revoked by store Admin",
         )
+        synchronized(sharedMapLock) {
+            sharedTransactionsMap.clear()
+            olderSharedTransactionsMap.clear()
+            hasMoreRemote = false
+            currentRemoteOwnerUid = null
+        }
         authRepository.disconnectPairedStore()
         _revocationEvents.tryEmit(Unit)
         reloadLocalAndConfig()
+    }
+
+    private fun combinedLocalLocked(): List<TransactionRecord> {
+        if (olderLocalTransactionsMap.isEmpty()) return latestLocalHead
+        val combined = LinkedHashMap<String, TransactionRecord>(latestLocalHead.size + olderLocalTransactionsMap.size)
+        for (rec in latestLocalHead) {
+            combined[rec.id] = rec
+        }
+        for ((id, rec) in olderLocalTransactionsMap) {
+            combined.putIfAbsent(id, rec)
+        }
+        return combined.values.sortedWith(
+            compareByDescending<TransactionRecord> { it.transactionTimestamp }
+                .thenByDescending { it.id },
+        )
+    }
+
+    private fun combinedSharedLocked(): List<SharedTransactionItem> {
+        if (olderSharedTransactionsMap.isEmpty()) {
+            return sharedTransactionsMap.values.sortedByDescending { it.createdAt }
+        }
+        val combined = LinkedHashMap<String, SharedTransactionItem>(
+            sharedTransactionsMap.size + olderSharedTransactionsMap.size,
+        )
+        for ((key, item) in sharedTransactionsMap) {
+            combined[key] = item
+        }
+        for ((key, item) in olderSharedTransactionsMap) {
+            combined.putIfAbsent(key, item)
+        }
+        return combined.values.sortedWith(
+            compareByDescending<SharedTransactionItem> { it.createdAt }
+                .thenByDescending { it.key },
+        )
+    }
+
+    private fun computeHasMoreTransactions(): Boolean {
+        val localMore = synchronized(localPageLock) { hasMoreLocal }
+        val remoteMore = synchronized(sharedMapLock) { hasMoreRemote }
+        return localMore || remoteMore
     }
 
     private inline fun updateMerged(transform: (EcosystemSnapshot) -> EcosystemSnapshot) {

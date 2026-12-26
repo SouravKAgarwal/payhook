@@ -47,6 +47,11 @@ class SecurePreferencesStore @Inject constructor(
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             return ThemeHelper.normalizeMode(prefs.getString(KEY_THEME_MODE, null))
         }
+
+        fun readStartupDeviceId(context: Context): String? {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return prefs.getString(KEY_DEVICE_ID, null)?.trim()?.takeIf { it.isNotEmpty() }
+        }
     }
 
     private val appContext: Context = context.applicationContext

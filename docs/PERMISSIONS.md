@@ -9,11 +9,11 @@ PayHook follows strict least-privilege principles: **no broad storage permission
 | Permission / Declaration | Governing Components | Purpose |
 | --- | --- | --- |
 | `BIND_NOTIFICATION_LISTENER_SERVICE` | `PaytmNotificationListener` | Reads incoming credit alerts from supported UPI apps (`Paytm`, `Paytm for Business`, `PhonePe`, `PhonePe Business`, `Google Pay`, `Google Pay for Business`, `BharatPe`, `BharatPe Merchant`, `BHIM`) when capture is permitted and not paused |
-| `RECEIVE_SMS`, `READ_SMS` (`uses-feature` `android.hardware.telephony` `required="false"`) | `SmsReceiver`, `SmsEnrichmentCoordinator`, `SmsMatcherRules` | Reads bank credit SMS (`goAsync()`, `8 s` timeout) and queries recent inbox rows (`-120 s` to `+60 s`, max 25 rows) to extract 12-digit UTR/RRN references when notifications omit them; optional on tablets/Wi-Fi devices |
+| `RECEIVE_SMS`, `READ_SMS` (`uses-feature` `android.hardware.telephony` `required="false"`) | `SmsReceiver`, `SmsEnrichmentCoordinator`, `SmsMatcherRules` | Reads bank credit SMS (`goAsync()`, `8 s` timeout) and queries recent inbox rows (`-120 s` to `+60 s`, max 25 rows) asynchronously off the notification capture path to extract 12-digit UTR/RRN references when notifications omit them; optional on tablets/Wi-Fi devices |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | `FirebaseClients`, `NetworkMonitor`, `FirebaseSyncWorker`, `DefaultAppUpdateRepository` | Firebase Auth/RTDB synchronization, connectivity monitoring, and optional HTTPS APK update metadata/downloads via `OkHttpClient` (`ConnectionSpec.MODERN_TLS`) |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | `KeepAliveService` | Maintains notification capture responsiveness (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`: *"Background UPI payment notification capture and device sync"*), requests `NotificationListenerService.requestRebind`, and runs 12-hour retention pruning |
 | `POST_NOTIFICATIONS` | `KeepAliveService`, `PaymentAlertNotifier`, `DefaultAppUpdateRepository` | Posts the foreground service notification, high-priority payment alerts, and deduplicated app update notifications on Android 13+ (API 33+) |
-| `RECEIVE_BOOT_COMPLETED` | `BootReceiver` | Registered for `ACTION_BOOT_COMPLETED` in `AndroidManifest.xml` to restart `KeepAliveService` (when capture is active and listener access is granted) and enqueue pending `FirebaseSyncScheduler` sync work (`BootReceiver.kt` also handles `ACTION_MY_PACKAGE_REPLACED` defensively) |
+| `RECEIVE_BOOT_COMPLETED` | `BootReceiver` | Registered in `AndroidManifest.xml` for both `ACTION_BOOT_COMPLETED` and `ACTION_MY_PACKAGE_REPLACED` to restart `KeepAliveService` (when capture is active and listener access is granted) and enqueue pending `FirebaseSyncScheduler` recovery work after reboots or app updates |
 | `USE_BIOMETRIC` | `BiometricLockController` | Optional app lock supporting biometric authentication (`BIOMETRIC_STRONG` / `BIOMETRIC_WEAK`) and device credential (`PIN`/Pattern/Password) unlock with a `60 s` background grace period |
 | `REQUEST_INSTALL_PACKAGES` | `DefaultAppUpdateRepository`, `PermissionHelper` | Prompts for *Allow from this source* (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`) and launches `FileProvider` APK installs after SHA-256 verification |
 | `Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` | `PermissionHelper` | Guides users to exempt PayHook from aggressive OEM background process termination during payment capture |
@@ -25,7 +25,7 @@ PayHook follows strict least-privilege principles: **no broad storage permission
 | Channel ID | Importance | Owner | Purpose |
 | --- | --- | --- | --- |
 | `payhook_keepalive` | `IMPORTANCE_LOW` | `KeepAliveService` | Persistent foreground notification (`NOTIFICATION_ID = 1001`) while capture listener is active |
-| `payhook_payment_alerts` | `IMPORTANCE_HIGH` | `PaymentAlertNotifier` | Latest captured or shared payment alert (`LATEST_PAYMENT_NOTIF_ID = 2001`), paired with optional Indian-scale TTS announcements |
+| `payhook_payment_alerts` | `IMPORTANCE_HIGH` | `PaymentAlertNotifier` | Per-event grouped payment alerts (`NOTIFICATION_ID_BASE = 2100`, group `payhook_payments`) paired with FIFO `TextToSpeech.QUEUE_ADD` announcements (summarized when bursts exceed 8 events) |
 | `payhook_app_updates` | `IMPORTANCE_DEFAULT` | `DefaultAppUpdateRepository` | Deduplicated once-per-`latestVersionCode` notification (`UPDATE_NOTIF_ID = 2002`) when a verified newer APK is published to `app_config/update` |
 
 ---

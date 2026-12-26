@@ -64,6 +64,8 @@ object TransactionMerger {
             }
         }
 
+        val consumedLocalIds = HashSet<String>(localRecords.size)
+
         for (item in sharedItems) {
             if (item.key in seenKeys) continue
             val normUtr = item.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
@@ -75,14 +77,21 @@ object TransactionMerger {
             } else {
                 emptyList()
             }
-            val matchesLocalFingerprint = candidates.any { local ->
+            val matchedLocal = candidates.firstOrNull { local ->
+                if (local.stableId in consumedLocalIds) return@firstOrNull false
                 val closeTimestamp = abs(local.createdAt - item.createdAt) <= 5_000L
                 val localUtr = local.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
+                // Only match 1-to-1 when at least one side lacks a UTR or both UTRs match,
+                // never suppressing distinct simultaneous payments from the same device.
                 val utrCompatible = (localUtr == null) || (normUtr == null) || localUtr.equals(normUtr, ignoreCase = true)
                 val senderCompatible = SmsMatcherRules.areSendersCompatible(local.senderName, item.senderName)
                 closeTimestamp && utrCompatible && senderCompatible
             }
-            if (matchesLocalFingerprint) continue
+            if (matchedLocal != null) {
+                consumedLocalIds.add(matchedLocal.stableId)
+                normUtr?.let { seenUtrs.add(it) }
+                continue
+            }
 
             normUtr?.let { seenUtrs.add(it) }
             merged.add(

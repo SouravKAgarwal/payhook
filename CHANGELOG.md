@@ -2,15 +2,39 @@
 
 All notable changes to **PayHook** are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Version headings `v2.2.751`–`v2.3.001` correspond to Git release tags on `main`; `v1.1.000` documents the untagged initial repository baseline (`15c96c7`).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Version headings `v2.2.751`–`v2.3.006` correspond to Git release tags on `main`; `v1.1.000` documents the untagged initial repository baseline (`15c96c7`).
 
 ---
 
 ## [Unreleased]
 
+---
+
+## [v2.3.006] — 2026-12-26
+
+### Added
+- **Infinite Scrolling Pagination (`DefaultEcosystemCoordinator`, `ActivityViewModel`, `SduiDomainWidgets`):** Kept initial query limits (`200` local SQLite, `100` Firebase RTDB) and added keyset pagination via `TransactionDao.getTransactionsPage` and `FirebaseSharedTransactionRepository.fetchOlderTransactions` (`orderByChild("createdAt").endBefore(beforeCreatedAt, beforeKey).limitToLast(limit + 1)`), preserving loaded older items across live `ChildEventListener` window evictions and triggering `loadMoreTransactions()` with a bottom loading indicator in `TransactionFeedComposite`.
+- **Instrumentation (`PipelineMetrics`):** Added lightweight, PII-free monotonic stage counters, rejection/failure rates, p50/p95/p99 latency percentiles, and `.info/serverTimeOffset` cross-device skew tracking.
+- **Tests:** Added `SimultaneousPaymentsAndOutboxTest` (`16` tests covering simultaneous/burst/outbox/crash/reconciliation/v11-migration scenarios) and `fetchOlderTransactions` / coordinator pagination unit tests, bringing `:app:testDebugUnitTest` to `79` passing tests across `15` suites alongside `6` Firebase Emulator RTDB rules tests in `firebase-tests/rtdb.rules.test.mjs`.
+
+### Changed
+- **SQLite `payhook.db` v11, Key Normalization & Durable Outbox (`OutboxSyncManager`, `LegacyDatabaseMigrator`):**
+  - Added `source_event_key` (unique index), `notification_key`, `notification_when`, `payload_version`, and durable `sync_outbox` with 4-worker bounded-concurrency publishing, 30s process-prefixed leases, crash recovery, exponential backoff + jitter, permanent failure isolation (`FAILED_PERMANENT`), and `payload_version` fencing shared with `FirebaseSyncWorker`.
+  - Upgraded schema to `DB_VERSION = 11` (`PayHookDatabaseHelper`), rebuilt `sync_outbox` without `include_live_alert`, aligned local SQLite rows (`transactions` & `sync_outbox`) with normalized RTDB keys (`tx_<createdAt>_<deviceId>_tx_<16hex>` via SHA-256 of legacy keys while preserving existing `tx_<16hex>` IDs), updated `device_id` via `SecurePreferencesStore.readStartupDeviceId`, and converted legacy `SENT` status to `SYNCED`.
+- **Unified `transactions` Cloud Stream (`FirebaseSharedTransactionRepository`, `PaymentAlertNotifier`, `database.rules.json`):** Switched RTDB publishing to idempotent `transactions/{key}` writes (`publishTransaction`), removed `live_alerts` from security rules, schemas, and app streams, switched receivers to incremental `ChildEventListener` + initial baseline snapshots (`RemoteFeedEvent`), and upgraded `PaymentAlertNotifier` to per-event notification IDs (`2100 + hash % 100_000`) with FIFO `TextToSpeech.QUEUE_ADD` and burst speech summaries (`> 8` items).
+
+### Removed
+- Removed the redundant `live_alerts` RTDB node, security rules, `include_live_alert` SQLite column, `pushLiveAlertIfEnabled` / `observeLiveAlerts` / `observeLiveAlertEvents` repository APIs, and corresponding live-alert rule tests.
+
+### Fixed
+- Eliminated simultaneous and identical-amount payment drops by removing time-window content-similarity suppression caches (`SmsEnrichmentCoordinator` 60s notification cache and `TransactionDao` 20s text-match query) and switching `TransactionMerger` to 1-to-1 local matching.
+- Prevented binder/main-thread blocking and `Telephony.Sms.Inbox` stalls on the initial notification capture critical path by offloading parsing in `PaytmNotificationListener` (also ignoring `FLAG_ONGOING_EVENT`, `FLAG_FOREGROUND_SERVICE`, and `FLAG_GROUP_SUMMARY`) and moving missing-UTR SMS inbox lookup to asynchronous enrichment by stable `record.id` without triggering duplicate alerts.
+- Fixed silent callback drops and `collectLatest` cancellation storms across `FirebaseSharedTransactionRepository` (`wrapCallbackOnce`) and `DefaultEcosystemCoordinator` (`35 ms` coalesced local reload and remote UI projection loops).
+- Tightened `TransactionParser` rejection of failed, pending, cancelled, request, and outgoing notifications while preserving incoming `"Paid you ..."` phrasing, and fixed `PaymentAlertNotifier` burst notification overwrites and TTS announcement truncation.
+- Added `ACTION_MY_PACKAGE_REPLACED` to `BootReceiver` in `AndroidManifest.xml` and removed dead `ThemeHelper.applyThemeMode` and background `sduiRepository.startObserving()` on cold startup.
+
 ### Documentation
-- Rewrote [README.md](README.md) and all technical guides under [docs/](docs/ARCHITECTURE.md) (`ARCHITECTURE.md`, `DATABASE.md`, `FIREBASE_SETUP.md`, `PAIRING.md`, `PERMISSIONS.md`, `QR_PAYMENTS.md`, `TESTING.md`) to match the `v2.3.001` layered codebase, current UI flows, CI/CD pipelines, and verified test inventory.
-- Updated `CHANGELOG.md` with release history from the `v1.1.000` baseline (`15c96c7`) through `v2.3.001` (`9ba569f`).
+- Updated [README.md](README.md), `CHANGELOG.md`, and technical guides under [docs/](docs/ARCHITECTURE.md) (`ARCHITECTURE.md`, `DATABASE.md`, `FIREBASE_SETUP.md`, `PAIRING.md`, `PERMISSIONS.md`, `QR_PAYMENTS.md`, `TESTING.md`) to reflect `payhook.db` v11, `OutboxSyncManager`, incremental RTDB sync & keyset pagination, `live_alerts` removal, `PipelineMetrics`, and the `79`-test / `6`-rule-suite verification inventory.
 
 ---
 

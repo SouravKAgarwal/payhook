@@ -63,29 +63,10 @@ class LocalTransactionRepository @Inject constructor(
             transactionDao.getPendingSyncBatch(limit = limit)
         }
 
-    override suspend fun markSynced(id: String, firebaseKey: String?) {
-        withContext(ioDispatcher) {
-            transactionDao.markSynced(id = id, firebaseKey = firebaseKey)
-        }
-    }
-
     override suspend fun markSyncedBatch(updates: List<Pair<String, String?>>) {
         if (updates.isEmpty()) return
         withContext(ioDispatcher) {
             transactionDao.markSyncedBatch(updates)
-        }
-    }
-
-    override suspend fun markSyncFailed(id: String) {
-        withContext(ioDispatcher) {
-            transactionDao.markSyncFailed(id = id)
-        }
-    }
-
-    override suspend fun markSyncFailedBatch(ids: List<String>) {
-        if (ids.isEmpty()) return
-        withContext(ioDispatcher) {
-            transactionDao.markSyncFailedBatch(ids)
         }
     }
 

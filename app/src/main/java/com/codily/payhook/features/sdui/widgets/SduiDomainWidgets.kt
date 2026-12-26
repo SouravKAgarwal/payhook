@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -62,10 +63,13 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -111,6 +115,8 @@ import com.codily.payhook.features.qr.QrUiState
 import com.codily.payhook.features.sdui.SduiRenderEnvironment
 import com.codily.payhook.features.shell.BiometricModality
 import com.codily.payhook.features.shell.UnlockMode
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlin.math.abs
 
 data class OnboardingUiState(
@@ -142,6 +148,7 @@ data class SduiDomainBindings(
     val onOpenTransactionsTab: () -> Unit = {},
     val onTransactionClick: (DisplayTransaction) -> Unit = {},
     val onSearchQueryChanged: (String) -> Unit = {},
+    val onLoadMoreTransactions: () -> Unit = {},
     val onOpenFilterSheet: () -> Unit = {},
     val onJumpToMissingSetup: () -> Unit = {},
     val onEditMerchantProfile: () -> Unit = {},
@@ -542,7 +549,28 @@ private fun TransactionFeedComposite(
             }
         }
 
+        val listState = rememberLazyListState()
+        val currentHasMore by rememberUpdatedState(state.hasMoreTransactions)
+        val currentIsLoadingMore by rememberUpdatedState(state.isLoadingMoreTransactions)
+        val currentOnLoadMore by rememberUpdatedState(bindings.onLoadMoreTransactions)
+
+        LaunchedEffect(listState) {
+            snapshotFlow {
+                val layoutInfo = listState.layoutInfo
+                val totalItems = layoutInfo.totalItemsCount
+                val lastVisibleIndex = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                val nearBottom = (totalItems > 0) && (lastVisibleIndex >= (totalItems - 6))
+                nearBottom && currentHasMore && !currentIsLoadingMore
+            }
+                .distinctUntilChanged()
+                .filter { it }
+                .collect {
+                    currentOnLoadMore()
+                }
+        }
+
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             contentPadding = PaddingValues(
                 start = dims.screenHorizontalPaddingDp.dp,
@@ -652,6 +680,22 @@ private fun TransactionFeedComposite(
                             }
                             else -> Unit
                         }
+                    }
+                }
+            }
+            if (state.isLoadingMoreTransactions && state.mergedTransactions.isNotEmpty()) {
+                item(key = "loading_more_footer") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.primary,
+                        )
                     }
                 }
             }
@@ -931,7 +975,7 @@ private fun QrCollectorComposite(
                         contentAlignment = Alignment.Center,
                     ) {
                         val qrBmp = state.qrBitmap
-                        if (qrReady && qrBmp != null) {
+                        if ((qrBmp != null) && state.isMerchantConfigured && (state.upiUri != null)) {
                             Image(
                                 bitmap = qrBmp.asImageBitmap(),
                                 contentDescription = stringResource(R.string.cd_expand_upi_qr),

@@ -1,13 +1,14 @@
 package com.codily.payhook.domain.synchronization
 
+import com.codily.payhook.domain.model.RemoteFeedEvent
+import com.codily.payhook.domain.model.RemoteTransactionPage
 import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionRecord
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 
 /**
- * Synchronizes captured transactions and real-time alert notifications across paired
- * ecosystem devices in Firebase Realtime Database.
+ * Synchronizes captured transactions across paired ecosystem devices in Firebase Realtime Database.
  */
 interface SharedTransactionRepository {
     fun buildTransactionKey(record: TransactionRecord): String
@@ -17,11 +18,17 @@ interface SharedTransactionRepository {
         onResult: ((Result<String>) -> Unit)? = null,
     )
 
-    fun pushLiveAlertIfEnabled(
+    /**
+     * Publishes [record] idempotently under [firebaseKey] to the ecosystem `transactions` node.
+     */
+    fun publishTransaction(
         record: TransactionRecord,
-        onResult: ((Result<String>) -> Unit)? = null,
+        firebaseKey: String,
+        onResult: (Result<String>) -> Unit,
     ) {
-        onResult?.invoke(Result.success(buildTransactionKey(record)))
+        publishIfEnabled(record) { txResult ->
+            onResult(txResult)
+        }
     }
 
     fun publishBatch(
@@ -38,5 +45,13 @@ interface SharedTransactionRepository {
 
     fun observeSharedTransactions(): Flow<List<SharedTransactionItem>>
 
-    fun observeLiveAlerts(): Flow<List<SharedTransactionItem>> = emptyFlow()
+    fun observeSharedTransactionEvents(): Flow<RemoteFeedEvent> =
+        observeSharedTransactions().map { RemoteFeedEvent.SnapshotLoaded(it) }
+
+    suspend fun fetchOlderTransactions(
+        beforeCreatedAt: Long,
+        beforeKey: String,
+        limit: Int = 100,
+    ): Result<RemoteTransactionPage> =
+        Result.success(RemoteTransactionPage(items = emptyList(), hasMore = false))
 }

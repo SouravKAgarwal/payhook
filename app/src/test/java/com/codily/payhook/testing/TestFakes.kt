@@ -9,6 +9,8 @@ import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.EcosystemCapabilities
 import com.codily.payhook.domain.model.EcosystemSnapshot
 import com.codily.payhook.domain.model.MerchantProfileRecord
+import com.codily.payhook.domain.model.RemoteFeedEvent
+import com.codily.payhook.domain.model.RemoteTransactionPage
 import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.TransactionStats
@@ -47,6 +49,7 @@ class FakeEcosystemCoordinator(
     var reloadCalls = 0
     var identityRefreshCalls = 0
     var refreshCalls = 0
+    var loadMoreCalls = 0
     val removedRequests = mutableListOf<Pair<String?, List<String>>>()
     var nextRemoteDeleteError: Throwable? = null
 
@@ -76,6 +79,10 @@ class FakeEcosystemCoordinator(
     ) {
         removedRequests.add(localId to remoteKeys)
         nextRemoteDeleteError?.let(onRemoteError)
+    }
+
+    override fun loadMoreTransactions() {
+        loadMoreCalls++
     }
 }
 
@@ -248,10 +255,6 @@ class FakeTransactionRepository(
                 (it.syncStatus == TransactionStatus.SYNC_FAILED)
         }.take(limit)
 
-    override suspend fun markSynced(id: String, firebaseKey: String?) {
-        markSyncedBatch(listOf(id to firebaseKey))
-    }
-
     override suspend fun markSyncedBatch(updates: List<Pair<String, String?>>) {
         val keyMap = updates.toMap()
         for (i in records.indices) {
@@ -261,20 +264,6 @@ class FakeTransactionRepository(
                     syncStatus = TransactionStatus.SYNC_SYNCED,
                     firebaseKey = keyMap[rec.id] ?: rec.firebaseKey,
                 )
-            }
-        }
-    }
-
-    override suspend fun markSyncFailed(id: String) {
-        markSyncFailedBatch(listOf(id))
-    }
-
-    override suspend fun markSyncFailedBatch(ids: List<String>) {
-        val idSet = ids.toSet()
-        for (i in records.indices) {
-            val rec = records[i]
-            if (rec.id in idSet) {
-                records[i] = rec.copy(syncStatus = TransactionStatus.SYNC_FAILED)
             }
         }
     }
@@ -362,14 +351,15 @@ class FakeSharedQrRepository(
 
 class FakeSharedTransactionRepository : SharedTransactionRepository {
 
-    private val feed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
-    private val liveAlertsFeed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
+    val feed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
+    val sharedEventsFlow = MutableSharedFlow<RemoteFeedEvent>(extraBufferCapacity = 64)
     val publishedBatches = mutableListOf<List<TransactionRecord>>()
-    val pushedLiveAlerts = mutableListOf<TransactionRecord>()
+    val publishedWrites = mutableListOf<Pair<TransactionRecord, String>>()
     var nextBatchResult: Result<Int>? = null
     var nextPublishResult: Result<String>? = null
     var publishHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
-    var liveAlertHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
+    var transactionPublishHandler: ((TransactionRecord, String, (Result<String>) -> Unit) -> Unit)? = null
+    var olderPageHandler: ((Long, String, Int) -> Result<RemoteTransactionPage>)? = null
 
     override fun buildTransactionKey(record: TransactionRecord): String =
         record.firebaseKey ?: "tx_${record.transactionTimestamp}_${record.id}"
@@ -387,17 +377,23 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
         onResult?.invoke(result)
     }
 
-    override fun pushLiveAlertIfEnabled(
+    override fun publishTransaction(
         record: TransactionRecord,
-        onResult: ((Result<String>) -> Unit)?,
+        firebaseKey: String,
+        onResult: (Result<String>) -> Unit,
     ) {
-        pushedLiveAlerts.add(record)
-        val handler = liveAlertHandler
+        publishedWrites.add(record to firebaseKey)
+        val handler = transactionPublishHandler
         if (handler != null) {
-            handler.invoke(record) { result -> onResult?.invoke(result) }
+            handler.invoke(record, firebaseKey, onResult)
             return
         }
-        onResult?.invoke(nextPublishResult ?: Result.success(buildTransactionKey(record)))
+        val legacyHandler = publishHandler
+        if (legacyHandler != null) {
+            legacyHandler.invoke(record, onResult)
+            return
+        }
+        onResult(nextPublishResult ?: Result.success(firebaseKey))
     }
 
     override fun publishBatch(
@@ -422,7 +418,19 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
 
     override fun observeSharedTransactions(): Flow<List<SharedTransactionItem>> = feed
 
-    override fun observeLiveAlerts(): Flow<List<SharedTransactionItem>> = liveAlertsFeed
+    override fun observeSharedTransactionEvents(): Flow<RemoteFeedEvent> = sharedEventsFlow
+
+    override suspend fun fetchOlderTransactions(
+        beforeCreatedAt: Long,
+        beforeKey: String,
+        limit: Int,
+    ): Result<RemoteTransactionPage> {
+        val handler = olderPageHandler
+        if (handler != null) {
+            return handler.invoke(beforeCreatedAt, beforeKey, limit)
+        }
+        return Result.success(RemoteTransactionPage(items = emptyList(), hasMore = false))
+    }
 }
 
 class FakeAuthRepository(

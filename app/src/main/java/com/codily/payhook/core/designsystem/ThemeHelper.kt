@@ -20,7 +20,4 @@ object ThemeHelper {
             else -> isSystemDark
         }
     }
-
-    @Suppress("UNUSED_PARAMETER")
-    fun applyThemeMode(rawMode: String?) = Unit
 }

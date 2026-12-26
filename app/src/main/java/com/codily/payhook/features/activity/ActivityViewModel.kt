@@ -78,6 +78,8 @@ data class ActivityUiState(
     val deviceCount: Int = 1,
     val myDeviceId: String = "",
     val isOnline: Boolean = true,
+    val hasMoreTransactions: Boolean = false,
+    val isLoadingMoreTransactions: Boolean = false,
 ) {
     val hasActiveFilters: Boolean
         get() = (dateRangeFilter != DateRangeFilter.ALL) ||
@@ -193,6 +195,8 @@ class ActivityViewModel @Inject constructor(
             deviceCount = snap.deviceCount,
             myDeviceId = snap.myDeviceId,
             isOnline = snap.permissions.isOnline,
+            hasMoreTransactions = snap.hasMoreTransactions,
+            isLoadingMoreTransactions = snap.isLoadingMoreTransactions,
         )
     }.flowOn(defaultDispatcher).stateIn(
         scope = viewModelScope,
@@ -263,6 +267,10 @@ class ActivityViewModel @Inject constructor(
 
     fun setSearchQuery(query: String) {
         searchQueryFlow.value = query
+    }
+
+    fun loadMoreTransactions() {
+        coordinator.loadMoreTransactions()
     }
 
     fun findMatchingRemoteKeys(tx: DisplayTransaction): List<String> {

@@ -31,6 +31,9 @@ object PayHookDiagnosticsLogger {
     private val buffer = ArrayDeque<DiagnosticEvent>(MAX_EVENTS + 1)
 
     @Volatile
+    var verboseEnabled: Boolean = false
+
+    @Volatile
     var lastCaptureAtMillis: Long? = null
         private set
 
@@ -49,6 +52,9 @@ object PayHookDiagnosticsLogger {
         correlationId: String? = null,
         timestampMillis: Long = System.currentTimeMillis(),
     ) {
+        if ((severity == DiagnosticSeverity.DEBUG) && !verboseEnabled) {
+            return
+        }
         val safeMessage = SecurityRedactor.redactSensitiveData(message, maxLength = 160)
         val safeCategory = category.trim().ifEmpty { "SYSTEM" }.take(24)
         val safeCorrelation = correlationId?.trim()?.takeIf { it.isNotEmpty() }?.take(36)

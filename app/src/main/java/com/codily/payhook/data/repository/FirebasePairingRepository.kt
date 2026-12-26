@@ -200,7 +200,9 @@ class FirebasePairingRepository @Inject constructor(
         invRef.runTransaction(
             object : Transaction.Handler {
                 override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    rejectionReason = null
                     if (currentData.value == null) {
+                        sawRealSnapshot = false
                         return Transaction.success(currentData)
                     }
                     sawRealSnapshot = true

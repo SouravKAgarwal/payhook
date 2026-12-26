@@ -212,6 +212,17 @@ class FeatureViewModelsTest {
 
         assertTrue(vm.findMatchingRemoteKeys(tx1).contains("shared_key_1"))
         assertEquals(1, vm.buildExportRecords().size)
+
+        assertFalse(vm.uiState.value.hasMoreTransactions)
+        coordinator.setSnapshot(
+            coordinator.snapshot.value.copy(hasMoreTransactions = true, isLoadingMoreTransactions = true),
+        )
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.hasMoreTransactions)
+        assertTrue(vm.uiState.value.isLoadingMoreTransactions)
+        vm.loadMoreTransactions()
+        assertEquals(1, coordinator.loadMoreCalls)
+
         collectJob.cancel()
     }
 

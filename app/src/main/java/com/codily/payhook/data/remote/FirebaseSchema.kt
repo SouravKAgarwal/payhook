@@ -19,7 +19,6 @@ object FirebaseSchema {
     const val NODE_ECOSYSTEMS = "ecosystems"
     const val NODE_DEVICES = "devices"
     const val NODE_TRANSACTIONS = "transactions"
-    const val NODE_LIVE_ALERTS = "live_alerts"
     const val NODE_MEMBERS = "members"
     const val NODE_INVITATIONS = "invitations"
     const val NODE_INVITATION_LOOKUP = "invitation_lookup"
@@ -67,26 +66,6 @@ object FirebaseSchema {
             map["upiReference"] = it.take(64)
         }
         return map
-    }
-
-    fun buildLiveAlertPayloadMap(
-        record: TransactionRecord,
-        txKey: String,
-        ownerUid: String,
-        fallbackDeviceId: String,
-        fallbackDeviceName: String,
-    ): Map<String, Any>? {
-        val base = buildBasePaymentFields(
-            record = record,
-            ownerUid = ownerUid,
-            fallbackDeviceId = fallbackDeviceId,
-            fallbackDeviceName = fallbackDeviceName,
-        ) ?: return null
-
-        return hashMapOf<String, Any>().apply {
-            putAll(base)
-            put("txKey", txKey.take(120))
-        }
     }
 
     private fun buildBasePaymentFields(
@@ -159,23 +138,9 @@ object FirebaseSchema {
         }
     }
 
-    fun parseLiveAlertSnapshot(child: DataSnapshot): SharedTransactionItem? {
-        return parsePaymentSnapshot(
-            child = child,
-            overrideKey = child.child("txKey").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() },
-        )
-    }
-
     fun parseSharedTransactionSnapshot(child: DataSnapshot): SharedTransactionItem? {
-        return parsePaymentSnapshot(child = child, overrideKey = null)
-    }
-
-    private fun parsePaymentSnapshot(
-        child: DataSnapshot,
-        overrideKey: String?,
-    ): SharedTransactionItem? {
         return try {
-            val key = overrideKey ?: child.key ?: return null
+            val key = child.key ?: return null
             val rawMinor = child.child("amountMinor").getValue(Long::class.java)
             val amount = child.child("amount").getValue(Double::class.java)
                 ?: child.child("amount").getValue(Long::class.java)?.toDouble()

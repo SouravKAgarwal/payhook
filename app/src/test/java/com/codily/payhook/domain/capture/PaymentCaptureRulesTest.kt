@@ -47,6 +47,30 @@ class PaymentCaptureRulesTest {
         )
         assertNull(debit)
 
+        val outgoingAtMerchant = TransactionParser.parse(
+            packageName = TransactionParser.PKG_GPAY,
+            title = "Google Pay",
+            text = "Paid ₹500.00 at Starbucks",
+            postTimeMillis = 1_765_000_011_000L,
+        )
+        assertNull(outgoingAtMerchant)
+
+        val failedPayment = TransactionParser.parse(
+            packageName = TransactionParser.PKG_PAYTM,
+            title = "Payment failed",
+            text = "Payment of ₹500 from Rahul failed",
+            postTimeMillis = 1_765_000_012_000L,
+        )
+        assertNull(failedPayment)
+
+        val pendingPayment = TransactionParser.parse(
+            packageName = TransactionParser.PKG_PHONEPE,
+            title = "Payment pending",
+            text = "Pending ₹500 from Rahul",
+            postTimeMillis = 1_765_000_013_000L,
+        )
+        assertNull(pendingPayment)
+
         val promo = TransactionParser.parse(
             packageName = TransactionParser.PKG_PAYTM,
             title = "Win ₹1000 cashback!",

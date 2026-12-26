@@ -4,10 +4,14 @@ import android.content.Context
 import android.os.PowerManager
 import android.util.Log
 import com.codily.payhook.core.logging.DiagnosticSeverity
+import com.codily.payhook.core.logging.LatencyMetric
 import com.codily.payhook.core.logging.PayHookDiagnosticsLogger
+import com.codily.payhook.core.logging.PipelineMetrics
+import com.codily.payhook.core.logging.PipelineStage
 import com.codily.payhook.core.security.SecurityRedactor
 import com.codily.payhook.data.local.db.TransactionDao
 import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.data.sync.OutboxSyncManager
 import com.codily.payhook.di.ApplicationScope
 import com.codily.payhook.di.IoDispatcher
 import com.codily.payhook.domain.auth.AuthRepository
@@ -15,31 +19,26 @@ import com.codily.payhook.domain.model.TransactionData
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.preferences.PreferencesRepository
-import com.codily.payhook.domain.synchronization.SharedTransactionRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration.Companion.seconds
 
 /**
- * Coordinates durable local SQLite persistence and parallel execution of local alerts/TTS,
- * Firebase RTDB transaction sync, and ecosystem live_alerts push notifications.
+ * Coordinates low-latency local SQLite persistence + outbox queuing, immediate local alerts/TTS,
+ * asynchronous post-capture enrichment, and shared bounded-concurrency cloud publishing.
  */
 @Singleton
 class PaymentCaptureCoordinator @Inject constructor(
     @ApplicationContext private val context: Context,
     private val transactionDao: TransactionDao,
     private val transactionRepository: TransactionRepository,
-    private val sharedTransactionRepository: SharedTransactionRepository,
+    private val outboxSyncManager: OutboxSyncManager,
     private val authRepository: AuthRepository,
     private val preferencesRepository: PreferencesRepository,
     private val alertNotifier: PaymentAlertNotifier,
@@ -49,39 +48,106 @@ class PaymentCaptureCoordinator @Inject constructor(
     companion object {
         private const val TAG = "PaymentCapture"
         private const val LOG_CATEGORY_CAPTURE = "CAPTURE"
-        private const val LOG_CATEGORY_SYNC = "SYNC"
         private const val WAKELOCK_TAG = "PayHook:CaptureSync"
-        private const val WAKELOCK_TIMEOUT_MS = 10_000L
-        private val PUBLISH_AWAIT_TIMEOUT = 5.seconds
+        private const val WAKELOCK_TIMEOUT_MS = 8_000L
+        private val BOUNDED_PUBLISH_AWAIT_TIMEOUT = 5.seconds
     }
 
-    private data class CaptureOutcome(
+    data class CaptureOutcome(
+        val enqueueResult: TransactionDao.EnqueueResult,
         val record: TransactionRecord,
         val isNewInsert: Boolean,
-        val syncEligibleRecord: TransactionRecord?,
+        val queuedForSync: Boolean,
+        val monotonicReceivedNanos: Long? = null,
     )
 
     fun capture(transaction: TransactionData) {
         appScope.launch(ioDispatcher) {
-            captureAndSyncFromIo(transaction)
+            captureFromIo(transaction)
         }
     }
 
-    fun captureFromIo(transaction: TransactionData) {
-        val outcome = persistLocalFromIo(transaction) ?: return
-        appScope.launch(ioDispatcher) {
-            dispatchParallelAlertsAndSync(outcome, awaitCompletion = false)
-        }
+    /**
+     * Critical fast path: commits transaction + outbox atomically, alerts locally on new inserts,
+     * and wakes the concurrent outbox publisher without blocking on remote network ACK.
+     */
+    fun captureFromIo(transaction: TransactionData): CaptureOutcome? {
+        val outcome = persistLocalFromIo(transaction) ?: return null
+        dispatchAlertsAndSignalOutbox(outcome)
+        return outcome
     }
 
+    /**
+     * Used by [com.codily.payhook.SmsReceiver] inside `goAsync()` so local persistence completes
+     * and immediate outbox delivery is attempted within a bounded window before handing off to WorkManager.
+     */
     suspend fun captureAndSyncFromIo(transaction: TransactionData) {
         val wakeLock = acquireShortWakeLock()
         try {
             val outcome = persistLocalFromIo(transaction) ?: return
-            dispatchParallelAlertsAndSync(outcome, awaitCompletion = true)
+            if (outcome.isNewInsert) {
+                appScope.launch(ioDispatcher) {
+                    alertNotifier.onLocalPaymentCaptured(outcome.record)
+                }
+            }
+            if (!outcome.queuedForSync) return
+
+            val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
+                preferencesRepository.isPairedRelayDevice()
+            val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
+            if (!isAuthorizedDevice || !hasOwnerUid) {
+                FirebaseSyncScheduler.enqueuePendingSync(
+                    context = context,
+                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    replacePending = false,
+                )
+                return
+            }
+
+            val drainResult = withTimeoutOrNull(BOUNDED_PUBLISH_AWAIT_TIMEOUT) {
+                outboxSyncManager.drainSync(callerTag = "sms")
+            }
+            if (drainResult == null) {
+                FirebaseSyncScheduler.enqueuePendingSync(
+                    context = context,
+                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
+                    replacePending = false,
+                )
+            }
         } finally {
             releaseWakeLockSafely(wakeLock)
         }
+    }
+
+    /**
+     * Applies background SMS UTR/sender enrichment onto an existing transaction by stable ID.
+     * Never triggers a second payment notification or TTS announcement.
+     */
+    fun applyAsyncEnrichment(
+        recordId: String,
+        utr: String,
+        smsSenderName: String?,
+    ): Boolean {
+        val publishEnabled = preferencesRepository.isSharedFeedPublishEnabled()
+        val enriched = try {
+            transactionDao.applyAsyncEnrichment(
+                recordId = recordId,
+                utr = utr,
+                smsSenderName = smsSenderName,
+                enqueueOutbox = publishEnabled,
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Async enrichment failed for $recordId", e)
+            null
+        } ?: return false
+
+        PipelineMetrics.recordStage(PipelineStage.DEDUP_DECISION, "ASYNC_ENRICHED")
+        transactionRepository.notifyDataChanged()
+        if (enriched.outboxEvent != null) {
+            PipelineMetrics.recordStage(PipelineStage.OUTBOX_QUEUED)
+            outboxSyncManager.signalImmediateSync()
+        }
+        return true
     }
 
     private fun persistLocalFromIo(transaction: TransactionData): CaptureOutcome? {
@@ -101,10 +167,11 @@ class PaymentCaptureCoordinator @Inject constructor(
             TransactionStatus.SYNC_LOCAL_ONLY
         }
 
-        val result = try {
-            transactionDao.enqueueOrMerge(
+        val persistResult = try {
+            transactionDao.captureAndEnqueueOutbox(
                 transaction = stamped,
                 initialSyncStatus = initialSyncStatus,
+                enqueueOutbox = publishEnabled,
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist transaction", e)
@@ -116,57 +183,60 @@ class PaymentCaptureCoordinator @Inject constructor(
             return null
         }
 
-        val recordId = when (result) {
-            is TransactionDao.EnqueueResult.Inserted -> result.id
-            is TransactionDao.EnqueueResult.Enriched -> result.id
-            is TransactionDao.EnqueueResult.Deduplicated -> result.id
-            is TransactionDao.EnqueueResult.UnmatchedInserted -> result.id
+        val result = persistResult.outcome
+        val record = persistResult.record
+        val isNewInsert = result is TransactionDao.EnqueueResult.Inserted
+        val dedupLabel = when (result) {
+            is TransactionDao.EnqueueResult.Inserted -> "INSERTED"
+            is TransactionDao.EnqueueResult.Enriched -> "ENRICHED"
+            is TransactionDao.EnqueueResult.Deduplicated -> "DEDUPLICATED"
+            is TransactionDao.EnqueueResult.UnmatchedInserted -> "UNMATCHED"
         }
 
-        val record = try {
-            transactionDao.getTransactionById(recordId)
-        } catch (e: Exception) {
-            Log.w(TAG, "Failed to load captured transaction $recordId", e)
-            null
-        }
-
-        if ((result !is TransactionDao.EnqueueResult.Deduplicated) || (record == null)) {
+        PipelineMetrics.recordStage(PipelineStage.DEDUP_DECISION, dedupLabel)
+        if (result !is TransactionDao.EnqueueResult.Deduplicated) {
+            PipelineMetrics.recordStage(PipelineStage.LOCAL_COMMITTED)
+            transaction.monotonicReceivedNanos?.let { startNanos ->
+                PipelineMetrics.recordDurationNanos(
+                    LatencyMetric.CAPTURE_TO_LOCAL_COMMIT,
+                    PipelineMetrics.monotonicNanos() - startNanos,
+                )
+                if (persistResult.outboxEvent != null) {
+                    PipelineMetrics.markCaptureStart(record.id, startNanos)
+                }
+            }
             transactionRepository.notifyDataChanged()
         }
 
         PayHookDiagnosticsLogger.log(
             severity = DiagnosticSeverity.DEBUG,
             category = LOG_CATEGORY_CAPTURE,
-            message = "Processed ${result.javaClass.simpleName} from ${stamped.sourceApp}",
-            correlationId = recordId,
+            message = "Processed $dedupLabel from ${stamped.sourceApp}",
+            correlationId = record.id,
         )
 
-        if (record == null) return null
-        val isNewInsert = result is TransactionDao.EnqueueResult.Inserted
-        val canSync = publishEnabled &&
-            (record.amountMinor > 0L) &&
-            (record.captureStatus != TransactionStatus.CAPTURE_UNMATCHED) &&
-            (record.captureStatus != TransactionStatus.CAPTURE_IGNORED) &&
-            ((result !is TransactionDao.EnqueueResult.Deduplicated) || (record.syncStatus != TransactionStatus.SYNC_SYNCED))
+        val queuedForSync = persistResult.outboxEvent != null
+        if (queuedForSync) {
+            PipelineMetrics.recordStage(PipelineStage.OUTBOX_QUEUED)
+        }
 
         return CaptureOutcome(
+            enqueueResult = result,
             record = record,
             isNewInsert = isNewInsert,
-            syncEligibleRecord = if (canSync) record else null,
+            queuedForSync = queuedForSync,
+            monotonicReceivedNanos = transaction.monotonicReceivedNanos,
         )
     }
 
-    private suspend fun dispatchParallelAlertsAndSync(
-        outcome: CaptureOutcome,
-        awaitCompletion: Boolean,
-    ) = coroutineScope {
+    private fun dispatchAlertsAndSignalOutbox(outcome: CaptureOutcome) {
         if (outcome.isNewInsert) {
-            launch {
-                alertNotifier.onLocalPaymentCaptured(outcome.record)
+            appScope.launch(ioDispatcher) {
+                alertNotifier.onLocalPaymentCaptured(outcome.record, outcome.monotonicReceivedNanos)
             }
         }
+        if (!outcome.queuedForSync) return
 
-        val recordToSync = outcome.syncEligibleRecord ?: return@coroutineScope
         val isAuthorizedDevice = authRepository.isOwnerAuthenticated() ||
             preferencesRepository.isPairedRelayDevice()
         val hasOwnerUid = !authRepository.getActiveEcosystemOwnerUid().isNullOrBlank()
@@ -174,78 +244,11 @@ class PaymentCaptureCoordinator @Inject constructor(
             FirebaseSyncScheduler.enqueuePendingSync(
                 context = context,
                 publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                replacePending = true,
+                replacePending = false,
             )
-            return@coroutineScope
+            return
         }
-
-        // Launch Firebase DB write and ecosystem live_alerts push concurrently without blocking each other.
-        val dbDeferred: Deferred<Result<String>> = async { startSyncRecord(recordToSync).await() }
-        val alertDeferred: Deferred<Result<String>>? = if (outcome.isNewInsert) {
-            async { startLiveAlertPush(recordToSync).await() }
-        } else {
-            null
-        }
-
-        if (awaitCompletion) {
-            val result = withTimeoutOrNull(PUBLISH_AWAIT_TIMEOUT) {
-                val dbResult = dbDeferred.await()
-                alertDeferred?.await()
-                dbResult
-            }
-            if (result == null) {
-                FirebaseSyncScheduler.enqueuePendingSync(
-                    context = context,
-                    publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                    replacePending = true,
-                )
-            }
-        }
-    }
-
-    private fun startSyncRecord(record: TransactionRecord): CompletableDeferred<Result<String>> {
-        val completion = CompletableDeferred<Result<String>>()
-        sharedTransactionRepository.publishIfEnabled(record) { publishResult ->
-            appScope.launch(ioDispatcher) {
-                try {
-                    val key = publishResult.getOrNull()
-                    if (publishResult.isSuccess) {
-                        transactionDao.markSynced(record.id, key)
-                        PayHookDiagnosticsLogger.log(
-                            severity = DiagnosticSeverity.INFO,
-                            category = LOG_CATEGORY_SYNC,
-                            message = "Synced payment to shared feed",
-                            correlationId = record.id,
-                        )
-                        transactionRepository.notifyDataChanged()
-                    } else {
-                        val err = publishResult.exceptionOrNull()
-                        Log.w(TAG, "Immediate RTDB publish failed for ${record.id}: ${err?.message}")
-                        transactionDao.markSyncFailed(record.id)
-                        FirebaseSyncScheduler.enqueuePendingSync(
-                            context = context,
-                            publishEnabled = preferencesRepository.isSharedFeedPublishEnabled(),
-                            replacePending = true,
-                        )
-                        transactionRepository.notifyDataChanged()
-                    }
-                } finally {
-                    completion.complete(publishResult)
-                }
-            }
-        }
-        return completion
-    }
-
-    private fun startLiveAlertPush(record: TransactionRecord): CompletableDeferred<Result<String>> {
-        val completion = CompletableDeferred<Result<String>>()
-        sharedTransactionRepository.pushLiveAlertIfEnabled(record) { alertResult ->
-            alertResult.onFailure { err ->
-                Log.w(TAG, "Live alert push failed for ${record.id}: ${err.message}")
-            }
-            completion.complete(alertResult)
-        }
-        return completion
+        outboxSyncManager.signalImmediateSync()
     }
 
     private fun acquireShortWakeLock(): PowerManager.WakeLock? {

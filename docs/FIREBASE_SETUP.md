@@ -115,6 +115,8 @@ ecosystems/
 | `ecosystems/$ownerUid/transactions/$txId` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Owner or active `RELAY` matching bound `deviceId`; `VIEWER` is strictly read-only. Updates preserve `ownerUid`, `amount`, `createdAt`, `deviceId`, and existing `upiRefNumber`; `sourceApp` can only change from `'SMS'` (for SMS-to-UPI enrichment) |
 | `ecosystems/$ownerUid/shared_qr` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Non-anonymous owner only; requires `upiUri` starting with `upi://pay?` |
 
+Paired devices subscribe incrementally using `ChildEventListener` (`limitToLast(100)` on `transactions`) plus an initial baseline snapshot, `.info/serverTimeOffset` clock-skew monitoring, and keyset pagination (`endBefore`) when scrolling older history.
+
 Once a member or device is marked `REVOKED`, all reads and writes across `transactions`, `shared_qr`, `devices`, and `members` are denied immediately by RTDB rules.
 
 ---
@@ -122,7 +124,7 @@ Once a member or device is marked `REVOKED`, all reads and writes across `transa
 ## Testing, Deployment & CI Release Automation
 
 ### Local Emulator Rules Suite & Deployment
-Run the 5-test security rules suite ([rtdb.rules.test.mjs](../firebase-tests/rtdb.rules.test.mjs)) against local Auth (`9099`) and Database (`9000`) emulators before deploying rule updates:
+Run the 6-test security rules suite ([rtdb.rules.test.mjs](../firebase-tests/rtdb.rules.test.mjs)) against local Auth (`9099`) and Database (`9000`) emulators before deploying rule updates:
 
 ```powershell
 npm --prefix firebase-tests install

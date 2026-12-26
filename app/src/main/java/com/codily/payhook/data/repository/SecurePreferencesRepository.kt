@@ -1,6 +1,5 @@
 package com.codily.payhook.data.repository
 
-import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.data.local.prefs.SecurePreferencesStore
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -117,7 +116,6 @@ class SecurePreferencesRepository @Inject constructor(
 
     override fun setThemeMode(mode: String) {
         store.setThemeMode(mode)
-        ThemeHelper.applyThemeMode(mode)
         notifyChanged()
     }
 

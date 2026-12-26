@@ -139,6 +139,7 @@ fun PayHookAppShell(
     onStartOrInstallUpdate: (AppUpdateInfo) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onApplyActivityFilters: (DateRangeFilter, DeviceFilterOption?) -> Unit,
+    onLoadMoreTransactions: () -> Unit = {},
     onTogglePreference: (prefKey: String) -> Unit,
     onSetThemeMode: (String) -> Unit,
     onOpenOnboarding: () -> Unit,
@@ -357,6 +358,7 @@ fun PayHookAppShell(
             onOpenModal(PayHookOverlayModal.TransactionDetail(tx = tx, canDelete = canDeleteTransaction(tx)))
         },
         onSearchQueryChanged = onSearchQueryChanged,
+        onLoadMoreTransactions = onLoadMoreTransactions,
         onOpenFilterSheet = { onOpenModal(PayHookOverlayModal.ActivityFilters) },
         onJumpToMissingSetup = onJumpToMissingSetup,
         onEditMerchantProfile = { onOpenModal(PayHookOverlayModal.MerchantProfile) },

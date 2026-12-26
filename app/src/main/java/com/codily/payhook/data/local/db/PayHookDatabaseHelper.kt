@@ -3,6 +3,8 @@ package com.codily.payhook.data.local.db
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import com.codily.payhook.data.local.prefs.SecurePreferencesStore
+import com.codily.payhook.domain.model.OutboxSyncStatus
 import com.codily.payhook.domain.model.TransactionStatus
 
 /**
@@ -11,41 +13,55 @@ import com.codily.payhook.domain.model.TransactionStatus
 class PayHookDatabaseHelper private constructor(
     context: Context,
     dbName: String,
+    private val currentDeviceId: String? = null,
 ) : SQLiteOpenHelper(context, dbName, null, DB_VERSION) {
 
-    constructor(context: Context) : this(context, DB_NAME)
+    constructor(context: Context) : this(
+        context = context,
+        dbName = DB_NAME,
+        currentDeviceId = SecurePreferencesStore.readStartupDeviceId(context),
+    )
 
     companion object {
         internal const val DB_NAME = "payhook.db"
         internal const val LEGACY_DB_NAME = "paytm_webhook_queue.db"
-        internal const val DB_VERSION = 9
+        internal const val DB_VERSION = 11
 
         internal const val TABLE_TRANSACTIONS = "transactions"
+        internal const val TABLE_SYNC_OUTBOX = "sync_outbox"
         internal const val TABLE_MERCHANT_PROFILE = "merchant_profile"
 
         fun createForProduction(context: Context): PayHookDatabaseHelper {
             val appContext = context.applicationContext
-            LegacyDatabaseMigrator.migrateIfNeeded(appContext, DB_NAME, LEGACY_DB_NAME)
-            return PayHookDatabaseHelper(appContext, DB_NAME)
+            val deviceId = SecurePreferencesStore.readStartupDeviceId(appContext)
+            LegacyDatabaseMigrator.migrateIfNeeded(appContext, DB_NAME, LEGACY_DB_NAME, deviceId)
+            return PayHookDatabaseHelper(appContext, DB_NAME, deviceId)
         }
 
-        internal fun createForTest(context: Context, dbName: String): PayHookDatabaseHelper {
-            return PayHookDatabaseHelper(context.applicationContext, dbName)
+        internal fun createForTest(
+            context: Context,
+            dbName: String,
+            currentDeviceId: String? = null,
+        ): PayHookDatabaseHelper {
+            return PayHookDatabaseHelper(context.applicationContext, dbName, currentDeviceId)
         }
 
         internal fun createWithLegacyMigrationForTest(
             context: Context,
             dbName: String,
             legacyDbName: String,
+            currentDeviceId: String? = null,
         ): PayHookDatabaseHelper {
             val appContext = context.applicationContext
-            LegacyDatabaseMigrator.migrateIfNeeded(appContext, dbName, legacyDbName)
-            return PayHookDatabaseHelper(appContext, dbName)
+            LegacyDatabaseMigrator.migrateIfNeeded(appContext, dbName, legacyDbName, currentDeviceId)
+            return PayHookDatabaseHelper(appContext, dbName, currentDeviceId)
         }
 
         internal fun createAllTablesAndIndexes(db: SQLiteDatabase) {
             createTransactionsTable(db, TABLE_TRANSACTIONS)
+            ensureTransactionsColumns(db)
             createTransactionsIndexes(db)
+            createSyncOutboxTableAndIndexes(db)
             createMerchantProfileTable(db)
             ensureMerchantProfileColumns(db)
         }
@@ -70,10 +86,30 @@ class PayHookDatabaseHelper private constructor(
                     device_id TEXT,
                     firebase_key TEXT,
                     created_at INTEGER NOT NULL,
-                    updated_at INTEGER NOT NULL
+                    updated_at INTEGER NOT NULL,
+                    source_event_key TEXT,
+                    notification_key TEXT,
+                    notification_when INTEGER,
+                    payload_version INTEGER NOT NULL DEFAULT 1
                 )
                 """.trimIndent(),
             )
+        }
+
+        internal fun ensureTransactionsColumns(db: SQLiteDatabase) {
+            val cols = readColumnNames(db, TABLE_TRANSACTIONS)
+            if ("source_event_key" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN source_event_key TEXT")
+            }
+            if ("notification_key" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN notification_key TEXT")
+            }
+            if ("notification_when" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN notification_when INTEGER")
+            }
+            if ("payload_version" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN payload_version INTEGER NOT NULL DEFAULT 1")
+            }
         }
 
         internal fun createTransactionsIndexes(db: SQLiteDatabase) {
@@ -83,6 +119,36 @@ class PayHookDatabaseHelper private constructor(
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_capture_status ON $TABLE_TRANSACTIONS(capture_status)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_sync_status ON $TABLE_TRANSACTIONS(sync_status)")
             db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_device_id ON $TABLE_TRANSACTIONS(device_id)")
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_source_event_key ON $TABLE_TRANSACTIONS(source_event_key)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS idx_transactions_notif_slot ON $TABLE_TRANSACTIONS(notification_key, notification_when)")
+        }
+
+        internal fun createSyncOutboxTableAndIndexes(db: SQLiteDatabase) {
+            db.execSQL(
+                """
+                CREATE TABLE IF NOT EXISTS $TABLE_SYNC_OUTBOX (
+                    event_id TEXT PRIMARY KEY,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    firebase_key TEXT NOT NULL,
+                    sync_status TEXT NOT NULL DEFAULT '${OutboxSyncStatus.PENDING}',
+                    payload_version INTEGER NOT NULL DEFAULT 1,
+                    synced_version INTEGER NOT NULL DEFAULT 0,
+                    retry_count INTEGER NOT NULL DEFAULT 0,
+                    next_attempt_at INTEGER NOT NULL DEFAULT 0,
+                    lease_owner TEXT,
+                    lease_expires_at INTEGER NOT NULL DEFAULT 0,
+                    last_error_category TEXT,
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """.trimIndent(),
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS idx_sync_outbox_ready ON $TABLE_SYNC_OUTBOX(sync_status, next_attempt_at, created_at)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS idx_sync_outbox_lease ON $TABLE_SYNC_OUTBOX(sync_status, lease_expires_at)",
+            )
         }
 
         internal fun createMerchantProfileTable(db: SQLiteDatabase) {
@@ -134,7 +200,7 @@ class PayHookDatabaseHelper private constructor(
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < DB_VERSION) {
-            LegacyDatabaseMigrator.migrateSchemaToCurrent(db, oldVersion)
+            LegacyDatabaseMigrator.migrateSchemaToCurrent(db, oldVersion, currentDeviceId)
         }
     }
 }
