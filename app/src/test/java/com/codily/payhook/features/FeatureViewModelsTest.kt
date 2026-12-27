@@ -42,8 +42,10 @@ import com.codily.payhook.testing.MainDispatcherRule
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -189,8 +191,10 @@ class FeatureViewModelsTest {
         )
 
         vm.setSearchQuery("zoya")
+        assertEquals("zoya", vm.searchQuery.value)
         advanceTimeBy(150.milliseconds)
         runCurrent()
+        assertEquals("zoya", vm.searchQuery.value)
         assertEquals(2, vm.uiState.value.filteredTransactions.size)
         advanceTimeBy(150.milliseconds)
         runCurrent()
@@ -224,6 +228,108 @@ class FeatureViewModelsTest {
         assertEquals(1, coordinator.loadMoreCalls)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun `activity viewmodel canDeleteTransaction allows standalone local deletes and restricts paired non-owner remote items`() = runTest(
+        mainDispatcherRule.dispatcher,
+    ) {
+        val localWithFirebaseKey = DisplayTransaction(
+            stableId = "local_1",
+            amount = 250.0,
+            senderName = "Rohan",
+            sourceApp = "Paytm",
+            upiRefNumber = "111222333444",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = 10_000L,
+            deviceName = "Counter 1",
+            deviceId = "dev-local",
+            isLocal = true,
+            localRecord = TransactionRecord(
+                id = "1",
+                amountMinor = 25_000L,
+                senderName = "Rohan",
+                sourceApp = "Paytm",
+                utr = "111222333444",
+                transactionTimestamp = 10_000L,
+                firebaseKey = "tx_preassigned_key",
+            ),
+        )
+        val syncedLocalAndShared = localWithFirebaseKey.copy(
+            sharedItem = SharedTransactionItem(
+                key = "tx_preassigned_key",
+                amount = 250.0,
+                senderName = "Rohan",
+                sourceApp = "Paytm",
+                upiRefNumber = "111222333444",
+                status = TransactionStatus.CAPTURE_CAPTURED,
+                createdAt = 10_000L,
+            ),
+        )
+        val remoteOnly = DisplayTransaction(
+            stableId = "remote_1",
+            amount = 500.0,
+            senderName = "Meera",
+            sourceApp = "Paytm",
+            upiRefNumber = "999888777666",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = 20_000L,
+            deviceName = "Billing Tab",
+            deviceId = "dev-2",
+            isLocal = false,
+            sharedItem = SharedTransactionItem(
+                key = "remote_only_key",
+                amount = 500.0,
+                senderName = "Meera",
+                sourceApp = "Paytm",
+                upiRefNumber = "999888777666",
+                status = TransactionStatus.CAPTURE_CAPTURED,
+                createdAt = 20_000L,
+            ),
+        )
+
+        val coordinator = FakeEcosystemCoordinator(
+            EcosystemSnapshot(
+                isLocalLoaded = true,
+                isOwner = false,
+                isPairedUser = false,
+                sharedTransactions = emptyList(),
+            ),
+        )
+        val vm = ActivityViewModel(
+            coordinator = coordinator,
+            sharedTransactionRepository = FakeSharedTransactionRepository(),
+            defaultDispatcher = mainDispatcherRule.dispatcher,
+        )
+
+        // Standalone local record with pre-assigned firebaseKey must be deletable
+        assertTrue(vm.canDeleteTransaction(localWithFirebaseKey))
+
+        // Paired non-owner: can delete local-only unsynced record, cannot delete remote-only or remote-backed shared item
+        coordinator.setSnapshot(
+            coordinator.snapshot.value.copy(
+                isOwner = false,
+                isPairedUser = true,
+                sharedTransactions = listOf(remoteOnly.sharedItem!!, syncedLocalAndShared.sharedItem!!),
+            ),
+        )
+        val unsyncedLocal = localWithFirebaseKey.copy(
+            stableId = "local_2",
+            upiRefNumber = "333444555666",
+            localRecord = localWithFirebaseKey.localRecord!!.copy(
+                id = "2",
+                utr = "333444555666",
+                firebaseKey = "unsynced_key",
+            ),
+        )
+        assertTrue(vm.canDeleteTransaction(unsyncedLocal))
+        assertFalse(vm.canDeleteTransaction(syncedLocalAndShared))
+        assertFalse(vm.canDeleteTransaction(remoteOnly))
+
+        // Paired owner can delete any local or remote item
+        coordinator.setSnapshot(coordinator.snapshot.value.copy(isOwner = true))
+        assertTrue(vm.canDeleteTransaction(syncedLocalAndShared))
+        assertTrue(vm.canDeleteTransaction(remoteOnly))
     }
 
     @Test
@@ -285,6 +391,56 @@ class FeatureViewModelsTest {
         advanceUntilIdle()
         assertTrue(importedOk)
         assertEquals("newstore@ybl", qrRepo.merchantProfile.value?.upiId)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `qr viewmodel resets isSyncingToDevices when publishSharedQr is cancelled mid-flight`() = runTest(
+        mainDispatcherRule.dispatcher,
+    ) {
+        val qrRepo = FakeQrGenerationRepository(
+            MerchantProfileRecord(
+                upiId = "store@okhdfcbank",
+                payeeName = "Star Groceries",
+                defaultNote = "Invoice",
+                createdAt = 1L,
+                updatedAt = 1L,
+            ),
+        ).apply {
+            nextBitmap = mockk<Bitmap>(relaxed = true)
+        }
+        val publishStarted = CompletableDeferred<Unit>()
+        val suspendingSharedQrRepo = object : com.codily.payhook.domain.qr.SharedQrRepository {
+            override fun observeSharedQr(ownerUid: String?) = kotlinx.coroutines.flow.flowOf<com.codily.payhook.domain.qr.SharedQrRecord?>(null)
+            override suspend fun publishSharedQr(record: com.codily.payhook.domain.qr.SharedQrRecord): Result<Unit> {
+                publishStarted.complete(Unit)
+                awaitCancellation()
+            }
+            override suspend fun clearSharedQr(): Result<Unit> = Result.success(Unit)
+        }
+        val coordinator = FakeEcosystemCoordinator(
+            EcosystemSnapshot(
+                isLocalLoaded = true,
+                isOwner = true,
+                isPairedUser = false,
+                ownerUid = "owner-1",
+                deviceCount = 2,
+            ),
+        )
+        val vm = QrViewModel(qrRepo, suspendingSharedQrRepo, coordinator)
+        val collectJob = backgroundScope.launch { vm.uiState.collect {} }
+
+        // Advance past the 300ms publish debounce so publishSharedQr suspends mid-sync
+        advanceTimeBy(350.milliseconds)
+        runCurrent()
+        publishStarted.await()
+        assertTrue(vm.uiState.value.isSyncingToDevices)
+
+        // Entering an invalid amount cancels collectLatest mid-publishSharedQr
+        vm.onAmountInputChanged("999999999")
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.isSyncingToDevices)
+
         collectJob.cancel()
     }
 
@@ -425,6 +581,52 @@ class FeatureViewModelsTest {
 
         detailVm.delete(tx = tx, matchingRemoteKeys = listOf("extra_key"), isOwner = false) {}
         assertTrue(coordinator.removedRequests.last().second.isEmpty())
+    }
+
+    @Test
+    fun `settings viewmodel uiState updates immediately on preference and theme changes`() = runTest(
+        mainDispatcherRule.dispatcher,
+    ) {
+        val mockContext = mockk<Context>(relaxed = true)
+        val coordinator = FakeEcosystemCoordinator(
+            EcosystemSnapshot(isLocalLoaded = true, isListenerPaused = false),
+        )
+        val settingsVm = SettingsViewModel(
+            context = mockContext,
+            coordinator = coordinator,
+            transactionRepository = FakeTransactionRepository(),
+            preferencesRepository = FakePreferencesRepository(),
+        )
+        val collectJob = backgroundScope.launch { settingsVm.uiState.collect {} }
+        runCurrent()
+
+        assertTrue(settingsVm.uiState.value.isListenerEnabled)
+        assertTrue(settingsVm.uiState.value.bankSmsEnabled)
+        assertTrue(settingsVm.uiState.value.smsAntiSpoof)
+        assertTrue(settingsVm.uiState.value.paymentAlertsEnabled)
+        assertFalse(settingsVm.uiState.value.soundboxEnabled)
+        assertFalse(settingsVm.uiState.value.biometricLock)
+        assertEquals(ThemeHelper.MODE_SYSTEM, settingsVm.uiState.value.themeMode)
+
+        // Mutate every preference without emitting any new coordinator.snapshot
+        settingsVm.setListenerPaused(true)
+        settingsVm.setBankSmsEnabled(false)
+        settingsVm.setSmsAntiSpoofEnabled(false)
+        settingsVm.setPaymentAlertsEnabled(false)
+        settingsVm.setSoundboxEnabled(true)
+        settingsVm.setBiometricLockEnabled(true)
+        settingsVm.setThemeMode(ThemeHelper.MODE_DARK)
+        runCurrent()
+
+        assertFalse(settingsVm.uiState.value.isListenerEnabled)
+        assertFalse(settingsVm.uiState.value.bankSmsEnabled)
+        assertFalse(settingsVm.uiState.value.smsAntiSpoof)
+        assertFalse(settingsVm.uiState.value.paymentAlertsEnabled)
+        assertTrue(settingsVm.uiState.value.soundboxEnabled)
+        assertTrue(settingsVm.uiState.value.biometricLock)
+        assertEquals(ThemeHelper.MODE_DARK, settingsVm.uiState.value.themeMode)
+
+        collectJob.cancel()
     }
 
     @Test

@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -122,6 +123,7 @@ fun PayHookAppShell(
     onSelectTab: (String) -> Unit,
     homeState: HomeUiState,
     activityState: ActivityUiState,
+    activitySearchQuery: String = activityState.searchQuery,
     qrState: QrUiState,
     devicesState: DevicesUiState,
     settingsState: SettingsUiState,
@@ -176,7 +178,7 @@ fun PayHookAppShell(
     val context = LocalContext.current
     val colors = PayHookTheme.colors
     var dismissedBanners by remember { mutableStateOf(emptySet<String>()) }
-    var isActivitySearchOpen by remember { mutableStateOf(false) }
+    var isActivitySearchOpen by rememberSaveable { mutableStateOf(false) }
 
     val role = when {
         homeState.isOwner -> "OWNER"
@@ -346,6 +348,7 @@ fun PayHookAppShell(
     val domainBindings = SduiDomainBindings(
         homeState = homeState,
         activityState = activityState,
+        searchQuery = activitySearchQuery,
         qrState = qrState,
         devicesState = devicesState,
         permissions = permissions,

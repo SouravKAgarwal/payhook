@@ -255,22 +255,27 @@ class SecurePreferencesStore @Inject constructor(
 
     fun getDeviceId(): String {
         cachedDeviceId?.let { return it }
-        val existing = prefs.getString(KEY_DEVICE_ID, null)?.trim()
-        if (!existing.isNullOrEmpty()) {
-            cachedDeviceId = existing
-            return existing
+        synchronized(this) {
+            cachedDeviceId?.let { return it }
+            val existing = prefs.getString(KEY_DEVICE_ID, null)?.trim()
+            if (!existing.isNullOrEmpty()) {
+                cachedDeviceId = existing
+                return existing
+            }
+            val generated = "DEV-${UUID.randomUUID().toString().replace("-", "").take(10).uppercase(Locale.US)}"
+            cachedDeviceId = generated
+            prefs.edit { putString(KEY_DEVICE_ID, generated) }
+            return generated
         }
-        val generated = "DEV-${UUID.randomUUID().toString().replace("-", "").take(10).uppercase(Locale.US)}"
-        cachedDeviceId = generated
-        prefs.edit { putString(KEY_DEVICE_ID, generated) }
-        return generated
     }
 
     fun setDeviceId(deviceId: String) {
         val clean = deviceId.trim()
         if (clean.isEmpty()) return
-        cachedDeviceId = clean
-        prefs.edit { putString(KEY_DEVICE_ID, clean) }
+        synchronized(this) {
+            cachedDeviceId = clean
+            prefs.edit { putString(KEY_DEVICE_ID, clean) }
+        }
     }
 
     fun getDeviceName(): String {

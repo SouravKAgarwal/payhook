@@ -1,18 +1,30 @@
 package com.codily.payhook.features
 
 import android.app.Application
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
+import com.codily.payhook.MainActivity
 import com.codily.payhook.R
 import com.codily.payhook.core.common.Formatters
 import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.core.designsystem.theme.PayHookSduiTheme
+import com.codily.payhook.core.designsystem.theme.PayHookTheme
 import com.codily.payhook.data.sdui.BundledSduiLoader
 import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.model.EcosystemSnapshot
+import com.codily.payhook.domain.model.SystemPermissionsSnapshot
 import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.sdui.SduiBindingContext
 import com.codily.payhook.domain.sdui.SduiNode
@@ -23,14 +35,21 @@ import com.codily.payhook.features.activity.DateRangeFilter
 import com.codily.payhook.features.activity.DeviceFilterOption
 import com.codily.payhook.features.activity.TransactionListGrouper
 import com.codily.payhook.features.activity.UnifiedListItem
+import com.codily.payhook.features.devices.DevicesUiState
 import com.codily.payhook.features.home.HomeUiState
 import com.codily.payhook.features.qr.QrUiState
 import com.codily.payhook.features.sdui.SduiRenderEnvironment
 import com.codily.payhook.features.sdui.widgets.RenderDomainCompositeNode
 import com.codily.payhook.features.sdui.widgets.SduiDomainBindings
+import com.codily.payhook.features.settings.SettingsViewModel
 import com.codily.payhook.features.shell.ActivityFilterBottomSheet
+import com.codily.payhook.features.shell.BiometricModality
+import com.codily.payhook.features.shell.PayHookAppShell
 import com.codily.payhook.features.shell.SetAmountDialog
 import com.codily.payhook.features.shell.TransactionDetailBottomSheet
+import com.codily.payhook.testing.FakeEcosystemCoordinator
+import com.codily.payhook.testing.FakePreferencesRepository
+import com.codily.payhook.testing.FakeTransactionRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -269,5 +288,143 @@ class ActivityAndHomeUiTest {
         composeRule.onNodeWithText("Apply").performClick()
 
         assertEquals("500", appliedAmount)
+    }
+
+    @Test
+    fun `settings shell switches and theme selector update UI immediately on tap`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val bundle = loadBundled()
+        val prefs = FakePreferencesRepository()
+        val coordinator = FakeEcosystemCoordinator(
+            EcosystemSnapshot(isLocalLoaded = true, isOwner = true, ownerUid = "owner-1"),
+        )
+        val settingsVm = SettingsViewModel(
+            context = context,
+            coordinator = coordinator,
+            transactionRepository = FakeTransactionRepository(),
+            preferencesRepository = prefs,
+        )
+        var renderedDark = false
+
+        composeRule.setContent {
+            val settingsState by settingsVm.uiState.collectAsState()
+            PayHookSduiTheme(themeConfig = bundle.theme, themeMode = settingsState.themeMode) {
+                renderedDark = PayHookTheme.colors.isDark
+                PayHookAppShell(
+                    bundle = bundle,
+                    selectedTabId = MainActivity.TAB_SYSTEM,
+                    onSelectTab = {},
+                    homeState = HomeUiState(isLoading = false),
+                    activityState = ActivityUiState(isLoading = false),
+                    qrState = QrUiState(),
+                    devicesState = DevicesUiState(),
+                    settingsState = settingsState,
+                    permissions = SystemPermissionsSnapshot(),
+                    installedVersionCode = 1L,
+                    updateDownloadPct = null,
+                    updateErrorMessage = null,
+                    isLocked = false,
+                    biometricModality = BiometricModality.NONE,
+                    hasFaceHardware = false,
+                    activeModal = null,
+                    onOpenModal = {},
+                    onUnlockClick = {},
+                    onJumpToMissingSetup = {},
+                    onStartOrInstallUpdate = {},
+                    onSearchQueryChanged = {},
+                    onApplyActivityFilters = { _, _ -> },
+                    onTogglePreference = { key ->
+                        when (key) {
+                            "listener_enabled" -> settingsVm.setListenerPaused(!prefs.isListenerPaused())
+                            "soundbox_enabled" -> settingsVm.setSoundboxEnabled(!prefs.isSoundboxEnabled())
+                        }
+                    },
+                    onSetThemeMode = { mode -> settingsVm.setThemeMode(mode) },
+                    onOpenOnboarding = {},
+                    onOpenUrl = {},
+                    onExportTransactions = {},
+                    onClearLocalLogs = {},
+                    canDeleteTransaction = { true },
+                    onConfirmDeleteTransaction = {},
+                    onScanMerchantQr = {},
+                    onUploadMerchantQr = {},
+                    onSaveMerchantProfile = { _, _, _, _ -> },
+                    onApplySetAmount = {},
+                    onResetAmount = {},
+                    onShareQr = {},
+                    onCreatePairingInvite = { _, _, _ -> },
+                    onGeneratePairingQrBitmap = { _, _ -> },
+                    onClaimPairingToken = { _, _, _ -> },
+                    onScanPairingQr = {},
+                    onSignInOwner = { _, _, _, _ -> },
+                    onSignOutOwner = {},
+                    onDisconnectStore = {},
+                    onRenameDevice = { _, _ -> },
+                    onUpdateDeviceRole = { _, _ -> },
+                    onRevokeDevice = {},
+                    onTogglePublishEnabled = {},
+                    onClearSharedFeed = {},
+                    onPermissionAction = {},
+                    onCopyText = { _, _ -> },
+                    onSharePairingCode = {},
+                    onShowToast = {},
+                    onRequestExitApp = {},
+                )
+            }
+        }
+
+        // Index 0 is UPI payment listener; index 4 is Voice Soundbox alerts (off-screen below fold in 470dp Robolectric viewport)
+        composeRule.onAllNodes(isToggleable())[0].assertIsOn()
+        composeRule.onAllNodes(isToggleable())[0].performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isToggleable())[0].assertIsOff()
+
+        composeRule.onAllNodes(isToggleable())[4].assertIsOff()
+        composeRule.onAllNodes(isToggleable())[4].performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodes(isToggleable())[4].assertIsOn()
+
+        assertFalse(renderedDark)
+        composeRule.onNodeWithText("Dark").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertTrue(renderedDark)
+    }
+
+    @Test
+    fun `transaction feed search field accepts rapid typed input and clears cleanly`() {
+        var lastQuery = ""
+        val node = SduiNode.TransactionFeedCompositeNode(id = "feed")
+        val env = SduiRenderEnvironment(
+            bundle = loadBundled(),
+            bindingContext = SduiBindingContext(),
+        )
+
+        composeRule.setContent {
+            PayHookSduiTheme(themeConfig = env.bundle.theme, themeMode = ThemeHelper.MODE_LIGHT) {
+                RenderDomainCompositeNode(
+                    node = node,
+                    env = env,
+                    bindings = SduiDomainBindings(
+                        activityState = ActivityUiState(isLoading = false),
+                        isActivitySearchOpen = true,
+                        onSearchQueryChanged = { lastQuery = it },
+                    ),
+                )
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.onNode(hasSetTextAction()).performTextInput("p")
+        composeRule.onNode(hasSetTextAction()).performTextInput("ay")
+        composeRule.onNode(hasSetTextAction()).performTextInput("tm")
+        composeRule.waitForIdle()
+
+        assertEquals("paytm", lastQuery)
+        composeRule.onNodeWithText("paytm").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription(context.getString(R.string.action_clear)).performClick()
+        composeRule.waitForIdle()
+        assertEquals("", lastQuery)
+        composeRule.onNodeWithText("paytm").assertDoesNotExist()
     }
 }

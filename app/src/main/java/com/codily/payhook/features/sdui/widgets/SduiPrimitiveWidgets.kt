@@ -20,7 +20,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,7 +47,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -94,13 +92,12 @@ import com.codily.payhook.features.sdui.SduiRenderEnvironment
 import com.codily.payhook.features.sdui.applySduiStyle
 import com.codily.payhook.features.sdui.createAngleGradientBrush
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RenderPrimitiveSduiNode(
     node: SduiNode,
     env: SduiRenderEnvironment,
     enabled: Boolean,
-    extraModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val colors = PayHookTheme.colors
     val dims = PayHookTheme.dimensions
@@ -113,7 +110,7 @@ fun RenderPrimitiveSduiNode(
                 else -> Alignment.Start
             }
             Column(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 horizontalAlignment = hAlign,
             ) {
@@ -130,13 +127,13 @@ fun RenderPrimitiveSduiNode(
                 else -> Alignment.CenterVertically
             }
             Row(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 horizontalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
                 verticalAlignment = vAlign,
             ) {
                 for (child in node.children) {
                     val weightMod = child.style.weight?.takeIf { it > 0f }?.let { Modifier.weight(it) } ?: Modifier
-                    RenderSduiNode(child, env, extraModifier = weightMod)
+                    RenderSduiNode(child, env, modifier = weightMod)
                 }
             }
         }
@@ -148,7 +145,7 @@ fun RenderPrimitiveSduiNode(
                 else -> Alignment.CenterStart
             }
             Box(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 contentAlignment = contentAlignment,
             ) {
                 for (child in node.children) {
@@ -159,7 +156,7 @@ fun RenderPrimitiveSduiNode(
 
         is SduiNode.FlowRowNode -> {
             FlowRow(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 horizontalArrangement = Arrangement.spacedBy(node.horizontalSpacingDp.dp),
                 verticalArrangement = Arrangement.spacedBy(node.verticalSpacingDp.dp),
             ) {
@@ -200,7 +197,7 @@ fun RenderPrimitiveSduiNode(
             } ?: Modifier
             val cardModifier = Modifier
                 .fillMaxWidth()
-                .then(extraModifier)
+                .then(modifier)
                 .applyMarginOnly(node.style)
                 .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
                 .then(clickMod)
@@ -246,7 +243,7 @@ fun RenderPrimitiveSduiNode(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                    .applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
             ) {
                 Row(
                     modifier = Modifier
@@ -283,7 +280,7 @@ fun RenderPrimitiveSduiNode(
 
         is SduiNode.DividerNode -> {
             HorizontalDivider(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 thickness = node.thicknessDp.coerceAtLeast(0.5f).dp,
                 color = colors.resolve(node.color, colors.outlineVariant),
             )
@@ -310,7 +307,7 @@ fun RenderPrimitiveSduiNode(
             )
             val textColor = colors.resolve(node.color, colors.onSurface)
             val resolvedText = env.resolveText(node.text)
-            val mod = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier)
+            val mod = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
             if (node.tabularNums && (node.id == "home_hero_amount" || node.id == "tx_sheet_amount")) {
                 AnimatedCurrencyText(
                     text = resolvedText,
@@ -334,7 +331,7 @@ fun RenderPrimitiveSduiNode(
 
         is SduiNode.VectorIconNode -> {
             Box(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
             ) {
                 SduiIcon(
                     iconRef = node.icon,
@@ -350,7 +347,7 @@ fun RenderPrimitiveSduiNode(
             val dot = colors.resolve(node.dotColor, colors.statusOk)
             Row(
                 modifier = Modifier
-                    .applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier)
+                    .applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
                     .clip(RoundedCornerShape(999.dp))
                     .background(bg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -376,7 +373,7 @@ fun RenderPrimitiveSduiNode(
 
         is SduiNode.MetricStatNode -> {
             Column(
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
@@ -414,7 +411,7 @@ fun RenderPrimitiveSduiNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
-                    .applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier)
+                    .applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
                     .padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -468,7 +465,7 @@ fun RenderPrimitiveSduiNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .applyMarginOnly(node.style)
-                    .then(extraModifier)
+                    .then(modifier)
                     .let { m -> node.onClick?.let { a -> m.clickable(enabled = enabled) { env.onAction(a) } } ?: m },
                 shape = RoundedCornerShape((node.style.cornerRadiusDp ?: dims.cardCornerRadiusDp).dp),
                 colors = CardDefaults.cardColors(containerColor = bg, contentColor = fg),
@@ -553,7 +550,7 @@ fun RenderPrimitiveSduiNode(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier)
+                    .applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -587,7 +584,7 @@ fun RenderPrimitiveSduiNode(
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier)
+                .applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
             val indicator = colors.resolve(node.indicatorColor, colors.primary)
             val track = colors.resolve(node.trackColor, colors.surfaceContainer)
             if (node.indeterminate || node.progressBinding == null) {
@@ -680,7 +677,7 @@ fun RenderInteractiveSduiNode(
     node: SduiNode,
     env: SduiRenderEnvironment,
     enabled: Boolean,
-    extraModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val colors = PayHookTheme.colors
     val dims = PayHookTheme.dimensions
@@ -692,7 +689,7 @@ fun RenderInteractiveSduiNode(
             val mod = Modifier
                 .then(if (node.fullWidth) Modifier.fillMaxWidth() else Modifier)
                 .applyMarginOnly(node.style)
-                .then(extraModifier)
+                .then(modifier)
                 .heightIn(min = 44.dp)
             val handleButtonClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -774,7 +771,7 @@ fun RenderInteractiveSduiNode(
             IconButton(
                 onClick = { env.onAction(node.onClick) },
                 enabled = enabled,
-                modifier = Modifier.applySduiStyle(node.style, colors, dims, enabled, extraModifier = extraModifier),
+                modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
             ) {
                 SduiIcon(
                     iconRef = node.icon,
@@ -790,7 +787,7 @@ fun RenderInteractiveSduiNode(
             }
             if (visibleTiles.isNotEmpty()) {
                 Card(
-                    modifier = Modifier.fillMaxWidth().applyMarginOnly(node.style).then(extraModifier),
+                    modifier = Modifier.fillMaxWidth().applyMarginOnly(node.style).then(modifier),
                     shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
                     colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
                     border = BorderStroke(dims.cardStrokeWidthDp.dp, colors.outlineVariant),
@@ -842,7 +839,7 @@ fun RenderInteractiveSduiNode(
         is SduiNode.ActionTileNode -> {
             Column(
                 modifier = Modifier
-                    .applySduiStyle(node.style, colors, dims, enabled, onClick = { env.onAction(node.onClick) }, extraModifier = extraModifier)
+                    .applySduiStyle(node.style, colors, enabled, onClick = { env.onAction(node.onClick) }, extraModifier = modifier)
                     .padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -976,7 +973,7 @@ fun RenderInteractiveSduiNode(
                 modifier = Modifier
                     .fillMaxWidth()
                     .applyMarginOnly(node.style)
-                    .then(extraModifier),
+                    .then(modifier),
             )
         }
 

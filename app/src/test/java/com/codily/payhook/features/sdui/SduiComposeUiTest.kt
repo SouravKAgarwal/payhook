@@ -1,17 +1,25 @@
 package com.codily.payhook.features.sdui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.core.designsystem.theme.PayHookResolvedColors
 import com.codily.payhook.core.designsystem.theme.PayHookSduiTheme
 import com.codily.payhook.core.designsystem.theme.PayHookTheme
 import com.codily.payhook.core.designsystem.theme.SduiIcon
 import com.codily.payhook.core.designsystem.theme.SduiVectorIconCache
+import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.sdui.SduiAction
 import com.codily.payhook.domain.sdui.SduiBindingContext
 import com.codily.payhook.domain.sdui.SduiBundle
@@ -27,7 +35,11 @@ import com.codily.payhook.domain.sdui.SduiThemeConfig
 import com.codily.payhook.domain.sdui.SduiVectorGroup
 import com.codily.payhook.domain.sdui.SduiVectorIcon
 import com.codily.payhook.domain.sdui.SduiVectorPath
+import com.codily.payhook.features.home.HomeUiState
+import com.codily.payhook.features.sdui.widgets.RenderDomainCompositeNode
+import com.codily.payhook.features.sdui.widgets.SduiDomainBindings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,5 +163,60 @@ class SduiComposeUiTest {
         composeRule.onNodeWithText("Open Collect QR").performClick()
 
         assertEquals(SduiAction.NavigateTab("nav_collect"), triggeredAction)
+    }
+
+    @Test
+    fun `monogram avatar handles Int MIN_VALUE hashCode and updates accent color across theme changes`() {
+        val minHashSender = "polygenelubricants"
+        assertEquals(Int.MIN_VALUE, minHashSender.hashCode())
+
+        val tx = DisplayTransaction(
+            stableId = "tx_min_hash",
+            amount = 150.0,
+            senderName = minHashSender,
+            sourceApp = "Paytm",
+            upiRefNumber = "111222333444",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = 1_765_000_000_000L,
+            deviceName = "Main Counter",
+            deviceId = "dev-1",
+            isLocal = true,
+            amountMinor = 15_000L,
+        )
+        val bundle = SduiBundle()
+        val env = SduiRenderEnvironment(
+            bundle = bundle,
+            bindingContext = SduiBindingContext(),
+        )
+        val node = SduiNode.RecentPaymentsCompositeNode(id = "recent")
+        var themeMode by mutableStateOf(ThemeHelper.MODE_LIGHT)
+
+        composeRule.setContent {
+            PayHookSduiTheme(themeConfig = bundle.theme, themeMode = themeMode) {
+                RenderDomainCompositeNode(
+                    node = node,
+                    env = env,
+                    bindings = SduiDomainBindings(
+                        homeState = HomeUiState(isLoading = false, mergedTransactions = listOf(tx)),
+                    ),
+                )
+            }
+        }
+
+        fun readInitialColor(): Color {
+            val results = mutableListOf<TextLayoutResult>()
+            val action = composeRule.onNodeWithText("P").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+            action.action?.invoke(results)
+            return results.first().layoutInput.style.color
+        }
+
+        composeRule.onNodeWithText(minHashSender).assertIsDisplayed()
+        val lightAccent = readInitialColor()
+
+        themeMode = ThemeHelper.MODE_DARK
+        composeRule.waitForIdle()
+        val darkAccent = readInitialColor()
+
+        assertNotEquals(lightAccent, darkAccent)
     }
 }

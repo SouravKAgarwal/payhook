@@ -68,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -117,7 +118,6 @@ import com.codily.payhook.features.shell.BiometricModality
 import com.codily.payhook.features.shell.UnlockMode
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlin.math.abs
 
 data class OnboardingUiState(
     val stepIndex: Int = 1,
@@ -137,6 +137,7 @@ data class OnboardingUiState(
 data class SduiDomainBindings(
     val homeState: HomeUiState = HomeUiState(),
     val activityState: ActivityUiState = ActivityUiState(),
+    val searchQuery: String = activityState.searchQuery,
     val qrState: QrUiState = QrUiState(),
     val devicesState: DevicesUiState = DevicesUiState(),
     val permissions: SystemPermissionsSnapshot = SystemPermissionsSnapshot(),
@@ -307,7 +308,7 @@ private fun MonogramAvatar(sender: String) {
             .joinToString("") { part -> part.first().uppercase() }
             .ifEmpty { "UP" }
     }
-    val accent = remember(sender) {
+    val accent = remember(sender, isDark) {
         val accents = if (isDark) {
             listOf(
                 Color(0xFF34D399),
@@ -325,7 +326,7 @@ private fun MonogramAvatar(sender: String) {
                 Color(0xFF0E7490),
             )
         }
-        accents[abs(sender.hashCode()) % accents.size]
+        accents[(sender.hashCode() and 0x7FFFFFFF) % accents.size]
     }
     Box(
         modifier = Modifier
@@ -416,8 +417,20 @@ private fun TransactionFeedComposite(
 ) {
     val colors = PayHookTheme.colors
     val dims = PayHookTheme.dimensions
+    val focusManager = LocalFocusManager.current
     val state = bindings.activityState
     val searchOpen = bindings.isActivitySearchOpen
+    var localQuery by rememberSaveable { mutableStateOf(bindings.searchQuery) }
+    LaunchedEffect(searchOpen) {
+        if (!searchOpen && localQuery.isNotEmpty()) {
+            localQuery = ""
+        }
+    }
+    LaunchedEffect(bindings.searchQuery) {
+        if (bindings.searchQuery != localQuery && (localQuery.isEmpty() || bindings.searchQuery.isEmpty())) {
+            localQuery = bindings.searchQuery
+        }
+    }
 
     val summarySubtitle = when {
         state.hasActiveFilters -> pluralStringResource(
@@ -493,6 +506,7 @@ private fun TransactionFeedComposite(
                         onClick = {
                             if (searchOpen) {
                                 bindings.onActivitySearchOpenChange(false)
+                                localQuery = ""
                                 bindings.onSearchQueryChanged("")
                             } else {
                                 bindings.onActivitySearchOpenChange(true)
@@ -520,10 +534,15 @@ private fun TransactionFeedComposite(
                 exit = shrinkVertically(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(150)),
             ) {
                 OutlinedTextField(
-                    value = state.searchQuery,
-                    onValueChange = bindings.onSearchQueryChanged,
+                    value = localQuery,
+                    onValueChange = { next ->
+                        localQuery = next
+                        bindings.onSearchQueryChanged(next)
+                    },
                     placeholder = { Text(env.resolveText(node.searchPlaceholder)) },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                     leadingIcon = {
                         SduiIcon(
                             iconRef = node.searchIcon ?: SduiIconRef(iconId = "ic_search", sizeDp = 18f),
@@ -532,8 +551,13 @@ private fun TransactionFeedComposite(
                         )
                     },
                     trailingIcon = {
-                        if (state.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { bindings.onSearchQueryChanged("") }) {
+                        if (localQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    localQuery = ""
+                                    bindings.onSearchQueryChanged("")
+                                },
+                            ) {
                                 SduiIcon(
                                     iconRef = node.clearIcon ?: SduiIconRef(iconId = "ic_delete", sizeDp = 18f),
                                     bundleIcons = env.bundle.icons,

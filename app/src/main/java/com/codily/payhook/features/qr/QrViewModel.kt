@@ -375,19 +375,28 @@ class QrViewModel @Inject constructor(
                     updatedByDeviceName = snap.myDeviceName,
                     updatedAt = System.currentTimeMillis(),
                 )
-                val pubResult = sharedQrRepository.publishSharedQr(record)
-                val nowSynced = if (pubResult.isSuccess) {
-                    lastPublishedSignature = sig
-                    record.updatedAt
-                } else {
-                    syncStateFlow.value.lastSyncedAt
-                }
-                syncStateFlow.value = QrSyncState(isSyncing = false, lastSyncedAt = nowSynced)
-                _uiState.update { current ->
-                    if (current.upiUri == built.uri) {
-                        current.copy(isSyncingToDevices = false, sharedToDevicesAt = nowSynced)
+                try {
+                    val pubResult = sharedQrRepository.publishSharedQr(record)
+                    val nowSynced = if (pubResult.isSuccess) {
+                        lastPublishedSignature = sig
+                        record.updatedAt
                     } else {
-                        current
+                        syncStateFlow.value.lastSyncedAt
+                    }
+                    syncStateFlow.value = QrSyncState(isSyncing = false, lastSyncedAt = nowSynced)
+                    _uiState.update { current ->
+                        if (current.upiUri == built.uri) {
+                            current.copy(isSyncingToDevices = false, sharedToDevicesAt = nowSynced)
+                        } else {
+                            current
+                        }
+                    }
+                } finally {
+                    if (syncStateFlow.value.isSyncing) {
+                        syncStateFlow.value = syncStateFlow.value.copy(isSyncing = false)
+                        _uiState.update { current ->
+                            if (current.isSyncingToDevices) current.copy(isSyncingToDevices = false) else current
+                        }
                     }
                 }
             }

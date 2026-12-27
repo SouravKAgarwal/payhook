@@ -102,6 +102,7 @@ android {
     packaging {
         jniLibs {
             keepDebugSymbols += "**/libdatastore_shared_counter.so"
+            keepDebugSymbols += "**/libandroidx.graphics.path.so"
         }
     }
 
@@ -110,7 +111,10 @@ android {
             isIncludeAndroidResources = true
             all {
                 if (Runtime.version().feature() >= 24) {
-                    it.jvmArgs("--enable-native-access=ALL-UNNAMED")
+                    it.jvmArgs(
+                        "--enable-native-access=ALL-UNNAMED",
+                        "--sun-misc-unsafe-memory-access=allow",
+                    )
                 }
             }
         }

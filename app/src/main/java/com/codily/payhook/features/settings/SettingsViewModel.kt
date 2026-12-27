@@ -12,7 +12,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -48,13 +49,16 @@ class SettingsViewModel @Inject constructor(
 
     private val cachedVersionLabel: String by lazy { resolveVersionLabel() }
 
-    val uiState: StateFlow<SettingsUiState> = coordinator.snapshot
-        .map(::buildUiState)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = buildUiState(coordinator.snapshot.value),
-        )
+    val uiState: StateFlow<SettingsUiState> = combine(
+        coordinator.snapshot,
+        preferencesRepository.preferencesChangedFlow.onStart { emit(Unit) },
+    ) { snap, _ ->
+        buildUiState(snap)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = buildUiState(coordinator.snapshot.value),
+    )
 
     private fun buildUiState(snap: EcosystemSnapshot): SettingsUiState {
         return SettingsUiState(
@@ -63,7 +67,7 @@ class SettingsViewModel @Inject constructor(
             notifGranted = snap.permissions.notifGranted,
             smsGranted = snap.permissions.smsGranted,
             batteryIgnored = snap.permissions.batteryIgnored,
-            isListenerEnabled = !snap.isListenerPaused,
+            isListenerEnabled = !preferencesRepository.isListenerPaused(),
             smsAntiSpoof = preferencesRepository.isSmsAntiSpoofEnabled(),
             bankSmsEnabled = preferencesRepository.isBankSmsEnabled(),
             paymentAlertsEnabled = preferencesRepository.isPaymentAlertsEnabled(),

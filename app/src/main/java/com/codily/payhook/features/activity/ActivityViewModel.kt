@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
@@ -110,6 +111,7 @@ class ActivityViewModel @Inject constructor(
     private val dateRangeFilterFlow = MutableStateFlow(DateRangeFilter.ALL)
     private val deviceFilterFlow = MutableStateFlow<DeviceFilterOption?>(null)
     private val searchQueryFlow = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = searchQueryFlow.asStateFlow()
 
     private val debouncedSearchFlow: Flow<String> = searchQueryFlow.debounce(250.milliseconds)
 
@@ -297,6 +299,22 @@ class ActivityViewModel @Inject constructor(
             }
         }
         return keys.toList()
+    }
+
+    fun canDeleteTransaction(tx: DisplayTransaction): Boolean {
+        val snap = coordinator.snapshot.value
+        if (snap.isOwner) return true
+        val local = tx.localRecord ?: return false
+        if (tx.sharedItem != null) return false
+        val localKey = local.firebaseKey?.trim().orEmpty()
+        val derivedKey = sharedTransactionRepository.buildTransactionKey(local)
+        val localUtr = (local.upiRefNumber ?: tx.upiRefNumber)?.trim().orEmpty()
+        val existsRemotely = snap.sharedTransactions.any { remote ->
+            (localKey.isNotEmpty() && remote.key == localKey) ||
+                remote.key == derivedKey ||
+                (localUtr.isNotEmpty() && remote.upiRefNumber.orEmpty().trim().equals(localUtr, ignoreCase = true))
+        }
+        return !existsRemotely
     }
 
     fun buildExportRecords(): List<TransactionRecord> {

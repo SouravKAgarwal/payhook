@@ -37,7 +37,6 @@ import com.codily.payhook.domain.sdui.SduiAction
 import com.codily.payhook.domain.sdui.SduiBindingContext
 import com.codily.payhook.domain.sdui.SduiBundle
 import com.codily.payhook.domain.sdui.SduiConditionEvaluator
-import com.codily.payhook.domain.sdui.SduiDimensionTokens
 import com.codily.payhook.domain.sdui.SduiGradient
 import com.codily.payhook.domain.sdui.SduiModifierStyle
 import com.codily.payhook.domain.sdui.SduiNode
@@ -118,11 +117,10 @@ fun SduiScreenView(
 fun RenderSduiNode(
     node: SduiNode,
     env: SduiRenderEnvironment,
-    extraModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
 ) {
     if (!env.isNodeVisible(node)) return
     val colors = PayHookTheme.colors
-    val dims = PayHookTheme.dimensions
     val enabled = env.isNodeEnabled(node)
     val contentColor = colors.resolve(node.style.contentColor, LocalContentColor.current)
 
@@ -138,9 +136,8 @@ fun RenderSduiNode(
                 val baseModifier = Modifier.applySduiStyle(
                     style = node.style,
                     colors = colors,
-                    dimensions = dims,
                     enabled = enabled,
-                    extraModifier = extraModifier,
+                    extraModifier = modifier,
                 )
                 env.onCompositeRender(node, env, baseModifier)
             }
@@ -158,7 +155,7 @@ fun RenderSduiNode(
                     node = node,
                     env = env,
                     enabled = enabled,
-                    extraModifier = extraModifier,
+                    modifier = modifier,
                 )
             }
             else -> {
@@ -166,7 +163,7 @@ fun RenderSduiNode(
                     node = node,
                     env = env,
                     enabled = enabled,
-                    extraModifier = extraModifier,
+                    modifier = modifier,
                 )
             }
         }
@@ -176,7 +173,6 @@ fun RenderSduiNode(
 fun Modifier.applySduiStyle(
     style: SduiModifierStyle,
     colors: PayHookResolvedColors,
-    dimensions: SduiDimensionTokens,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     extraModifier: Modifier = Modifier,

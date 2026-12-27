@@ -6,7 +6,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
 import android.provider.Settings
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -254,5 +254,28 @@ class KeepAliveServiceTest {
         return generateSequence { shadowApp.nextStoppedService }
             .filter { it.component?.className == KeepAliveService::class.java.name }
             .toList()
+    }
+
+    @Test
+    fun `getDeviceId returns single consistent id across concurrent callers on cold start`() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        val store = SecurePreferencesStore(app)
+        val threads = 8
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(threads)
+        val startLatch = java.util.concurrent.CountDownLatch(1)
+        try {
+            val futures = (0 until threads).map {
+                pool.submit<String> {
+                    startLatch.await()
+                    store.getDeviceId()
+                }
+            }
+            startLatch.countDown()
+            val ids = futures.map { it.get() }.toSet()
+            assertEquals(1, ids.size)
+            assertTrue(ids.single().startsWith("DEV-"))
+        } finally {
+            pool.shutdownNow()
+        }
     }
 }

@@ -1,69 +1,30 @@
 <resources>
     <string name="app_name">PayHook</string>
 
-    <!-- Bottom Navigation (5-Tab Shared Shell) -->
-    <string name="nav_home">Home</string>
-    <string name="nav_transactions">Activity</string>
-    <string name="nav_collect">Collect</string>
-    <string name="nav_devices">Devices</string>
-    <string name="nav_system">Settings</string>
-
     <!-- Top Bar & Status -->
     <string name="setup_banner_title">Enable notification access to capture payments</string>
     <string name="setup_banner_action">Allow</string>
 
     <!-- Onboarding -->
     <string name="onboarding_step_fmt">Step %1$d of %2$d</string>
-    <string name="onboarding_role_title">Welcome to PayHook</string>
-    <string name="onboarding_role_subtitle">Choose how this phone will be used in your store setup.</string>
-    <string name="onboarding_admin_title">Admin</string>
-    <string name="onboarding_admin_desc">Main phone — collect UPI QR payments, capture payment alerts, and manage paired devices.</string>
-    <string name="onboarding_team_title">Team</string>
-    <string name="onboarding_team_desc">Counter or staff phone — connect to an Admin store using a pairing code or QR.</string>
-    <string name="onboarding_standalone_btn">Use standalone (this phone only)</string>
 
-    <string name="onboarding_admin_auth_title">Admin account</string>
-    <string name="onboarding_admin_auth_subtitle">Create a new store account or sign in to sync your devices.</string>
     <string name="onboarding_mode_register">Create account</string>
     <string name="onboarding_mode_signin">Sign in</string>
     <string name="onboarding_device_name_label">This device name</string>
-    <string name="onboarding_continue">Continue</string>
 
-    <string name="onboarding_team_pair_title">Connect to Admin store</string>
-    <string name="onboarding_team_pair_subtitle">Scan the pairing QR code or paste the pairing code from the Admin phone.</string>
     <string name="onboarding_pair_digits_hint">Pairing code (scan QR or paste)</string>
     <string name="onboarding_pair_device_optional_hint">Device name (optional, e.g. Counter 1)</string>
     <string name="onboarding_connect_btn">Connect to store</string>
     <string name="onboarding_scan_qr_btn">Scan pairing QR</string>
 
-    <string name="onboarding_perms_title">Enable capture permissions</string>
-    <string name="onboarding_perms_subtitle">Allow access so PayHook can capture incoming UPI notifications and optional bank SMS UTRs. PayHook records alert data and does not independently verify bank settlement.</string>
     <string name="onboarding_perms_required_note">Notification access is required to detect incoming payments.</string>
-    <string name="onboarding_finish_btn">Go to Dashboard</string>
     <string name="onboarding_skip_for_now">Finish later</string>
 
     <!-- Home Tab -->
-    <string name="home_collection_label">Today\'s payments</string>
     <string name="home_last_payment_fmt">Last payment · %1$s</string>
     <string name="home_no_payments_today">No payments today</string>
-    <string name="home_view_all">View all</string>
-    <string name="home_quick_access">Quick actions</string>
-    <string name="home_qa_collect">My QR</string>
-    <string name="home_qa_pair_device">Devices</string>
-    <string name="home_recent_payments">Recent payments</string>
-    <string name="home_see_all">See all</string>
-    <string name="home_recent_empty">Incoming payments will appear here</string>
     <string name="home_amount_credit_fmt">+₹%1$s</string>
     <string name="home_offline_mode">Offline — showing cached data</string>
-
-    <string name="sheet_label_source">Source app</string>
-    <string name="sheet_non_settlement_note">Captured from payment alerts — verify final credit in your bank or UPI app.</string>
-
-    <string name="settings_appearance_title">Appearance</string>
-    <string name="appearance_system">System</string>
-    <string name="appearance_light">Light</string>
-    <string name="appearance_dark">Dark</string>
-    <string name="settings_app_version_fmt">Version v%1$s</string>
 
     <!-- Transactions Tab -->
     <plurals name="summary_payments_count">
@@ -87,73 +48,31 @@
 
     <string name="action_clear">Clear history</string>
 
-    <string name="empty_title">No transactions yet</string>
-    <string name="empty_logs">Incoming payments captured by your devices will appear here automatically.</string>
-    <string name="empty_filtered_title">No matching transactions</string>
-    <string name="empty_filtered_logs">Try clearing your search query or switching the active filter.</string>
     <string name="tx_subtitle_fmt">%1$s · %2$s</string>
     <string name="tx_utr_fmt">UTR %1$s</string>
-    <string name="tx_utr_pending">UTR pending</string>
     <string name="tx_amount_fmt">₹%1$s</string>
-    <string name="tx_status_captured">Captured</string>
-    <string name="tx_status_enriched">Enriched</string>
-    <string name="tx_status_synced">Synced</string>
     <string name="tx_status_unmatched">Needs review</string>
 
-    <!-- Settings Tab -->
-    <string name="settings_page_title">Settings</string>
-    <string name="settings_page_subtitle">Manage your merchant UPI profile, alerts, and security.</string>
-
     <!-- Settings Permissions & Toggles -->
-    <string name="system_health_title">Permissions needed</string>
     <string name="perm_notif_title">Notification access</string>
     <string name="perm_notif_desc">Reads incoming payment notifications automatically.</string>
     <string name="perm_sms_title">SMS UTR merge</string>
     <string name="perm_sms_desc">Extracts 12-digit UTRs from bank credit SMS.</string>
     <string name="perm_battery_title">Background power</string>
     <string name="perm_battery_desc">Prevents Android from pausing the capture service.</string>
-    <string name="perm_status_ok">Active</string>
     <string name="btn_grant">Grant</string>
     <string name="btn_fix">Fix</string>
 
-    <string name="settings_alerts_security_title">Alerts &amp; security</string>
-    <string name="source_upi_title">UPI app alerts</string>
-    <string name="source_upi_desc">GPay, PhonePe, Paytm &amp; BHIM</string>
-    <string name="source_sms_title">Bank SMS alerts</string>
-    <string name="source_sms_desc">Backup when app alerts delay</string>
-    <string name="pref_sms_antispoof">Block personal SMS numbers</string>
-    <string name="pref_sms_antispoof_desc">Ignore texts from regular mobile numbers</string>
-    <string name="pref_payment_alerts">Latest payment notifications</string>
-    <string name="pref_payment_alerts_desc">Show a notification when a new payment arrives</string>
-    <string name="pref_soundbox_tts">Voice payment alert (Soundbox)</string>
-    <string name="pref_soundbox_tts_desc">Speak incoming payment amount and sender aloud</string>
-    <string name="pref_biometric_lock">Biometric lock</string>
-    <string name="pref_biometric_lock_desc">Require fingerprint, face, or PIN</string>
-
-    <string name="system_data_title">Setup &amp; data</string>
-    <string name="settings_permissions_title">Capture permissions</string>
-    <string name="settings_permissions_desc">Notification access, SMS UTR &amp; battery settings</string>
     <string name="settings_permissions_dialog_title">Capture permissions</string>
-    <string name="data_setup_wizard_title">Device mode &amp; setup</string>
-    <string name="data_setup_wizard_desc">Switch between Main phone, Counter phone, or Single phone</string>
-    <string name="data_export_title">Export payment history</string>
-    <string name="data_export_desc">Download payment history as CSV or JSON</string>
-    <string name="data_clear_title">Clear transaction history</string>
-    <string name="data_clear_desc">Delete all stored payment logs from this device</string>
 
     <!-- Connected Devices Screen -->
-    <string name="connected_devices_title">Connected devices</string>
-    <string name="btn_pair_device">Invite device</string>
     <string name="btn_join_device">Join store</string>
     <plurals name="devices_added_count">
         <item quantity="one">1 device added</item>
         <item quantity="other">%1$d devices added</item>
     </plurals>
     <string name="devices_paired_store">Connected to your store</string>
-    <string name="authorized_devices_title">Authorized devices</string>
-    <string name="device_this_device_title">This device</string>
     <string name="badge_pending_pair">Pending</string>
-    <string name="devices_none_other">No other devices yet. Tap Invite device to add one.</string>
     <string name="device_last_active_just_now">Last active just now</string>
     <string name="device_last_active_minutes_fmt">Last active %1$d min ago</string>
     <string name="device_last_active_hours_fmt">Last active %1$d hr ago</string>
@@ -168,13 +87,11 @@
     <string name="device_change_access">Change access</string>
     <string name="dialog_change_role_title">Device access</string>
     <string name="btn_copy_code">Copy</string>
-    <string name="btn_copied_code">Copied</string>
     <string name="btn_save">Save</string>
     <string name="pairing_new_device_title">Invite a device</string>
     <string name="pairing_sheet_owner_subtitle">Let another phone view or capture store payments</string>
     <string name="pairing_device_name_hint">Device name</string>
     <string name="pairing_device_name_helper">e.g. Counter 2, Cashier Phone</string>
-    <string name="pairing_choose_role_label">What should this device do?</string>
     <string name="pairing_role_relay_desc">Captures &amp; shares UPI alerts</string>
     <string name="pairing_role_viewer_desc">Checks live payment history</string>
     <string name="pairing_generate_btn">Create invite QR &amp; code</string>
@@ -182,46 +99,30 @@
     <string name="pairing_ready_for_fmt">Invite ready for %1$s</string>
     <string name="pairing_code_expires">Expires in 5 minutes</string>
     <string name="pairing_qr_scan_instruction">Open PayHook → Devices → Join store on the other phone</string>
-    <string name="pairing_code_label">ONE-TIME INVITE CODE</string>
     <string name="pairing_create_another">Invite another device</string>
     <string name="pairing_join_title">Connect to store</string>
     <string name="pairing_sheet_join_subtitle">Scan a store invite or sign in as Admin</string>
     <string name="pairing_tab_join">Join a store</string>
     <string name="pairing_tab_admin">Admin sign in</string>
-    <string name="pairing_scan_qr_cta">Scan store QR code</string>
-    <string name="pairing_or_enter_code">or enter code manually</string>
-    <string name="pairing_code_digits_hint">Invite code</string>
     <string name="pairing_join_device_name_hint">This phone\'s name (optional)</string>
-    <string name="pairing_join_btn">Join store</string>
     <string name="rename_device_title">Rename device</string>
     <string name="rename_device_hint">Friendly device name</string>
     <string name="dialog_remove_device_title">Revoke Device Access</string>
     <string name="dialog_remove_device_message">Revoke %1$s? It will immediately lose ecosystem access and stop syncing new transactions. Previously captured history remains preserved.</string>
-    <string name="shared_settings_title">Connected devices</string>
     <plurals name="settings_devices_synced">
         <item quantity="one">1 device added</item>
         <item quantity="other">%1$d devices added</item>
     </plurals>
-    <string name="shared_owner_signed_out">Account not connected</string>
-    <string name="shared_owner_signed_out_desc">Sign in to add devices or connect to a store.</string>
     <string name="shared_owner_connected">Account connected</string>
     <string name="shared_owner_signed_in_desc">Your devices are sharing payment updates.</string>
     <string name="shared_team_paired_title">Store connected</string>
     <string name="shared_team_paired_desc">This device is connected to your store.</string>
-    <string name="btn_owner_connect">Sign in</string>
     <string name="btn_owner_sign_out">Sign out</string>
     <string name="btn_disconnect_store">Disconnect store</string>
     <string name="dialog_disconnect_store_title">Disconnect from Store</string>
     <string name="dialog_disconnect_store_message">Leave this Admin store ecosystem? You can pair again or switch to Admin/standalone afterward.</string>
-    <string name="pref_shared_publish">Auto-publish my transactions</string>
-    <string name="pref_shared_publish_desc">Send captured transactions to the shared payment feed.</string>
-    <string name="shared_clear_title">Clear shared history</string>
-    <string name="shared_clear_desc">Remove synced payments from all connected devices.</string>
     <string name="hint_owner_email">Admin email</string>
     <string name="hint_owner_password">Password (min 6 chars)</string>
-    <string name="dialog_owner_signin_message">Sign in with your Admin account to invite devices and sync store history.</string>
-    <string name="btn_register_new">Create account</string>
-    <string name="btn_sign_in">Sign in</string>
     <string name="dialog_owner_signout_title">Sign Out of Admin Account</string>
     <string name="dialog_owner_signout_message">Stop auto-publishing from this device and switch out of Admin mode?</string>
     <string name="dialog_clear_shared_title">Clear Shared History</string>
@@ -229,10 +130,6 @@
     <string name="btn_clear_confirm">Clear</string>
 
     <!-- Transaction Bottom Sheet -->
-    <string name="sheet_label_sender">Paid by</string>
-    <string name="sheet_label_utr">UPI Ref (UTR)</string>
-    <string name="sheet_label_device">Received on</string>
-    <string name="btn_delete_transaction">Delete transaction</string>
     <string name="btn_delete_confirm">Delete</string>
     <string name="btn_close">Close</string>
     <string name="dialog_delete_tx_title">Delete Transaction</string>
@@ -242,12 +139,7 @@
     <!-- Lock Screen -->
     <string name="lock_title">Unlock PayHook</string>
     <string name="lock_subtitle">Unlock to view payments</string>
-    <string name="btn_unlock">Unlock with fingerprint</string>
-    <string name="btn_unlock_face">Unlock with face</string>
-    <string name="btn_unlock_biometric">Unlock with face or fingerprint</string>
     <string name="btn_unlock_pin">Use phone PIN</string>
-    <string name="lock_footer_note">App lock keeps your payment history private</string>
-    <string name="lock_footer_face_unavailable_note">Face unlock on this device is lock-screen only — use fingerprint or PIN</string>
 
     <!-- Foreground Service & Payment Alert Notifications -->
     <string name="notif_channel_name">PayHook Background Service</string>
@@ -264,34 +156,9 @@
 
     <!-- Content Descriptions -->
     <string name="cd_app_logo">PayHook logo</string>
-    <string name="cd_status_indicator">Service status indicator</string>
     <string name="cd_back">Back</string>
-    <string name="cd_notif_permission">Notification access status</string>
-    <string name="cd_sms_permission">SMS UTR access status</string>
-    <string name="cd_battery_status">Battery optimization status</string>
-    <string name="cd_copy_utr">Copy UTR</string>
-    <string name="cd_dismiss_update">Dismiss update</string>
     <string name="cd_pairing_qr">Store pairing QR code</string>
-    <string name="cd_recent_payment">Recent payment</string>
-    <string name="cd_device_icon">Device</string>
     <string name="cd_filter_transactions">Filter transactions</string>
-
-    <!-- Additional accessibility strings -->
-    <string name="cd_pair_device">Pair new device</string>
-
-    <!-- Quick access descriptions -->
-    <string name="qa_payments_desc">View all payments</string>
-    <string name="qa_collect_desc">Open UPI QR code generator</string>
-    <string name="qa_devices_desc">Manage connected devices</string>
-
-    <!-- Switch descriptions -->
-    <string name="switch_biometric_desc">Biometric lock for app access</string>
-    <string name="switch_listener_desc">Payment listener on/off</string>
-    <string name="switch_bank_sms_desc">Bank SMS parsing on/off</string>
-    <string name="switch_anti_spoof_desc">SMS anti-spoof on/off</string>
-    <string name="switch_payment_alerts_desc">Payment notifications on/off</string>
-    <string name="switch_soundbox_desc">SoundBox TTS on/off</string>
-    <string name="switch_shared_publish_desc">Publish to shared feed on/off</string>
 
     <!-- In-App Updates -->
     <string name="update_available_fmt">Update available · v%1$s</string>
@@ -307,12 +174,6 @@
     <string name="update_allow_install_toast">Enable \"Allow from this source\" for PayHook to install updates</string>
 
     <!-- UPI QR Collect Screen -->
-    <string name="collect_header_title">Collect payment</string>
-    <string name="collect_header_subtitle">Show this QR code for any UPI app to scan and pay</string>
-    <string name="btn_edit_profile">Edit</string>
-    <string name="collect_setup_title">Set up your UPI profile</string>
-    <string name="collect_setup_desc">Add your UPI ID and name, or import an existing QR code.</string>
-    <string name="collect_setup_btn">Enter UPI details</string>
     <string name="collect_scan_qr_btn">Scan QR</string>
     <string name="collect_upload_qr_btn">Upload QR</string>
     <string name="collect_edit_profile_dialog_title">Business UPI details</string>
@@ -329,7 +190,6 @@
     <string name="qr_dialog_scan_hint">Scan to pay with any UPI app</string>
     <string name="collect_qr_empty_hint">Enter your UPI details or scan an existing QR code to start collecting.</string>
     <string name="collect_qr_configure_prompt">Add UPI details to preview your QR</string>
-    <string name="collect_set_amount_btn">Set amount</string>
     <string name="collect_amount_btn_fmt">₹%1$s</string>
     <string name="collect_set_amount_dialog_title">Set payment amount</string>
     <string name="collect_set_amount_hint">Amount</string>
@@ -339,18 +199,13 @@
     <string name="amt_preset_200">₹200</string>
     <string name="amt_preset_500">₹500</string>
     <string name="amt_preset_1000">₹1,000</string>
-    <string name="collect_share_qr">Share QR</string>
-    <string name="collect_disclaimer">Payment capture relies on incoming UPI alerts and bank SMS.</string>
 
     <!-- Phase 7 Navigation, Dashboard, Filters & Settings -->
     <string name="cd_open_qr">Open My UPI QR</string>
-    <string name="home_greeting_evening">Good evening!</string>
     <string name="home_greeting_morning_base">Good morning</string>
     <string name="home_greeting_afternoon_base">Good afternoon</string>
     <string name="home_greeting_evening_base">Good evening</string>
     <string name="home_greeting_named_fmt">%1$s, %2$s</string>
-    <string name="home_qa_export">Export</string>
-    <string name="qa_export_desc">Export transactions CSV or JSON</string>
 
     <string name="filter_sheet_title">Filter transactions</string>
     <string name="filter_section_date">Date</string>
@@ -362,14 +217,4 @@
     <string name="filter_device_all">All devices</string>
     <string name="filter_apply">Apply filters</string>
 
-    <string name="sheet_label_capture_status">Detected via</string>
-    <string name="sheet_label_sync_status">Cloud backup</string>
-    <string name="tx_capture_captured">UPI notification</string>
-    <string name="tx_capture_enriched">Notification + Bank SMS</string>
-    <string name="tx_capture_unmatched">Needs review</string>
-    <string name="tx_capture_ignored">Ignored</string>
-    <string name="tx_sync_synced">Backed up</string>
-    <string name="tx_sync_pending">Waiting to sync</string>
-    <string name="tx_sync_local">On this phone</string>
-    <string name="tx_sync_failed">Sync failed</string>
 </resources>

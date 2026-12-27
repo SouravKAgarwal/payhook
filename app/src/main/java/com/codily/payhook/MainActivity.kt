@@ -39,7 +39,6 @@ import com.codily.payhook.core.sharing.TransactionLogExporter
 import com.codily.payhook.di.IoDispatcher
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.AppUpdateInfo
-import com.codily.payhook.domain.model.DisplayTransaction
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
 import com.codily.payhook.domain.pairing.PairingTokenCodec
 import com.codily.payhook.domain.preferences.PreferencesRepository
@@ -277,6 +276,7 @@ class MainActivity : FragmentActivity() {
             val sduiBundle by sduiRepository.activeBundle.collectAsStateWithLifecycle()
             val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
             val activityState by activityViewModel.uiState.collectAsStateWithLifecycle()
+            val activitySearchQuery by activityViewModel.searchQuery.collectAsStateWithLifecycle()
             val qrState by qrViewModel.uiState.collectAsStateWithLifecycle()
             val devicesState by devicesViewModel.uiState.collectAsStateWithLifecycle()
             val settingsState by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -332,6 +332,7 @@ class MainActivity : FragmentActivity() {
                     onSelectTab = { selectedTabId = it },
                     homeState = homeState,
                     activityState = activityState,
+                    activitySearchQuery = activitySearchQuery,
                     qrState = qrState,
                     devicesState = devicesState,
                     settingsState = settingsState,
@@ -355,7 +356,7 @@ class MainActivity : FragmentActivity() {
                     onSearchQueryChanged = { query -> activityViewModel.setSearchQuery(query) },
                     onApplyActivityFilters = { range, dev -> activityViewModel.applyFilters(range, dev) },
                     onLoadMoreTransactions = { activityViewModel.loadMoreTransactions() },
-                    onTogglePreference = { prefKey -> handlePreferenceToggle(prefKey, settingsState) },
+                    onTogglePreference = ::handlePreferenceToggle,
                     onSetThemeMode = { mode -> settingsViewModel.setThemeMode(mode) },
                     onOpenOnboarding = {
                         startActivity(
@@ -377,10 +378,7 @@ class MainActivity : FragmentActivity() {
                             Toast.makeText(this@MainActivity, "Cleared", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    canDeleteTransaction = { tx ->
-                        val keys = activityViewModel.findMatchingRemoteKeys(tx)
-                        activityState.isOwner || ((tx.localRecord != null) && keys.isEmpty())
-                    },
+                    canDeleteTransaction = activityViewModel::canDeleteTransaction,
                     onConfirmDeleteTransaction = { tx ->
                         val matchingRemoteKeys = activityViewModel.findMatchingRemoteKeys(tx)
                         transactionDetailViewModel.delete(
@@ -591,17 +589,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun handlePreferenceToggle(
-        prefKey: String,
-        state: com.codily.payhook.features.settings.SettingsUiState,
-    ) {
+    private fun handlePreferenceToggle(prefKey: String) {
         when (prefKey) {
             "listener_enabled" -> {
                 if (!PermissionHelper.isNotificationAccessGranted(this)) {
                     lockHelper.suppressNextBackgroundLock = true
                     PermissionHelper.openNotificationListenerSettings(this)
                 } else {
-                    val nextEnabled = !state.isListenerEnabled
+                    val nextEnabled = preferencesRepository.isListenerPaused()
                     settingsViewModel.setListenerPaused(paused = !nextEnabled)
                     Toast.makeText(
                         this,
@@ -610,12 +605,12 @@ class MainActivity : FragmentActivity() {
                     ).show()
                 }
             }
-            "bank_sms_enabled" -> settingsViewModel.setBankSmsEnabled(!state.bankSmsEnabled)
-            "sms_anti_spoof" -> settingsViewModel.setSmsAntiSpoofEnabled(!state.smsAntiSpoof)
-            "payment_alerts" -> settingsViewModel.setPaymentAlertsEnabled(!state.paymentAlertsEnabled)
-            "soundbox_enabled" -> settingsViewModel.setSoundboxEnabled(!state.soundboxEnabled)
+            "bank_sms_enabled" -> settingsViewModel.setBankSmsEnabled(!preferencesRepository.isBankSmsEnabled())
+            "sms_anti_spoof" -> settingsViewModel.setSmsAntiSpoofEnabled(!preferencesRepository.isSmsAntiSpoofEnabled())
+            "payment_alerts" -> settingsViewModel.setPaymentAlertsEnabled(!preferencesRepository.isPaymentAlertsEnabled())
+            "soundbox_enabled" -> settingsViewModel.setSoundboxEnabled(!preferencesRepository.isSoundboxEnabled())
             "biometric_lock" -> {
-                val next = !state.biometricLock
+                val next = !preferencesRepository.isBiometricLockEnabled()
                 if (next && !lockHelper.canDeviceAuthenticate()) {
                     Toast.makeText(this, "Set up a device screen lock (PIN/Biometric) first", Toast.LENGTH_LONG).show()
                 } else {

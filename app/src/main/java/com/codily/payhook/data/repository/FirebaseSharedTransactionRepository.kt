@@ -27,10 +27,10 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retryWhen
-import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.SocketTimeoutException
@@ -450,27 +450,30 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         return result ?: Result.failure(SocketTimeoutException("Timed out loading older transactions"))
     }
 
-    private fun projectListFromEvents(events: Flow<RemoteFeedEvent>): Flow<List<SharedTransactionItem>> {
-        val state = LinkedHashMap<String, SharedTransactionItem>()
-        return events.runningFold(emptyList<SharedTransactionItem>()) { _, event ->
-            when (event) {
-                is RemoteFeedEvent.SnapshotLoaded -> {
-                    state.clear()
-                    for (item in event.items) {
-                        state[item.key] = item
+    internal fun projectListFromEvents(events: Flow<RemoteFeedEvent>): Flow<List<SharedTransactionItem>> {
+        return flow {
+            val state = LinkedHashMap<String, SharedTransactionItem>()
+            emit(emptyList())
+            events.collect { event ->
+                when (event) {
+                    is RemoteFeedEvent.SnapshotLoaded -> {
+                        state.clear()
+                        for (item in event.items) {
+                            state[item.key] = item
+                        }
+                    }
+                    is RemoteFeedEvent.Added -> {
+                        state[event.item.key] = event.item
+                    }
+                    is RemoteFeedEvent.Changed -> {
+                        state[event.item.key] = event.item
+                    }
+                    is RemoteFeedEvent.Removed -> {
+                        state.remove(event.key)
                     }
                 }
-                is RemoteFeedEvent.Added -> {
-                    state[event.item.key] = event.item
-                }
-                is RemoteFeedEvent.Changed -> {
-                    state[event.item.key] = event.item
-                }
-                is RemoteFeedEvent.Removed -> {
-                    state.remove(event.key)
-                }
+                emit(state.values.sortedByDescending { it.createdAt })
             }
-            state.values.sortedByDescending { it.createdAt }
         }.flowOn(computeDispatcher)
     }
 

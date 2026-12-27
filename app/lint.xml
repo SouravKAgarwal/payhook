@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Compose BOM 2026.12.00 requires compileSdk 37.1+, while :app targets android-37.0 -->
+    <issue id="GradleDependency">
+        <ignore regexp="androidx\.compose:compose-bom" />
+    </issue>
+</lint>
