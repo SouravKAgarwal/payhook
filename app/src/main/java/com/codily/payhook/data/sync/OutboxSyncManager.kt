@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.util.UUID
@@ -162,6 +163,17 @@ class OutboxSyncManager @Inject constructor(
         }
     }
 
+    suspend fun syncAllLocal() = withContext(ioDispatcher) {
+        val uid = checkNotNull(authRepository.getActiveEcosystemOwnerUid()) { "Sign in before syncing" }
+        check(preferencesRepository.isSharedFeedPublishEnabled()) { "Enable publishing before syncing" }
+        transactionDao.forOwner(uid).enqueueAllSyncableToOutbox(
+            includeLocalOnly = true,
+            includePermanentFailures = true,
+        )
+        transactionRepository.notifyDataChanged()
+        signalImmediateSync()
+    }
+
     /**
      * Suspends and drains ready outbox records immediately (used by [FirebaseSyncWorker] and tests).
      */
@@ -172,11 +184,13 @@ class OutboxSyncManager @Inject constructor(
         if (!preferencesRepository.isSharedFeedPublishEnabled()) {
             return DrainOutcome.Complete
         }
+        val ownerUid = authRepository.getActiveEcosystemOwnerUid() ?: return DrainOutcome.RetryNeeded(null)
+        val storeDao = transactionDao.forOwner(ownerUid)
         val now = nowMillisProvider()
-        transactionDao.recoverAbandonedOutboxLeases(processPrefix, now)
+        storeDao.recoverAbandonedOutboxLeases(processPrefix, now)
 
         if (!ensureAuthorizedForPublish()) {
-            val hasWork = transactionDao.hasPendingOrRetryableOutboxWork()
+            val hasWork = storeDao.hasPendingOrRetryableOutboxWork()
             if (hasWork) {
                 FirebaseSyncScheduler.enqueuePendingSync(
                     context = appContext,
@@ -189,7 +203,7 @@ class OutboxSyncManager @Inject constructor(
         }
 
         if (!isNetworkAvailable()) {
-            if (transactionDao.hasPendingOrRetryableOutboxWork()) {
+            if (storeDao.hasPendingOrRetryableOutboxWork()) {
                 FirebaseSyncScheduler.enqueuePendingSync(
                     context = appContext,
                     publishEnabled = true,
@@ -211,11 +225,11 @@ class OutboxSyncManager @Inject constructor(
             repeat(workerCount) { workerIdx ->
                 launch(ioDispatcher) {
                     val leaseOwner = "$processPrefix$callerTag:$workerIdx:${claimSeq.incrementAndGet()}"
-                    while (true) {
+                    while (authRepository.getActiveEcosystemOwnerUid() == ownerUid) {
                         val claimedTotal = processedCount.get()
                         if (claimedTotal >= maxEventsToDrain) break
 
-                        val batch = transactionDao.claimOutboxBatch(
+                        val batch = storeDao.claimOutboxBatch(
                             maxCount = 1,
                             leaseOwner = leaseOwner,
                             currentProcessPrefix = processPrefix,
@@ -226,7 +240,7 @@ class OutboxSyncManager @Inject constructor(
                         processedCount.incrementAndGet()
 
                         val work = batch[0]
-                        when (publishSingleClaimed(work, leaseOwner)) {
+                        when (publishSingleClaimed(work, leaseOwner, storeDao, ownerUid)) {
                             PublishAttemptOutcome.SYNCED -> uiDirty.set(true)
                             PublishAttemptOutcome.FAILED_TRANSIENT -> {
                                 anyTransientFailure.set(true)
@@ -243,9 +257,9 @@ class OutboxSyncManager @Inject constructor(
             transactionRepository.notifyDataChanged()
         }
 
-        val hasMoreWork = transactionDao.hasPendingOrRetryableOutboxWork()
+        val hasMoreWork = storeDao.hasPendingOrRetryableOutboxWork()
         return if (hasMoreWork || anyTransientFailure.get()) {
-            val nextAt = transactionDao.nextScheduledOutboxAttemptAt()
+            val nextAt = storeDao.nextScheduledOutboxAttemptAt()
             val delayMs = nextAt?.let { (it - nowMillisProvider()).coerceAtLeast(0L) } ?: 0L
             FirebaseSyncScheduler.enqueuePendingSync(
                 context = appContext,
@@ -277,9 +291,11 @@ class OutboxSyncManager @Inject constructor(
     private suspend fun publishSingleClaimed(
         work: ClaimedOutboxWork,
         leaseOwner: String,
+        storeDao: TransactionDao,
+        ownerUid: String,
     ): PublishAttemptOutcome {
         val outbox = work.outbox
-        val record = work.record
+        val record = work.record.copy(ownerUid = ownerUid)
         val startNanos = PipelineMetrics.monotonicNanos()
         PipelineMetrics.recordStage(PipelineStage.PUBLISH_STARTED)
         if (record.createdAt > 0L) {
@@ -317,7 +333,7 @@ class OutboxSyncManager @Inject constructor(
             PipelineMetrics.recordStage(PipelineStage.FIREBASE_ACKED)
             PipelineMetrics.recordDurationNanos(LatencyMetric.PUBLISH_START_TO_ACK, elapsedNanos)
             PipelineMetrics.recordCaptureToAck(record.id, finishNanos)
-            val fullySynced = transactionDao.completeOutboxSuccess(
+            val fullySynced = storeDao.completeOutboxSuccess(
                 eventId = outbox.eventId,
                 leaseOwner = leaseOwner,
                 publishedVersion = outbox.payloadVersion,
@@ -353,7 +369,7 @@ class OutboxSyncManager @Inject constructor(
         val backoffMs = if (isPermanent) Long.MAX_VALUE else computeBackoffWithJitterMs(outbox.retryCount)
         val nextAttemptAt = if (isPermanent) Long.MAX_VALUE else (finishNow + backoffMs)
 
-        transactionDao.completeOutboxFailure(
+        storeDao.completeOutboxFailure(
             eventId = outbox.eventId,
             leaseOwner = leaseOwner,
             permanent = isPermanent,

@@ -81,6 +81,11 @@ class FakeEcosystemCoordinator(
         nextRemoteDeleteError?.let(onRemoteError)
     }
 
+    var syncRequests = 0
+    override suspend fun syncAllLocal() { syncRequests++ }
+
+    override suspend fun exportHistory() = snapshot.value.mergedTransactions
+
     override fun loadMoreTransactions() {
         loadMoreCalls++
     }
@@ -255,19 +260,6 @@ class FakeTransactionRepository(
                 (it.syncStatus == TransactionStatus.SYNC_FAILED)
         }.take(limit)
 
-    override suspend fun markSyncedBatch(updates: List<Pair<String, String?>>) {
-        val keyMap = updates.toMap()
-        for (i in records.indices) {
-            val rec = records[i]
-            if (keyMap.containsKey(rec.id)) {
-                records[i] = rec.copy(
-                    syncStatus = TransactionStatus.SYNC_SYNCED,
-                    firebaseKey = keyMap[rec.id] ?: rec.firebaseKey,
-                )
-            }
-        }
-    }
-
     override suspend fun clearAll() {
         clearAllCalled = true
         records.clear()
@@ -353,9 +345,7 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
 
     val feed = MutableStateFlow<List<SharedTransactionItem>>(emptyList())
     val sharedEventsFlow = MutableSharedFlow<RemoteFeedEvent>(extraBufferCapacity = 64)
-    val publishedBatches = mutableListOf<List<TransactionRecord>>()
     val publishedWrites = mutableListOf<Pair<TransactionRecord, String>>()
-    var nextBatchResult: Result<Int>? = null
     var nextPublishResult: Result<String>? = null
     var publishHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
     var transactionPublishHandler: ((TransactionRecord, String, (Result<String>) -> Unit) -> Unit)? = null
@@ -394,14 +384,6 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
             return
         }
         onResult(nextPublishResult ?: Result.success(firebaseKey))
-    }
-
-    override fun publishBatch(
-        records: List<TransactionRecord>,
-        onResult: (Result<Int>) -> Unit,
-    ) {
-        publishedBatches.add(records)
-        onResult(nextBatchResult ?: Result.success(records.size))
     }
 
     override fun deleteTransactions(

@@ -63,13 +63,6 @@ class LocalTransactionRepository @Inject constructor(
             transactionDao.getPendingSyncBatch(limit = limit)
         }
 
-    override suspend fun markSyncedBatch(updates: List<Pair<String, String?>>) {
-        if (updates.isEmpty()) return
-        withContext(ioDispatcher) {
-            transactionDao.markSyncedBatch(updates)
-        }
-    }
-
     override suspend fun clearAll() {
         withContext(ioDispatcher) {
             transactionDao.clearAll()

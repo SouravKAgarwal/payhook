@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -372,6 +373,7 @@ class CaptureAndSyncPipelineTest {
         val repo = FirebaseSharedTransactionRepository(clients, authRepository, prefs)
         val valid = TransactionRecord(
             id = "tx_1",
+            ownerUid = "owner-1",
             amountMinor = 10_000L,
             senderName = "A",
             sourceApp = "Paytm",
@@ -386,6 +388,12 @@ class CaptureAndSyncPipelineTest {
         var invalidResult: Result<String>? = null
         repo.publishTransaction(zeroAmount, "tx_k") { invalidResult = it }
         assertTrue(invalidResult?.isFailure == true)
+
+        var switched: Result<String>? = null
+        repo.publishTransaction(valid.copy(ownerUid = "other-owner"), "tx_k") { switched = it }
+        assertEquals("Store changed during publish", switched?.exceptionOrNull()?.message)
+        val root = requireNotNull(clients.databaseRefOrNull())
+        verify(exactly = 0) { root.child(any()) }
     }
 
     @Test
@@ -513,7 +521,7 @@ class CaptureAndSyncPipelineTest {
             override fun currentUserUid(): String? = uidFlow.value
         }
 
-        val testDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val testDispatcher = StandardTestDispatcher(testScheduler)
         val repo = FirebaseSharedTransactionRepository(
             firebaseClients = clients,
             authRepository = auth,
@@ -521,7 +529,7 @@ class CaptureAndSyncPipelineTest {
             computeDispatcher = testDispatcher,
         )
         val emissions = mutableListOf<Int>()
-        val collectJob = backgroundScope.launch {
+        val collectJob = backgroundScope.launch(testDispatcher) {
             repo.observeSharedTransactions().collect { list ->
                 emissions.add(list.size)
             }
@@ -542,6 +550,18 @@ class CaptureAndSyncPipelineTest {
         advanceTimeBy(1500.milliseconds)
         runCurrent()
         assertTrue(childListeners.size >= 2)
+
+        // Block this test dispatcher while Firebase sends more events than the channel holds.
+        val baseline = mockk<DataSnapshot>(relaxed = true)
+        every { baseline.children } returns emptyList()
+        baselineSlot.captured.onDataChange(baseline)
+        val removed = mockk<DataSnapshot>(relaxed = true)
+        every { removed.key } returns "evicted"
+        val listener = childListeners.last()
+        repeat(200) { listener.onChildRemoved(removed) }
+        advanceTimeBy(3_000.milliseconds)
+        runCurrent()
+        assertTrue(childListeners.size >= 3)
         collectJob.cancel()
     }
 
@@ -572,7 +592,7 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
-    fun `fetchOlderTransactions queries endBefore createdAt and key and computes hasMore`() = runTest(testDispatcher) {
+    fun `fetchOlderTransactions orders timestamp ties by descending key before trimming`() = runTest(testDispatcher) {
         val clients = mockk<FirebaseClients>(relaxed = true)
         val rootRef = mockk<DatabaseReference>(relaxed = true)
         val ecoRef = mockk<DatabaseReference>(relaxed = true)
@@ -625,7 +645,7 @@ class CaptureAndSyncPipelineTest {
         every { limitedQuery.addListenerForSingleValueEvent(capture(listenerSlot)) } answers {
             val snap = mockk<DataSnapshot>(relaxed = true) {
                 every { children } returns listOf(
-                    mockChildSnapshot("tx_7000_dev_a", 7_000L, 100.0),
+                    mockChildSnapshot("tx_8000_dev_0", 8_000L, 100.0),
                     mockChildSnapshot("tx_8000_dev_a", 8_000L, 200.0),
                     mockChildSnapshot("tx_9000_dev_a", 9_000L, 300.0),
                     // Cursor boundary itself should be excluded if returned by mock.
@@ -654,10 +674,15 @@ class CaptureAndSyncPipelineTest {
     }
 
     @Test
-    fun `DefaultEcosystemCoordinator keeps page limits and loads older local and remote pages`() = runTest(
+    fun `historical pages export completely and retain live evictions`() = checkPaymentPages(today = false)
+
+    @Test
+    fun `daily totals cover every local and remote page without scrolling`() = checkPaymentPages(today = true)
+
+    private fun checkPaymentPages(today: Boolean) = runTest(
         testDispatcher,
     ) {
-        val baseTs = System.currentTimeMillis() - 500_000L
+        val baseTs = com.codily.payhook.core.common.Formatters.startOfTodayMillis() + if (today) 1_000L else -500_000L
         repeat(205) { idx ->
             dao.captureAndEnqueueOutbox(
                 TransactionData(
@@ -723,10 +748,21 @@ class CaptureAndSyncPipelineTest {
         sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.SnapshotLoaded(remoteAll.take(100)))
 
         val initial = coordinator.snapshot.value
+        if (today) {
+            assertEquals(310, initial.mergedTransactions.size)
+            assertEquals(4_150_000L, initial.mergedTransactions.sumOf { it.amountMinor })
+            assertFalse(initial.hasMoreTransactions)
+            coordScope.cancel()
+            return@runTest
+        }
         assertEquals(200, initial.localTransactions.size)
         assertEquals(100, initial.sharedTransactions.size)
         assertTrue(initial.hasMoreTransactions)
 
+        val vm = com.codily.payhook.features.activity.ActivityViewModel(coordinator, sharedTransactionRepository, dispatcher)
+        assertEquals(310, vm.buildExportRecords().size)
+        assertEquals(200, coordinator.snapshot.value.localTransactions.size)
+        olderCalls = 0
         coordinator.loadMoreTransactions()
 
         val afterMore = coordinator.snapshot.value
@@ -747,10 +783,12 @@ class CaptureAndSyncPipelineTest {
             deviceId = "DEV-R",
             deviceName = "Other Counter",
         )
-        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Added(newestRemote))
         sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Removed(remoteAll[99].key))
+        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Added(newestRemote))
 
         assertEquals(106, coordinator.snapshot.value.sharedTransactions.size)
+        sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Removed(remoteAll[99].key, deleted = true))
+        assertEquals(105, coordinator.snapshot.value.sharedTransactions.size)
         coordScope.cancel()
     }
 }

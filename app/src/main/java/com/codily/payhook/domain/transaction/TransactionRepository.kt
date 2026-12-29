@@ -29,8 +29,6 @@ interface TransactionRepository {
 
     suspend fun getPendingSyncBatch(limit: Int = 50): List<TransactionRecord>
 
-    suspend fun markSyncedBatch(updates: List<Pair<String, String?>>)
-
     suspend fun clearAll()
 
     suspend fun updateDeviceNameForDeviceId(deviceId: String, newName: String)

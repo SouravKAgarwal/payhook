@@ -1,5 +1,6 @@
 package com.codily.payhook.domain.ecosystem
 
+import com.codily.payhook.domain.model.DisplayTransaction
 import com.codily.payhook.domain.model.EcosystemSnapshot
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,8 @@ interface EcosystemCoordinator {
     val revocationEvents: SharedFlow<Unit>
 
     fun startIfNeeded()
+
+    suspend fun syncAllLocal()
 
     fun refreshAll()
 
@@ -29,6 +32,8 @@ interface EcosystemCoordinator {
         remoteKeys: List<String>,
         onRemoteError: (Throwable) -> Unit,
     )
+
+    suspend fun exportHistory(): List<DisplayTransaction>
 
     fun loadMoreTransactions()
 }

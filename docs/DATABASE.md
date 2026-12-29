@@ -1,10 +1,12 @@
-# PayHook SQLite Database (`payhook.db`)
+# PayHook SQLite Database
 
-Local persistence is implemented using Android SQLite in WAL mode (`db.enableWriteAheadLogging()`, foreign keys enabled) via [PayHookDatabaseHelper.kt](../app/src/main/java/com/codily/payhook/data/local/db/PayHookDatabaseHelper.kt) (`DB_NAME = "payhook.db"`, `DB_VERSION = 10`), separated cleanly into `TransactionDao`, `MerchantProfileDao`, and `LegacyDatabaseMigrator`.
+Each authenticated owner or paired ecosystem uses its own `p-<store key>.db` file. The key is the first 16 bytes of the SHA-256 digest of the owner UID in hexadecimal. Claims and acknowledgements stay in that file for the whole upload. The standalone database `payhook.db` retains the merchant profile and pre-isolation payments. No previous owner is inferred from the user signed in during an upgrade.
+
+Local persistence is implemented using Android SQLite in WAL mode (`db.enableWriteAheadLogging()`, foreign keys enabled) via [PayHookDatabaseHelper.kt](../app/src/main/java/com/codily/payhook/data/local/db/PayHookDatabaseHelper.kt) (`DB_NAME = "payhook.db"`, `DB_VERSION = 11`), separated cleanly into `TransactionDao`, `MerchantProfileDao`, and `LegacyDatabaseMigrator`.
 
 ---
 
-## Schema (`DB_VERSION = 10`)
+## Schema (`DB_VERSION = 11`)
 
 ### `transactions`
 

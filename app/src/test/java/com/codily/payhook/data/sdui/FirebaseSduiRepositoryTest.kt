@@ -87,6 +87,10 @@ class FirebaseSduiRepositoryTest {
             assertEquals(7L, repo.activeBundle.value.bundleVersion)
             assertNull(repo.syncState.value.lastError)
 
+            repo.processRemoteRawValue(org.json.JSONObject(remoteV7Json).put("bundleVersion", 6).toMap())
+            assertEquals(7L, repo.activeBundle.value.bundleVersion)
+            assertEquals(7L, cache.read()?.bundleVersion)
+
             // Reject incompatible minAppVersionCode = 99999
             val badJson = json.encodeToString(
                 com.codily.payhook.domain.sdui.SduiBundle.serializer(),

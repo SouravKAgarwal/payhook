@@ -87,6 +87,7 @@ class SimultaneousPaymentsAndOutboxTest {
     private lateinit var context: Context
     private lateinit var dbName: String
     private lateinit var helper: PayHookDatabaseHelper
+    private lateinit var otherStore: PayHookDatabaseHelper
     private lateinit var dao: TransactionDao
     private lateinit var preferencesRepository: FakePreferencesRepository
     private lateinit var transactionRepository: FakeTransactionRepository
@@ -107,7 +108,10 @@ class SimultaneousPaymentsAndOutboxTest {
         Shadows.shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         dbName = "sim_${dbSeq.incrementAndGet()}.db"
         helper = PayHookDatabaseHelper.createForTest(context, dbName)
-        dao = TransactionDao(helper)
+        otherStore = PayHookDatabaseHelper.createForTest(context, "other_$dbName")
+        dao = TransactionDao(helper, { authRepository.getActiveEcosystemOwnerUid() }) { uid ->
+            if (uid == "owner-1") helper else otherStore
+        }
         preferencesRepository = FakePreferencesRepository(
             deviceId = "dev-owner",
             deviceName = "Owner Counter",
@@ -161,6 +165,8 @@ class SimultaneousPaymentsAndOutboxTest {
     fun tearDown() {
         testScope.cancel()
         alertNotifier.shutdown()
+        otherStore.close()
+        context.deleteDatabase("other_$dbName")
         helper.close()
         context.deleteDatabase(dbName)
         PipelineMetrics.reset()
@@ -1154,5 +1160,59 @@ class SimultaneousPaymentsAndOutboxTest {
             context.deleteDatabase(v9DbName)
             context.deleteDatabase(v10DbName)
         }
+    }
+
+    private fun captureOffline(idx: Int, status: String = TransactionStatus.SYNC_PENDING) {
+        val now = 1_765_100_800_000L + idx
+        dao.captureAndEnqueueOutbox(
+            TransactionData(
+                sourceApp = "Paytm",
+                amount = 110.0 + idx,
+                senderName = "Offline Payer $idx",
+                upiRefNumber = null,
+                transactionDateIso = "2026-12-26T10:20:00Z",
+                title = "Received payment",
+                rawMessage = "Received payment",
+                amountMinor = (110L + idx) * 100L,
+                transactionTimestampMillis = now,
+                sourceEventKey = "sbn:off:$idx",
+            ),
+            nowMillis = now,
+            initialSyncStatus = status,
+            enqueueOutbox = status == TransactionStatus.SYNC_PENDING,
+        )
+    }
+
+    @Test
+    fun reviewOwnerChange() = runBlocking {
+        captureOffline(0)
+        assertEquals("owner-1", authRepository.getActiveEcosystemOwnerUid())
+        preferencesRepository.setSharedFeedPublishEnabled(false)
+        authRepository.signOutOwner()
+        authRepository.signInOwner("second@example.test", "test", false) {}
+        preferencesRepository.setSharedFeedPublishEnabled(true)
+        assertEquals("owner-uid-1", authRepository.getActiveEcosystemOwnerUid())
+        outboxSyncManager.drainSync()
+        assertTrue(sharedTransactionRepository.publishedWrites.isEmpty())
+        assertTrue(dao.getAllTransactions().isEmpty())
+        assertEquals(1, dao.forOwner("owner-1").getOutboxEntries().size)
+    }
+
+    @Test
+    fun reviewLateBatchAck() {
+        captureOffline(0)
+        val old = dao.getPendingSyncBatch(100).single()
+        val enriched = requireNotNull(dao.applyAsyncEnrichment(old.id, "123456789012", null, true))
+        assertTrue(enriched.record.payloadVersion > old.payloadVersion)
+        dao.markSyncedBatch(listOf(Triple(old.id, sharedTransactionRepository.buildTransactionKey(old), old.payloadVersion)))
+        assertEquals(1, dao.claimOutboxBatch(1, "test:1", "test:").size)
+    }
+
+    @Test
+    fun `manual sync queues every eligible local payment beyond both old limits`() = runTest(testDispatcher) {
+        repeat(205) { captureOffline(it, TransactionStatus.SYNC_LOCAL_ONLY) }
+        outboxSyncManager.syncAllLocal()
+        assertEquals(205, sharedTransactionRepository.publishedWrites.size)
+        assertTrue(sharedTransactionRepository.publishedWrites.all { it.first.ownerUid == "owner-1" })
     }
 }

@@ -17,13 +17,24 @@ import com.codily.payhook.domain.model.TransactionRetentionPolicy
 import com.codily.payhook.domain.model.TransactionStats
 import com.codily.payhook.domain.model.TransactionStatus
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
-class TransactionDao @Inject constructor(
-    private val helper: PayHookDatabaseHelper,
+/** Each store has its own transaction and outbox tables. Unattributed legacy rows stay local. */
+class TransactionDao(
+    private val standalone: PayHookDatabaseHelper,
+    private val activeOwner: () -> String? = { null },
+    private val openStore: (String) -> PayHookDatabaseHelper = { standalone },
 ) {
+    private val stores = mutableMapOf<String, PayHookDatabaseHelper>()
+    private fun databaseFor(uid: String?): PayHookDatabaseHelper =
+        if (uid.isNullOrBlank()) standalone else synchronized(stores) {
+            stores.getOrPut(uid) { openStore(uid) }
+        }
+
+    private val helper get() = databaseFor(activeOwner())
+
+    // Pin claims and acknowledgements to one database even if authentication changes mid-write.
+    internal fun forOwner(uid: String): TransactionDao = TransactionDao(databaseFor(uid))
+
     companion object {
         const val DEFAULT_SMS_LOOKBACK_MS = 120_000L
         const val DEFAULT_LATE_MERGE_WINDOW_MS = 180_000L
@@ -807,7 +818,6 @@ class TransactionDao @Inject constructor(
                 null,
                 null,
                 "transaction_timestamp ASC",
-                "200",
             ).use { cursor ->
                 while (cursor.moveToNext()) {
                     val tx = readRecord(cursor)
@@ -908,18 +918,20 @@ class TransactionDao @Inject constructor(
         firebaseKey: String? = null,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
-        markSyncedBatch(listOf(id to firebaseKey), nowMillis)
+        val version = getTransactionById(id)?.payloadVersion ?: return
+        markSyncedBatch(listOf(Triple(id, firebaseKey, version)), nowMillis)
     }
 
     fun markSyncedBatch(
-        updates: List<Pair<String, String?>>,
+        updates: List<Triple<String, String?, Int>>,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
         if (updates.isEmpty()) return
         helper.writableDatabase.transaction {
             val values = ContentValues()
             val outboxValues = ContentValues()
-            for ((id, firebaseKey) in updates) {
+            for ((id, firebaseKey, version) in updates) {
+                if (getTransactionByIdLocked(this, id)?.payloadVersion != version) continue
                 values.clear()
                 values.put("sync_status", TransactionStatus.SYNC_SYNCED)
                 if (!firebaseKey.isNullOrBlank()) {
@@ -930,6 +942,7 @@ class TransactionDao @Inject constructor(
 
                 outboxValues.clear()
                 outboxValues.put("sync_status", OutboxSyncStatus.SYNCED)
+                outboxValues.put("synced_version", version)
                 outboxValues.put("next_attempt_at", 0L)
                 outboxValues.putNull("lease_owner")
                 outboxValues.put("lease_expires_at", 0L)

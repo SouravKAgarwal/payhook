@@ -12,11 +12,9 @@ import com.codily.payhook.domain.device.DeviceRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.EcosystemCapabilities
-import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.pairing.PairingRepository
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.synchronization.SharedTransactionRepository
-import com.codily.payhook.domain.transaction.TransactionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -57,7 +55,6 @@ class DevicesViewModel @Inject constructor(
     private val pairingRepository: PairingRepository,
     private val deviceRepository: DeviceRepository,
     private val sharedTransactionRepository: SharedTransactionRepository,
-    private val transactionRepository: TransactionRepository,
     private val preferencesRepository: PreferencesRepository,
     private val qrGenerator: ZxingQrGenerator,
     private val alertNotifier: PaymentAlertNotifier,
@@ -196,31 +193,11 @@ class DevicesViewModel @Inject constructor(
 
     fun syncAllLocalToSharedFeed() {
         viewModelScope.launch {
-            val candidates = transactionRepository.getPendingSyncBatch(limit = 100)
-                .ifEmpty { transactionRepository.getAllTransactions(limit = 100) }
-            val syncable = candidates.filter {
-                (it.captureStatus != TransactionStatus.CAPTURE_UNMATCHED) &&
-                    (it.captureStatus != TransactionStatus.CAPTURE_IGNORED)
-            }
-            if (syncable.isEmpty()) {
-                _syncMessages.tryEmit("All captured transactions are already up to date" to false)
-                return@launch
-            }
-            sharedTransactionRepository.publishBatch(syncable) { result ->
-                val count = result.getOrNull()
-                if (count != null) {
-                    viewModelScope.launch {
-                        val updates = syncable.map { record ->
-                            record.id to sharedTransactionRepository.buildTransactionKey(record)
-                        }
-                        transactionRepository.markSyncedBatch(updates)
-                        coordinator.reloadLocalAndConfig()
-                        _syncMessages.tryEmit("Synced $count transactions" to false)
-                    }
-                } else {
-                    val err = result.exceptionOrNull()
-                    _syncMessages.tryEmit((err?.message ?: "Sync failed") to true)
-                }
+            try {
+                coordinator.syncAllLocal()
+                _syncMessages.tryEmit("Payment sync requested" to false)
+            } catch (e: IllegalStateException) {
+                _syncMessages.tryEmit((e.message ?: "Sync unavailable") to true)
             }
         }
     }

@@ -1,5 +1,5 @@
 import type { User } from "firebase/auth";
-import { get, limitToLast, orderByChild, query, ref, set } from "firebase/database";
+import { get, limitToLast, orderByChild, query, ref, set, update } from "firebase/database";
 import { getFirebaseClient } from "./client";
 import { SduiBundleSchema, type SduiBundle } from "../sdui/schema";
 
@@ -102,7 +102,7 @@ export async function publishBundle(
   releaseNote: string,
   previousPublished: SduiBundle | null,
 ): Promise<SduiBundle> {
-  const nextVersion = Math.max(bundle.bundleVersion, previousPublished?.bundleVersion ?? 0) + 1;
+  const nextVersion = previousPublished ? previousPublished.bundleVersion + 1 : bundle.bundleVersion + 1;
   const now = Date.now();
   const nextBundle = SduiBundleSchema.parse({
     ...bundle,
@@ -115,23 +115,21 @@ export async function publishBundle(
   const { db } = getFirebaseClient();
   const cleanPayload = stripUndefined(nextBundle);
 
+  const changes: Record<string, unknown> = {
+    [SDUI_PUBLISHED_PATH]: cleanPayload,
+    [SDUI_DRAFT_PATH]: cleanPayload,
+  };
   if (previousPublished) {
-    await set(
-      ref(db, `${SDUI_HISTORY_PATH}/v_${previousPublished.bundleVersion}`),
-      stripUndefined({
-        version: previousPublished.bundleVersion,
-        publishedAt: previousPublished.publishedAt || now - 1000,
-        publishedBy: previousPublished.publishedBy,
-        releaseNote: previousPublished.releaseNote,
-        bundle: previousPublished,
-      }),
-    );
+    changes[`${SDUI_HISTORY_PATH}/v_${previousPublished.bundleVersion}`] = stripUndefined({
+      version: previousPublished.bundleVersion,
+      publishedAt: previousPublished.publishedAt || now - 1000,
+      publishedBy: previousPublished.publishedBy,
+      releaseNote: previousPublished.releaseNote,
+      bundle: previousPublished,
+    });
   }
-
-  await Promise.all([
-    set(ref(db, SDUI_PUBLISHED_PATH), cleanPayload),
-    set(ref(db, SDUI_DRAFT_PATH), cleanPayload),
-  ]);
+  // The published version rule rejects stale writers and rolls back the whole update.
+  await update(ref(db), changes);
 
   return nextBundle;
 }

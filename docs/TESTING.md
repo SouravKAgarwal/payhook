@@ -27,25 +27,28 @@ Without `app/google-services.json` (CI parity):
 .\gradlew.bat :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug :app:assembleDebug -x :app:processDebugGoogleServices --rerun-tasks --console=plain --no-daemon
 ```
 
-### Unit Test Inventory (`79` Tests Across `15` Suites)
+### Unit Test Inventory (`91` Tests Across `16` Suites)
 
 | Suite | Tests | Scope Covered |
 | --- | --- | --- |
-| `KeepAliveServiceTest` | 7 | `KeepAliveService` foreground service startup, `requestRebind`, listener-paused stop flow, and periodic retention pruning |
+| `KeepAliveServiceTest` | 8 | `KeepAliveService` foreground service startup, `requestRebind`, listener-paused stop flow, and periodic retention pruning |
 | `core.CoreUtilitiesTest` | 5 | `BoundedTtlCache`, `Formatters` (minor units, dates, relative headers, pairing tokens), `SecurityRedactor`, `PayHookDiagnosticsLogger`, `TransactionLogExporter` (CSV formula neutralization & JSON escaping) |
 | `domain.capture.PaymentCaptureRulesTest` | 4 | `TransactionParser` (UPI notifications, debit/outgoing/failed/pending/promo rejection, bank credit SMS), `SmsMatcherRules` (DLT sender anti-spoofing, cleaner sender selection), `TransactionMerger` (1-to-1 matching) |
 | `domain.pairing.PairingRulesTest` | 2 | `PairingTokenCodec` (130-bit Base32 tokens, SHA-256 hashing, URI parsing) & `PairingInvitationRules` |
 | `domain.qr.UpiUriBuilderTest` | 3 | VPA/payee/note/`BigDecimal` validation, `mam=0.01`, signed uploaded QR preservation & stripping on edits, URI scheme filtering |
 | `domain.sdui.SduiSchemaAndEvaluatorTest` | 4 | Server-Driven UI bundle decoding, schema bounds, expression evaluation, and fallback guards |
 | `domain.update.AppUpdateRulesTest` | 2 | HTTPS/credential URL checks, SHA-256 validation, update availability & `minSupportedVersionCode` mandatory threshold |
+| `data.FirebaseSharedTransactionRepositoryTest` | 1 | Independent shared-feed state for each collector |
 | `data.local.TransactionDatabaseTest` | 5 | Robolectric SQLite `payhook.db` schema, UTR enrichment, ambiguous `UNMATCHED` isolation, SQL stats aggregation, retention pruning, sync/outbox transitions, legacy migration |
-| `data.capture.CaptureAndSyncPipelineTest` | 13 | Fast-path notification & SMS capture, DLT anti-spoofing, bounded RTDB publish, `FirebaseSyncWorker` retry/backoff, `ChildEventListener` reconnects, `fetchOlderTransactions` `endBefore` pagination, `DefaultEcosystemCoordinator` page limits + `loadMoreTransactions`, and online wake-up |
-| `data.capture.SimultaneousPaymentsAndOutboxTest` | 16 | Covers all 18 reliability & concurrency scenarios: 5-in-1s & 20-in-5s & 50-burst captures + `PipelineMetrics` percentiles, identical-amount/UTR-less preservation, bidirectional SMS enrichment, group-summary/slot-reuse dedup, 8-thread IO race, offline burst recovery, process-death lease recovery & `payload_version` fencing, worker overlap & slow-payment isolation, multi-device catch-up, FIFO `QUEUE_ADD` TTS, `PERMISSION_DENIED` permanent failure + device revocation, and `v9`/`v10` -> `v11` DB upgrade |
-| `data.sdui.FirebaseSduiRepositoryTest` | 2 | SDUI RTDB observation & caching |
-| `features.ActivityAndHomeUiTest` | 6 | Compose/UI Home greeting, Activity filter bottom sheet (`DateRangeFilter` & device chips), relative `Today`/`Yesterday`/`Date · Time` row formatting |
-| `features.FeatureViewModelsTest` | 6 | `HomeViewModel`, `ActivityViewModel`, `QrViewModel`, `DevicesViewModel`, `SettingsViewModel`, `TransactionDetailViewModel`, and shell lock/back/modality logic |
+| `data.capture.CaptureAndSyncPipelineTest` | 14 | Fast-path notification & SMS capture, DLT anti-spoofing, bounded RTDB publish, `FirebaseSyncWorker` retry/backoff, `ChildEventListener` reconnects, `fetchOlderTransactions` `endBefore` pagination, `DefaultEcosystemCoordinator` page limits + `loadMoreTransactions`, online wake-up, full daily totals, owner exports, callback overflow, timestamp ties and live evictions |
+| `data.capture.SimultaneousPaymentsAndOutboxTest` | 19 | Store changes, delayed acknowledgements, 205-row manual sync, 5-in-1s & 20-in-5s & 50-burst captures + `PipelineMetrics` percentiles, identical-amount/UTR-less preservation, bidirectional SMS enrichment, group-summary/slot-reuse dedup, 8-thread IO race, offline burst recovery, process-death lease recovery & `payload_version` fencing, worker overlap & slow-payment isolation, multi-device catch-up, FIFO `QUEUE_ADD` TTS, `PERMISSION_DENIED` permanent failure + device revocation, and `v9`/`v10` -> `v11` DB upgrade |
+| `data.sdui.FirebaseSduiRepositoryTest` | 2 | SDUI RTDB observation, caching and stale-version rejection |
+| `features.ActivityAndHomeUiTest` | 8 | Compose/UI Home greeting, Activity filter bottom sheet (`DateRangeFilter` & device chips), relative `Today`/`Yesterday`/`Date · Time` row formatting |
+| `features.FeatureViewModelsTest` | 9 | `HomeViewModel`, `ActivityViewModel`, `QrViewModel`, `DevicesViewModel`, `SettingsViewModel`, `TransactionDetailViewModel`, and shell lock/back/modality logic |
 | `features.MainActivityLaunchTest` | 2 | Real `PayHookApplication` + Hilt startup for fresh-install onboarding redirect and onboarded shell tab binding |
-| `features.sdui.SduiComposeUiTest` | 2 | Server-Driven UI Compose screen rendering & widget bindings |
+| `features.sdui.SduiComposeUiTest` | 3 | Server-Driven UI Compose screen rendering & widget bindings |
+
+The admin web CI job runs `npm ci`, `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` in `admin-web`. The Firebase emulator suite also checks that stale publication attempts leave the draft and history unchanged.
 
 Test doubles and coroutine dispatcher utilities live under `app/src/test/java/com/codily/payhook/testing/` (`TestFakes.kt`, `MainDispatcherRule.kt`).
 
@@ -108,7 +111,7 @@ All **6** security suites must pass before deploying [database.rules.json](../da
 
 Run on physical Android hardware or an emulator prior to cutting a production release:
 - [ ] Execute `.\gradlew.bat :app:connectedDebugAndroidTest` against a connected device/emulator
-- [ ] Upgrade-install over an existing `paytm_webhook_queue.db` or `payhook.db` v9 installation and confirm `payhook.db` v10 migration preserves transaction totals, UTRs, and backfilled pending outbox rows
+- [ ] Upgrade-install over an existing `paytm_webhook_queue.db` or `payhook.db` v9 installation and confirm `payhook.db` v11 migration preserves transaction totals, UTRs, and backfilled pending outbox rows
 - [ ] Run the manual simultaneous-payment burst check (5 rapid receipts in 1s, 2 identical-amount UTR-less notifications + delayed bank SMS, airplane-mode burst -> kill -> reconnect recovery)
 - [ ] Confirm `PipelineMetrics` reports zero unexplained drops or stalled `IN_FLIGHT` outbox leases after burst delivery
 - [ ] Verify clean-install onboarding flow (*Admin* email/password, *Team* QR/code pairing, and *Standalone* mode)

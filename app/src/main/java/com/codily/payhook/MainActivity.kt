@@ -621,17 +621,28 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun runTransactionExport(asCsv: Boolean) {
-        val recordsToExport = activityViewModel.buildExportRecords()
-        if (recordsToExport.isEmpty()) {
-            Toast.makeText(this, "No transactions to export", Toast.LENGTH_SHORT).show()
-            return
-        }
+    private fun runTransactionExport(asCsv: Boolean?) {
+        val prepared = activeModal as? PayHookOverlayModal.ExportFormat
+        val owner = ecosystemCoordinator.snapshot.value.ownerUid
         lifecycleScope.launch {
             try {
+                check(prepared == null || prepared.ownerUid == owner) { "Store changed" }
+                val recordsToExport = prepared?.records ?: withContext(ioDispatcher) {
+                    activityViewModel.buildExportRecords()
+                }
+                check(ecosystemCoordinator.snapshot.value.ownerUid == owner) { "Store changed" }
+                if (recordsToExport.isEmpty()) {
+                    Toast.makeText(this@MainActivity, "No transactions to export", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (asCsv == null) {
+                    activeModal = PayHookOverlayModal.ExportFormat(recordsToExport, owner)
+                    return@launch
+                }
                 val uri = withContext(ioDispatcher) {
                     TransactionLogExporter.writeExportFile(this@MainActivity, recordsToExport, asCsv)
                 }
+                check(ecosystemCoordinator.snapshot.value.ownerUid == owner) { "Store changed" }
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = if (asCsv) "text/csv" else "application/json"
                     putExtra(Intent.EXTRA_STREAM, uri)

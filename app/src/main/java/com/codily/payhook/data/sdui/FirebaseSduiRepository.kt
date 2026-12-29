@@ -106,17 +106,19 @@ class FirebaseSduiRepository @Inject constructor(
 
         appScope.launch(ioDispatcher) {
             val installedVc = installedVersionCode()
-            val cached = diskCache.read()
-            if ((cached != null) &&
-                (SduiValidator.validate(cached, installedVc) == SduiValidationResult.Valid) &&
-                (cached.bundleVersion >= _activeBundle.value.bundleVersion)
-            ) {
-                _activeBundle.value = cached
-                _syncState.value = SduiSyncState(
-                    source = SduiSource.CACHED,
-                    bundleVersion = cached.bundleVersion,
-                    lastSyncedAt = System.currentTimeMillis(),
-                )
+            synchronized(this@FirebaseSduiRepository) {
+                val cached = diskCache.read()
+                if ((cached != null) &&
+                    (SduiValidator.validate(cached, installedVc) == SduiValidationResult.Valid) &&
+                    (cached.bundleVersion >= _activeBundle.value.bundleVersion)
+                ) {
+                    _activeBundle.value = cached
+                    _syncState.value = SduiSyncState(
+                        source = SduiSource.CACHED,
+                        bundleVersion = cached.bundleVersion,
+                        lastSyncedAt = System.currentTimeMillis(),
+                    )
+                }
             }
             attachRtdbListener()
             refreshFromRest(force = true)
@@ -195,7 +197,9 @@ class FirebaseSduiRepository @Inject constructor(
         }
     }
 
+    @Synchronized
     private fun applyRemoteBundleIfValid(decoded: SduiBundle) {
+        if (decoded.bundleVersion <= _activeBundle.value.bundleVersion) return
         val installedVc = installedVersionCode()
         when (val validation = SduiValidator.validate(decoded, installedVc)) {
             is SduiValidationResult.Invalid -> {

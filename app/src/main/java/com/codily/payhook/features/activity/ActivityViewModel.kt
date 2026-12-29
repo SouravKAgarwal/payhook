@@ -317,13 +317,8 @@ class ActivityViewModel @Inject constructor(
         return !existsRemotely
     }
 
-    fun buildExportRecords(): List<TransactionRecord> {
-        val snap = coordinator.snapshot.value
-        val local = snap.localTransactions
-        if (local.isNotEmpty() || !snap.isOwner) {
-            return local
-        }
-        return snap.mergedTransactions.mapNotNull { item ->
+    suspend fun buildExportRecords(): List<TransactionRecord> =
+        coordinator.exportHistory().mapNotNull { item ->
             item.localRecord ?: item.sharedItem?.let { shared ->
                 TransactionRecord(
                     id = shared.key,
@@ -342,5 +337,4 @@ class ActivityViewModel @Inject constructor(
                 )
             }
         }
-    }
 }

@@ -425,6 +425,16 @@ test('enforces global app_config/sdui developer-only writes and public published
   await assertSucceeds(allowlistedDevDb.ref(`app_config/developer_admins/${allowlistedDevUid}`).get());
   await assertSucceeds(allowlistedDevDb.ref('app_config/sdui/published').set(validBundle));
 
+  const next = { ...validBundle, bundleVersion: 3 };
+  const publish = (bundle) => devClaimDb.ref('app_config/sdui').update({
+    published: bundle, draft: bundle, 'history/v_2': validBundle,
+  });
+  await assertSucceeds(publish(next));
+  await assertFails(publish({ ...next, releaseNote: 'stale writer' }));
+  await assertFails(publish({ ...next, bundleVersion: 5 }));
+  assert.deepEqual((await devClaimDb.ref('app_config/sdui/draft').get()).val(), next);
+  assert.deepEqual((await devClaimDb.ref('app_config/sdui/history/v_2').get()).val(), validBundle);
+
   // Reject malformed published schema missing required fields.
   await assertFails(devClaimDb.ref('app_config/sdui/published').set({ bundleVersion: 3 }));
 

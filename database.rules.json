@@ -14,8 +14,8 @@
       "sdui": {
         "published": {
           ".read": true,
-          ".write": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.token.appDeveloper === true || root.child('app_config/developer_admins/' + auth.uid).val() === true)",
-          ".validate": "!newData.exists() || (newData.hasChildren(['schemaVersion', 'bundleVersion', 'publishedAt', 'theme', 'navigation', 'screens']) && newData.child('schemaVersion').isNumber() && newData.child('bundleVersion').isNumber() && newData.child('publishedAt').isNumber())"
+          ".write": "newData.exists() && auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.token.appDeveloper === true || root.child('app_config/developer_admins/' + auth.uid).val() === true)",
+          ".validate": "(newData.hasChildren(['schemaVersion', 'bundleVersion', 'publishedAt', 'theme', 'navigation', 'screens']) && newData.child('schemaVersion').isNumber() && newData.child('bundleVersion').isNumber() && ((!data.exists() && newData.child('bundleVersion').val() > 0) || newData.child('bundleVersion').val() === data.child('bundleVersion').val() + 1) && newData.child('publishedAt').isNumber())"
         },
         "draft": {
           ".read": "auth != null && auth.token.firebase.sign_in_provider !== 'anonymous' && (auth.token.appDeveloper === true || root.child('app_config/developer_admins/' + auth.uid).val() === true)",

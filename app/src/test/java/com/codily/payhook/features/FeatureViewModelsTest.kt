@@ -445,31 +445,10 @@ class FeatureViewModelsTest {
     }
 
     @Test
-    fun `devices viewmodel batch syncs valid records updates prefs and forwards revocation events`() = runTest(
+    fun `devices viewmodel requests outbox sync updates prefs and forwards revocation events`() = runTest(
         mainDispatcherRule.dispatcher,
     ) {
-        val pendingTx = TransactionRecord(
-            id = "tx_sync_1",
-            amountMinor = 50_000L,
-            senderName = "Buyer",
-            sourceApp = "Paytm",
-            utr = "123456123456",
-            transactionTimestamp = 10_000L,
-            captureStatus = TransactionStatus.CAPTURE_CAPTURED,
-            syncStatus = TransactionStatus.SYNC_PENDING,
-        )
-        val unmatchedTx = TransactionRecord(
-            id = "tx_unmatched",
-            amountMinor = 10_000L,
-            senderName = "Unknown",
-            sourceApp = "Paytm",
-            utr = null,
-            transactionTimestamp = 12_000L,
-            captureStatus = TransactionStatus.CAPTURE_UNMATCHED,
-            syncStatus = TransactionStatus.SYNC_PENDING,
-        )
         val coordinator = FakeEcosystemCoordinator()
-        val txRepo = FakeTransactionRepository(listOf(pendingTx, unmatchedTx))
         val sharedTxRepo = FakeSharedTransactionRepository()
         val prefsRepo = FakePreferencesRepository()
         val qrGenerator = mockk<ZxingQrGenerator>()
@@ -483,7 +462,6 @@ class FeatureViewModelsTest {
             pairingRepository = FakePairingRepository(),
             deviceRepository = FakeDeviceRepository(),
             sharedTransactionRepository = sharedTxRepo,
-            transactionRepository = txRepo,
             preferencesRepository = prefsRepo,
             qrGenerator = qrGenerator,
             alertNotifier = notifier,
@@ -495,10 +473,8 @@ class FeatureViewModelsTest {
         vm.syncAllLocalToSharedFeed()
         advanceUntilIdle()
         val (msg, _) = msgDeferred.await()
-        assertEquals("Synced 1 transactions", msg)
-        assertEquals(1, sharedTxRepo.publishedBatches.size)
-        assertEquals(listOf("tx_sync_1"), sharedTxRepo.publishedBatches[0].map { it.id })
-        assertEquals(TransactionStatus.SYNC_SYNCED, txRepo.records.first { it.id == "tx_sync_1" }.syncStatus)
+        assertEquals("Payment sync requested", msg)
+        assertEquals(1, coordinator.syncRequests)
 
         var renderedBitmap: Bitmap? = null
         vm.generatePairingQrBitmap("payhook://pair?token=PHK-TEST") { bmp -> renderedBitmap = bmp }

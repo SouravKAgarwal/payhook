@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -56,6 +57,8 @@ class FirebaseSharedTransactionRepository @Inject constructor(
 
     companion object {
         private const val TAG = "SharedTxRepo"
+        private val newestFirst = compareByDescending<SharedTransactionItem> { it.createdAt }
+            .thenByDescending { it.key }
         const val TRANSACTIONS_LIMIT = 100
         private const val OLDER_FETCH_TIMEOUT_MS = 15_000L
 
@@ -122,6 +125,10 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             allowAuthBootstrap = true,
             onFailure = { callback(Result.failure(it)) },
         ) { ctx ->
+            if (record.ownerUid != ctx.ownerUid) {
+                callback(Result.failure(IllegalStateException("Store changed during publish")))
+                return@withAuthorizedContext
+            }
             val deviceId = preferencesRepository.getDeviceId()
             val deviceName = preferencesRepository.getDeviceName()
             val txPayload = FirebaseSchema.buildTransactionPayloadMap(
@@ -191,53 +198,6 @@ class FirebaseSharedTransactionRepository @Inject constructor(
         onReady(ReadyAuthContext(ownerUid = ownerUid, root = root))
     }
 
-    override fun publishBatch(
-        records: List<TransactionRecord>,
-        onResult: (Result<Int>) -> Unit,
-    ) {
-        val callback = wrapCallbackOnce(onResult)
-        val user = firebaseClients.authOrNull()?.currentUser
-        val authorized = (user != null) &&
-            (authRepository.isOwnerAuthenticated() || preferencesRepository.isPairedRelayDevice())
-        if (!authorized) {
-            callback(Result.failure(IllegalStateException("Device publishing not authorized")))
-            return
-        }
-        val ownerUid = authRepository.getActiveEcosystemOwnerUid()
-        if (ownerUid.isNullOrBlank()) {
-            callback(Result.failure(IllegalStateException("Store ecosystem unavailable")))
-            return
-        }
-        val root = firebaseClients.databaseRefOrNull()
-        if (root == null) {
-            callback(Result.failure(IllegalStateException("Firebase Database unavailable")))
-            return
-        }
-
-        val deviceId = preferencesRepository.getDeviceId()
-        val deviceName = preferencesRepository.getDeviceName()
-        val updates = hashMapOf<String, Any>()
-        for (record in records) {
-            val payload = FirebaseSchema.buildTransactionPayloadMap(
-                record = record,
-                ownerUid = ownerUid,
-                fallbackDeviceId = deviceId,
-                fallbackDeviceName = deviceName,
-            ) ?: continue
-            val key = buildTransactionKey(record)
-            updates["${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_TRANSACTIONS}/$key"] = payload
-        }
-        if (updates.isEmpty()) {
-            callback(Result.success(0))
-            return
-        }
-
-        firebaseClients.ensureOnline()
-        root.updateChildren(updates)
-            .addOnSuccessListener { callback(Result.success(updates.size)) }
-            .addOnFailureListener { e -> callback(Result.failure(e)) }
-    }
-
     override fun deleteTransactions(
         keys: Collection<String>,
         onResult: (Result<Unit>) -> Unit,
@@ -299,14 +259,21 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             ownerUid to authUid
         }.distinctUntilChanged().flatMapLatest { (ownerUid, authUid) ->
             if (ownerUid.isNullOrBlank() || authUid.isNullOrBlank()) {
-                return@flatMapLatest flowOf(RemoteFeedEvent.SnapshotLoaded(emptyList()))
+                return@flatMapLatest flowOf(ownerUid to RemoteFeedEvent.SnapshotLoaded(emptyList()))
             }
             val root = firebaseClients.databaseRefOrNull()
-                ?: return@flatMapLatest flowOf(RemoteFeedEvent.SnapshotLoaded(emptyList()))
+                ?: return@flatMapLatest flowOf(ownerUid to RemoteFeedEvent.SnapshotLoaded(emptyList()))
 
             firebaseClients.ensureServerTimeOffsetObserved()
 
-            callbackFlow {
+            callbackFlow<Pair<String, RemoteFeedEvent>> {
+                fun deliver(event: RemoteFeedEvent) {
+                    if (trySend(ownerUid to event).isFailure) {
+                        // Reattach with a fresh baseline instead of dropping an update on overflow.
+                        close(IllegalStateException("Shared feed needs resynchronization"))
+                    }
+                }
+
                 val query = FirebaseSchema.ecosystemRef(root, ownerUid)
                     .child(FirebaseSchema.NODE_TRANSACTIONS)
                     .orderByChild("createdAt")
@@ -322,7 +289,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                         if (!baselineDone) {
                             initialBuffer[item.key] = item
                         } else {
-                            trySend(RemoteFeedEvent.Added(item))
+                            deliver(RemoteFeedEvent.Added(item))
                         }
                     }
 
@@ -331,7 +298,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                         if (!baselineDone) {
                             initialBuffer[item.key] = item
                         } else {
-                            trySend(RemoteFeedEvent.Changed(item))
+                            deliver(RemoteFeedEvent.Changed(item))
                         }
                     }
 
@@ -340,7 +307,11 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                         if (!baselineDone) {
                             initialBuffer.remove(key)
                         } else {
-                            trySend(RemoteFeedEvent.Removed(key))
+                            // A limited query also removes rows when they leave its window.
+                            deliver(RemoteFeedEvent.Removed(key))
+                            snapshot.ref.get().addOnSuccessListener { current ->
+                                if (!current.exists()) deliver(RemoteFeedEvent.Removed(key, deleted = true))
+                            }.addOnFailureListener { close(it) }
                         }
                     }
 
@@ -361,9 +332,9 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                                 }
                             }
                             baselineDone = true
-                            trySend(
+                            deliver(
                                 RemoteFeedEvent.SnapshotLoaded(
-                                    initialBuffer.values.sortedByDescending { it.createdAt },
+                                    initialBuffer.values.sortedWith(newestFirst),
                                 ),
                             )
                             initialBuffer.clear()
@@ -388,6 +359,8 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                 delay(backoffMs.milliseconds)
                 true
             }
+        }.mapNotNull { (uid, event) ->
+            event.takeIf { uid == authRepository.getActiveEcosystemOwnerUid() }
         }
     }
 
@@ -427,7 +400,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                                 (item.createdAt < beforeCreatedAt) ||
                                     ((item.createdAt == beforeCreatedAt) && (item.key < beforeKey))
                             }
-                            .sortedByDescending { it.createdAt }
+                            .sortedWith(newestFirst)
                         val hasMore = parsed.size > safeLimit
                         val items = if (hasMore) parsed.take(safeLimit) else parsed
                         if (cont.isActive) {
@@ -472,7 +445,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                         state.remove(event.key)
                     }
                 }
-                emit(state.values.sortedByDescending { it.createdAt })
+                emit(state.values.sortedWith(newestFirst))
             }
         }.flowOn(computeDispatcher)
     }

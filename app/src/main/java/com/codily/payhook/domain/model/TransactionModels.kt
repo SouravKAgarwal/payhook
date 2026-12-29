@@ -90,6 +90,7 @@ data class TransactionRecord(
     val sourceEventKey: String? = null,
     val notificationKey: String? = null,
     val notificationWhenMillis: Long? = null,
+    val ownerUid: String? = null,
     val payloadVersion: Int = 1,
 ) {
     val amount: Double?
@@ -129,7 +130,7 @@ sealed interface RemoteFeedEvent {
     data class SnapshotLoaded(val items: List<SharedTransactionItem>) : RemoteFeedEvent
     data class Added(val item: SharedTransactionItem) : RemoteFeedEvent
     data class Changed(val item: SharedTransactionItem) : RemoteFeedEvent
-    data class Removed(val key: String) : RemoteFeedEvent
+    data class Removed(val key: String, val deleted: Boolean = false) : RemoteFeedEvent
 }
 
 data class MerchantProfileRecord(

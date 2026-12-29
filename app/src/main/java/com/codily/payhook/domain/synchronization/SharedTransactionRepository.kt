@@ -31,11 +31,6 @@ interface SharedTransactionRepository {
         }
     }
 
-    fun publishBatch(
-        records: List<TransactionRecord>,
-        onResult: (Result<Int>) -> Unit,
-    )
-
     fun deleteTransactions(
         keys: Collection<String>,
         onResult: (Result<Unit>) -> Unit,

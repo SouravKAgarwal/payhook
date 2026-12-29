@@ -38,6 +38,12 @@ class PayHookDatabaseHelper private constructor(
             return PayHookDatabaseHelper(appContext, DB_NAME, deviceId)
         }
 
+        internal fun forOwner(context: Context, ownerUid: String): PayHookDatabaseHelper {
+            val key = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(ownerUid.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
+            return PayHookDatabaseHelper(context, "p-$key.db", SecurePreferencesStore.readStartupDeviceId(context))
+        }
+
         internal fun createForTest(
             context: Context,
             dbName: String,

@@ -2,6 +2,7 @@ package com.codily.payhook.data.repository
 
 import android.content.Context
 import android.util.Log
+import com.codily.payhook.core.common.Formatters
 import com.codily.payhook.core.common.NetworkMonitor
 import com.codily.payhook.core.logging.DiagnosticSeverity
 import com.codily.payhook.core.logging.LatencyMetric
@@ -19,6 +20,7 @@ import com.codily.payhook.domain.capture.TransactionMerger
 import com.codily.payhook.domain.device.DeviceRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.ConnectedDeviceItem
+import com.codily.payhook.domain.model.DisplayTransaction
 import com.codily.payhook.domain.model.EcosystemSnapshot
 import com.codily.payhook.domain.model.RemoteFeedEvent
 import com.codily.payhook.domain.model.SharedTransactionItem
@@ -175,7 +177,25 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
 
         appScope.launch {
-            authRepository.activeOwnerUid.collect {
+            authRepository.activeOwnerUid.collect { uid ->
+                if (uid != _snapshot.value.ownerUid) {
+                    synchronized(localPageLock) {
+                        latestLocalHead = emptyList()
+                        olderLocalTransactionsMap.clear()
+                        hasMoreLocal = false
+                    }
+                    synchronized(sharedMapLock) {
+                        if (currentRemoteOwnerUid != uid) {
+                            currentRemoteOwnerUid = uid
+                            sharedTransactionsMap.clear()
+                            olderSharedTransactionsMap.clear()
+                            hasMoreRemote = false
+                        }
+                    }
+                    _snapshot.value = buildInitialSnapshot()
+                    scheduleRemoteUiProjection(PipelineMetrics.monotonicNanos())
+                    scheduleLocalReload(refreshPermissions = true)
+                }
                 refreshIdentityAndPermissions()
             }
         }
@@ -192,6 +212,9 @@ class DefaultEcosystemCoordinator @Inject constructor(
                     alertNotifier.onSharedFeedEvent(event)
                 }
                 applyIncrementalRemoteEvent(event, ownerUid, authUid, receivedNanos)
+                if (event is RemoteFeedEvent.SnapshotLoaded && event.items.size >= REMOTE_PAGE_SIZE) {
+                    loadTodayRemote(ownerUid)
+                }
             }
         }
 
@@ -256,14 +279,11 @@ class DefaultEcosystemCoordinator @Inject constructor(
     }
 
     private suspend fun performLocalReload(refreshPermissions: Boolean) {
-        val rawLocal = transactionRepository.getTransactionsPage(
-            limit = LOCAL_PAGE_SIZE + 1,
-            beforeTimestamp = null,
-            beforeId = null,
-        )
-        val moreLocal = rawLocal.size > LOCAL_PAGE_SIZE
-        val headPage = if (moreLocal) rawLocal.take(LOCAL_PAGE_SIZE) else rawLocal
+        val uid = authRepository.getActiveEcosystemOwnerUid()
+        val (headPage, moreLocal) = readLocalHistory(Formatters.startOfTodayMillis())
+        if (uid != authRepository.getActiveEcosystemOwnerUid()) return
         val combinedLocal = synchronized(localPageLock) {
+            if (uid != authRepository.getActiveEcosystemOwnerUid()) return
             val previousHead = latestLocalHead
             latestLocalHead = headPage
             if (!moreLocal) {
@@ -297,14 +317,15 @@ class DefaultEcosystemCoordinator @Inject constructor(
             _snapshot.value.permissions
         }
         withContext(computeDispatcher) {
+            if (uid != authRepository.getActiveEcosystemOwnerUid()) return@withContext
             updateMerged { current ->
+                if (current.ownerUid != uid) return@updateMerged current
                 current.copy(
                     isLocalLoaded = true,
                     localTransactions = combinedLocal,
                     stats = stats,
                     permissions = perms,
                     isOwner = authRepository.isOwnerAuthenticated(),
-                    ownerUid = authRepository.getActiveEcosystemOwnerUid(),
                     ownerEmail = authRepository.currentOwnerEmail(),
                     isPairedUser = preferencesRepository.isPairedUserDevice(),
                     isViewer = preferencesRepository.isPairedViewerDevice(),
@@ -330,19 +351,11 @@ class DefaultEcosystemCoordinator @Inject constructor(
             val activeRemote = !ownerUid.isNullOrBlank() && !authUid.isNullOrBlank()
             when (event) {
                 is RemoteFeedEvent.SnapshotLoaded -> {
-                    val ownerChanged = currentRemoteOwnerUid != ownerUid
                     currentRemoteOwnerUid = ownerUid
                     sharedTransactionsMap.clear()
-                    for (item in event.items) {
-                        sharedTransactionsMap[item.key] = item
-                        olderSharedTransactionsMap.remove(item.key)
-                    }
-                    if (!activeRemote || ownerChanged) {
-                        olderSharedTransactionsMap.clear()
-                        hasMoreRemote = activeRemote && (event.items.size >= REMOTE_PAGE_SIZE)
-                    } else if (olderSharedTransactionsMap.isEmpty()) {
-                        hasMoreRemote = event.items.size >= REMOTE_PAGE_SIZE
-                    }
+                    olderSharedTransactionsMap.clear()
+                    for (item in event.items) sharedTransactionsMap[item.key] = item
+                    hasMoreRemote = activeRemote && event.items.size >= REMOTE_PAGE_SIZE
                 }
                 is RemoteFeedEvent.Added -> {
                     sharedTransactionsMap[event.item.key] = event.item
@@ -356,8 +369,8 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 is RemoteFeedEvent.Removed -> {
                     val removed = sharedTransactionsMap.remove(event.key)
                     if ((removed != null) &&
-                        (olderSharedTransactionsMap.isNotEmpty()) &&
-                        (sharedTransactionsMap.size >= REMOTE_PAGE_SIZE)
+                        !event.deleted &&
+                        (olderSharedTransactionsMap.isNotEmpty() || removed.createdAt >= Formatters.startOfTodayMillis())
                     ) {
                         olderSharedTransactionsMap[removed.key] = removed
                     } else {
@@ -392,11 +405,12 @@ class DefaultEcosystemCoordinator @Inject constructor(
                             remoteRefreshRequested.set(false)
                         }
                         firstPass = false
-                        val list = synchronized(sharedMapLock) {
-                            combinedSharedLocked()
+                        val (uid, list) = synchronized(sharedMapLock) {
+                            currentRemoteOwnerUid to combinedSharedLocked()
                         }
                         val hasMore = computeHasMoreTransactions()
                         updateMerged { current ->
+                            if (current.ownerUid != uid) return@updateMerged current
                             current.copy(
                                 sharedTransactions = list,
                                 hasMoreTransactions = hasMore,
@@ -433,11 +447,11 @@ class DefaultEcosystemCoordinator @Inject constructor(
             val myName = preferencesRepository.getDeviceName()
 
             _snapshot.update { current ->
+                if (current.ownerUid != ownerUid) return@update current
                 val deviceChanged = current.myDeviceId != myId
                 val updated = current.copy(
                     permissions = perms,
                     isOwner = isOwner,
-                    ownerUid = ownerUid,
                     ownerEmail = email,
                     isPairedUser = isPaired,
                     isViewer = isViewer,
@@ -472,6 +486,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             firebaseClients.ensureOnline()
         }
         if (!wasOnline && isOnline) {
+            appScope.launch { loadTodayRemote(authRepository.getActiveEcosystemOwnerUid()) }
             if (preferencesRepository.isSharedFeedPublishEnabled()) {
                 outboxSyncManager.onNetworkAvailable()
             }
@@ -492,6 +507,8 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
     }
 
+    override suspend fun syncAllLocal() = outboxSyncManager.syncAllLocal()
+
     override fun refreshAll() {
         if (NetworkMonitor.isNetworkAvailable(context)) {
             firebaseClients.ensureOnline()
@@ -507,6 +524,65 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 _snapshot.update { current -> current.copy(availableUpdate = info) }
             }
         }
+    }
+
+    // Keep the first page plus all of today. Older history remains paginated.
+    private suspend fun readLocalHistory(cutoff: Long): Pair<List<TransactionRecord>, Boolean> {
+        val records = mutableListOf<TransactionRecord>()
+        while (true) {
+            val cursor = records.lastOrNull()
+            val page = transactionRepository.getTransactionsPage(
+                LOCAL_PAGE_SIZE + 1, cursor?.transactionTimestamp, cursor?.id,
+            )
+            records.addAll(page.take(LOCAL_PAGE_SIZE))
+            if (page.size <= LOCAL_PAGE_SIZE) return records to false
+            if (page.last().transactionTimestamp < cutoff) return records to true
+        }
+    }
+
+    private suspend fun loadTodayRemote(uid: String?) {
+        val cutoff = Formatters.startOfTodayMillis()
+        while (uid != null && uid == authRepository.getActiveEcosystemOwnerUid()) {
+            val cursor = synchronized(sharedMapLock) {
+                if (!hasMoreRemote || currentRemoteOwnerUid != uid) return
+                combinedSharedLocked().lastOrNull() ?: return
+            }
+            if (cursor.createdAt < cutoff) return
+            val page = sharedTransactionRepository.fetchOlderTransactions(
+                cursor.createdAt, cursor.key, REMOTE_PAGE_SIZE,
+            ).getOrElse {
+                Log.w(TAG, "Could not finish today's payments", it)
+                return
+            }
+            synchronized(sharedMapLock) {
+                if (currentRemoteOwnerUid != uid) return
+                for (item in page.items) {
+                    if (item.key !in sharedTransactionsMap) olderSharedTransactionsMap[item.key] = item
+                }
+                hasMoreRemote = page.hasMore
+            }
+            scheduleRemoteUiProjection(PipelineMetrics.monotonicNanos())
+            if (page.items.isEmpty()) return
+        }
+    }
+
+    override suspend fun exportHistory(): List<DisplayTransaction> {
+        val uid = authRepository.getActiveEcosystemOwnerUid()
+        val (local, _) = readLocalHistory(Long.MIN_VALUE)
+        val remote = mutableListOf<SharedTransactionItem>()
+        if (authRepository.isOwnerAuthenticated()) {
+            check(uid != null)
+            do {
+                check(uid == authRepository.getActiveEcosystemOwnerUid()) { "Store changed during export" }
+                val cursor = remote.lastOrNull()
+                val page = sharedTransactionRepository.fetchOlderTransactions(
+                    cursor?.createdAt ?: Long.MAX_VALUE, cursor?.key ?: "end", 200,
+                ).getOrThrow()
+                remote.addAll(page.items)
+            } while (page.hasMore && page.items.isNotEmpty())
+        }
+        check(uid == authRepository.getActiveEcosystemOwnerUid()) { "Store changed during export" }
+        return TransactionMerger.merge(local, remote, preferencesRepository.getDeviceId())
     }
 
     override fun loadMoreTransactions() {
@@ -552,9 +628,11 @@ class DefaultEcosystemCoordinator @Inject constructor(
                         beforeTimestamp = beforeLocalTs,
                         beforeId = beforeLocalId,
                     )
+                    if (remoteOwnerUid != authRepository.getActiveEcosystemOwnerUid()) return@launch
                     val moreLocal = nextLocalRaw.size > LOCAL_PAGE_SIZE
                     val page = if (moreLocal) nextLocalRaw.take(LOCAL_PAGE_SIZE) else nextLocalRaw
                     synchronized(localPageLock) {
+                        if (remoteOwnerUid != authRepository.getActiveEcosystemOwnerUid()) return@launch
                         for (rec in page) {
                             olderLocalTransactionsMap[rec.id] = rec
                         }
@@ -588,10 +666,12 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 }
 
                 withContext(computeDispatcher) {
+                    if (remoteOwnerUid != authRepository.getActiveEcosystemOwnerUid()) return@withContext
                     val combinedLocal = if (loadedNewLocal) synchronized(localPageLock) { combinedLocalLocked() } else null
                     val combinedShared = if (loadedNewRemote) synchronized(sharedMapLock) { combinedSharedLocked() } else null
                     val hasMore = computeHasMoreTransactions()
                     updateMerged { current ->
+                        if (current.ownerUid != remoteOwnerUid) return@updateMerged current
                         current.copy(
                             localTransactions = combinedLocal ?: current.localTransactions,
                             sharedTransactions = combinedShared ?: current.sharedTransactions,
@@ -724,7 +804,9 @@ class DefaultEcosystemCoordinator @Inject constructor(
 
     private fun combinedSharedLocked(): List<SharedTransactionItem> {
         if (olderSharedTransactionsMap.isEmpty()) {
-            return sharedTransactionsMap.values.sortedByDescending { it.createdAt }
+            return sharedTransactionsMap.values.sortedWith(
+                compareByDescending<SharedTransactionItem> { it.createdAt }.thenByDescending { it.key },
+            )
         }
         val combined = LinkedHashMap<String, SharedTransactionItem>(
             sharedTransactionsMap.size + olderSharedTransactionsMap.size,

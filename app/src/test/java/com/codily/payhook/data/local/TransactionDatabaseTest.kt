@@ -229,7 +229,7 @@ class TransactionDatabaseTest {
             initialSyncStatus = TransactionStatus.SYNC_PENDING,
         ) as TransactionDao.EnqueueResult.Inserted
 
-        dao.markSyncedBatch(listOf(r1.id to "fb_key_1"))
+        dao.markSyncedBatch(listOf(Triple(r1.id, "fb_key_1", 1)))
         dao.markSyncFailedBatch(listOf(r2.id))
 
         val stats = dao.getStatsForToday(todayStart)

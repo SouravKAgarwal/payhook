@@ -19,7 +19,7 @@
 
 3. **Home Dashboard, Activity & Export**
    - **Home:** Time-of-day device greeting, today's matched total (`amount_minor` paise integer arithmetic), quick actions (**My QR**, **Activity**, **Devices**, **Export** for CSV/JSON export via `TransactionLogExporter`), 5 most recent payments, setup readiness banner, and in-app update banner.
-   - **Activity:** Debounced search (`250 ms`), Date (`All dates`, `Today`, `Last 7 days`, `Last 30 days`) and Device filter bottom sheet, date-grouped transaction list with infinite scrolling across local SQLite (`200`/page) and Firebase RTDB (`100`/page via `endBefore`), relative subtitles (`Today` / `Yesterday` / `dd MMM yyyy · hh:mm a`), and detailed inspection sheet (`TransactionDetailSheet`) separating **Detected via** (`capture_status`) from **Cloud backup** (`sync_status`). CSV/JSON export is also accessible in **Settings**.
+   - **Activity:** Debounced search (`250 ms`), Date (`All dates`, `Today`, `Last 7 days`, `Last 30 days`) and Device filter bottom sheet, date-grouped transaction list with infinite scrolling across local SQLite (`200`/page) and Firebase RTDB (`100`/page via `endBefore`), relative subtitles (`Today` / `Yesterday` / `dd MMM yyyy · hh:mm a`), and detailed inspection sheet (`TransactionDetailSheet`) separating **Detected via** (`capture_status`) from **Cloud backup** (`sync_status`). Totals automatically load today’s pages. Owner exports include deduplicated local and shared history across all pages. Other roles export only local history.
 
 4. **Multi-Device Ecosystem & Serverless Updates**
    - **Instant Pairing:** Owners generate 130-bit Base32 invitations (`PHK-...`) stored exclusively as SHA-256 hashes with a 5-minute TTL (`PairingTokenCodec`, `FirebasePairingRepository`) and claimed atomically by `RELAY` or `VIEWER` devices via QR scan or manual code entry.
@@ -34,9 +34,9 @@
 | --- | --- |
 | **Platform** | Android `minSdk = 26`, `compileSdk = 37`, `targetSdk = 37` |
 | **Language & Build** | Kotlin `2.5.0` (`KOTLIN_2_4`), Gradle `9.9.3`, AGP `9.5.3`, KSP `2.3.15`, Java `11` bytecode (JDK `25` in CI) |
-| **UI** | XML Layouts, ViewBinding, Material 3 (`1.14.0`) with `DayNight` System/Light/Dark themes |
+| **UI** | Jetpack Compose, Material 3, and server-driven screens with System/Light/Dark themes |
 | **Architecture & DI** | Layered MVVM (`di/`, `core/`, `domain/`, `data/`, `features/`), Hilt `2.61`, Coroutines `1.11.0`, Lifecycle `2.11.1` |
-| **Local Persistence** | SQLite (`payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
+| **Local Persistence** | SQLite (per-store payment files and standalone `payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
 | **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password + Anonymous, Firebase Realtime Database + `database.rules.json`) |
 | **Background & Networking** | WorkManager `2.12.0` (`androidx.hilt:hilt-work` `1.4.0`), `KeepAliveService` (`specialUse`), `BootReceiver`, OkHttp `5.5.1` |
 | **QR & Security** | ZXing Core `3.5.4`, ML Kit Code Scanner `16.1.0`, AndroidX Biometric `1.4.0`, `FLAG_SECURE`, SHA-256 hashed pairing tokens |
@@ -45,6 +45,10 @@
 ---
 
 ## Quick Start
+
+### Upgrading an existing store
+
+Payments and pending uploads are isolated by store. Older databases do not record the owner of each payment. Their rows remain available locally in standalone mode and are excluded from automatic uploads. Export any local-only history before switching stores. Deploy the updated database rules with the admin studio to enforce sequential publishing.
 
 ### 1. Firebase Configuration
 1. Place a valid `google-services.json` inside `app/` (`app/google-services.json` is gitignored).

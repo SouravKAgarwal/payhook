@@ -72,6 +72,7 @@ import com.codily.payhook.core.designsystem.theme.tactileClickable
 import com.codily.payhook.domain.model.AppUpdateInfo
 import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.DisplayTransaction
+import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
 import com.codily.payhook.domain.model.TransactionStatus
 import com.codily.payhook.domain.sdui.SduiAction
@@ -105,7 +106,7 @@ sealed interface PayHookOverlayModal {
     data object SetAmount : PayHookOverlayModal
     data object FullscreenQr : PayHookOverlayModal
     data object CapturePermissions : PayHookOverlayModal
-    data class ExportFormat(val rowCount: Int) : PayHookOverlayModal
+    data class ExportFormat(val records: List<TransactionRecord>, val ownerUid: String?) : PayHookOverlayModal
     data class RenameDevice(val deviceId: String, val currentName: String) : PayHookOverlayModal
     data class ChangeDeviceRole(val device: ConnectedDeviceItem) : PayHookOverlayModal
     data class ConfirmDeleteTransaction(val tx: DisplayTransaction) : PayHookOverlayModal
@@ -146,7 +147,7 @@ fun PayHookAppShell(
     onSetThemeMode: (String) -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenUrl: (String) -> Unit,
-    onExportTransactions: (asCsv: Boolean) -> Unit,
+    onExportTransactions: (asCsv: Boolean?) -> Unit,
     onClearLocalLogs: () -> Unit,
     canDeleteTransaction: (DisplayTransaction) -> Boolean,
     onConfirmDeleteTransaction: (DisplayTransaction) -> Unit,
@@ -300,7 +301,7 @@ fun PayHookAppShell(
                 SduiScreenId.DIALOG_MERCHANT_PROFILE -> onOpenModal(PayHookOverlayModal.MerchantProfile)
                 SduiScreenId.DIALOG_SET_AMOUNT -> onOpenModal(PayHookOverlayModal.SetAmount)
                 SduiScreenId.DIALOG_QR_FULLSCREEN -> onOpenModal(PayHookOverlayModal.FullscreenQr)
-                SduiScreenId.DIALOG_EXPORT_TRANSACTIONS -> onOpenModal(PayHookOverlayModal.ExportFormat(activityState.mergedTransactions.size))
+                SduiScreenId.DIALOG_EXPORT_TRANSACTIONS -> onExportTransactions(null)
             }
             is SduiAction.OpenSheet -> when (action.sheetId) {
                 SduiScreenId.SHEET_ACTIVITY_FILTERS -> onOpenModal(PayHookOverlayModal.ActivityFilters)
@@ -326,7 +327,7 @@ fun PayHookAppShell(
                 when (action.format.lowercase()) {
                     "csv" -> onExportTransactions(true)
                     "json" -> onExportTransactions(false)
-                    else -> onOpenModal(PayHookOverlayModal.ExportFormat(activityState.mergedTransactions.size))
+                    else -> onExportTransactions(null)
                 }
             }
             SduiAction.ClearLocalLogs -> onOpenModal(PayHookOverlayModal.ConfirmClearLocalLogs)
@@ -546,7 +547,7 @@ fun PayHookAppShell(
         }
         is PayHookOverlayModal.ExportFormat -> {
             ExportFormatDialog(
-                rowCount = activeModal.rowCount,
+                rowCount = activeModal.records.size,
                 onDismiss = { onOpenModal(null) },
                 onSelectFormat = onExportTransactions,
             )
