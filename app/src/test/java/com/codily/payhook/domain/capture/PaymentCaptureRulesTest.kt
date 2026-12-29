@@ -12,6 +12,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PaymentCaptureRulesTest {
+    @Test
+    fun mergerSeparatesAccountsOnSamePhoneAndExcludesEmailFromSearch() {
+        val local = TransactionRecord(
+            id = "local_1", amountMinor = 12_000L, senderName = "Customer", sourceApp = "SMS",
+            transactionTimestamp = 1_000L, deviceId = "dev-1", deviceName = "Counter 1",
+            capturedByUid = "team1", capturedByEmail = "xyz@example.test",
+        )
+        val otherShared = SharedTransactionItem(
+            key = "shared_other", amount = 120.0, senderName = "Customer", sourceApp = "SMS",
+            upiRefNumber = null, status = "SYNCED", createdAt = 1_500L, deviceId = "dev-1",
+            deviceName = "Counter 1", capturedByUid = "team2", capturedByEmail = "abc@example.test",
+        )
+        val rows = TransactionMerger.merge(listOf(local), listOf(otherShared), "dev-1")
+        assertEquals(2, rows.size)
+        assertEquals(2, TransactionMerger.filter(rows, false, "", "dev-1", deviceIdFilter = "dev-1").size)
+        assertTrue(TransactionMerger.filter(rows, false, "ABC@", "dev-1").isEmpty())
+    }
+
 
     @Test
     fun `parser handles major indian upi notification formats and rejects debits or promos`() {

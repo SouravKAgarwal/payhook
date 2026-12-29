@@ -20,7 +20,7 @@ const RELAY_UID = 'relay-1';
 const VIEWER_UID = 'viewer-1';
 const STRANGER_UID = 'stranger-1';
 
-const PASSWORD_TOKEN = { firebase: { sign_in_provider: 'password' } };
+const PASSWORD_TOKEN = { email: 'user@example.test', firebase: { sign_in_provider: 'password' } };
 const ANON_TOKEN = { firebase: { sign_in_provider: 'anonymous' } };
 
 function sha256(input) {
@@ -151,6 +151,7 @@ test('two devices using one email share a feed and keep distinct device records'
   assert.equal((await tablet.ref(`${store}/devices`).get()).numChildren(), 2);
   await assertSucceeds(phone.ref(`${store}/transactions/payment`).set({
     amount: 100, senderName: 'Test', sourceApp: 'Paytm', status: 'SYNCED', createdAt, ownerUid, deviceId: 'phone',
+    capturedByUid: ownerUid, capturedByEmail: email,
   }));
   assert.equal((await tablet.ref(`${store}/transactions/payment/amount`).get()).val(), 100);
   const other = testEnv.authenticatedContext(STRANGER_UID, PASSWORD_TOKEN).database();
@@ -197,7 +198,7 @@ test('enforces invitation hash lookup, one-time email account claim, and prevent
     }),
   );
 
-  // Anonymous claimant can read specific lookup & active invite, but cannot list invitations.
+  // Email claimant can read specific lookup & active invite, but cannot list invitations.
   await assertFails(relayDb.ref(`ecosystems/${OWNER_UID}/invitations`).get());
   await assertSucceeds(relayDb.ref(`invitation_lookup/${RELAY_HASH}`).get());
   await assertSucceeds(relayDb.ref(`ecosystems/${OWNER_UID}/invitations/${RELAY_HASH}`).get());
@@ -219,6 +220,18 @@ test('enforces invitation hash lookup, one-time email account claim, and prevent
       claimedAt: now + 100,
     }),
   );
+
+  const membership = {
+    uid: RELAY_UID, ownerUid: OWNER_UID, deviceId: 'dev-relay', role: 'RELAY',
+    status: 'ONLINE', invitationTokenHash: RELAY_HASH,
+  };
+  await assertSucceeds(relayDb.ref().update({
+    [`ecosystems/${OWNER_UID}/members/${RELAY_UID}`]: membership,
+    [`team_stores/${RELAY_UID}`]: OWNER_UID,
+  }));
+  assert.equal((await relayDb.ref(`team_stores/${RELAY_UID}`).get()).val(), OWNER_UID);
+  await assertFails(strangerDb.ref(`team_stores/${RELAY_UID}`).get());
+  await assertFails(strangerDb.ref(`team_stores/${STRANGER_UID}`).set(OWNER_UID));
 
   // Third party cannot steal already-claimed invitation.
   await assertFails(
@@ -269,6 +282,48 @@ test('prevents paired members from escalating roles and revokes access immediate
   );
 });
 
+test('two team emails share immutable payment attribution across reinstall and device replacement', async () => {
+  const store = `ecosystems/${OWNER_UID}`;
+  const feed = `${store}/transactions`;
+  const users = [
+    { uid: RELAY_UID, email: 'xyz@example.test', deviceId: 'old-phone', tokenHash: RELAY_HASH },
+    { uid: VIEWER_UID, email: 'abc@example.test', deviceId: 'counter', tokenHash: VIEWER_HASH },
+  ];
+  const login = ({ uid, email }) => testEnv.authenticatedContext(uid, { ...PASSWORD_TOKEN, email }).database();
+  const payment = { amount: 120, senderName: 'Payer', sourceApp: 'SMS', status: 'SYNCED', createdAt: Date.now(), ownerUid: OWNER_UID };
+  for (const user of users) {
+    const { uid, email, deviceId, tokenHash } = user;
+    await seedPairedMember({ uid, deviceId, deviceName: 'Team', role: 'RELAY', tokenHash });
+    const db = login(user);
+    await assertSucceeds(db.ref(`team_stores/${uid}`).set(OWNER_UID));
+    await assertFails(db.ref(`${feed}/legacy`).set({ ...payment, deviceId }));
+    await assertSucceeds(db.ref(`${feed}/${uid}`).set({ ...payment, deviceId, capturedByUid: uid, capturedByEmail: email }));
+  }
+  const [first, second] = users;
+  const db = login(first);
+  await assertFails(db.ref(`${feed}/spoof`).set({
+    ...payment, deviceId: first.deviceId, capturedByUid: first.uid, capturedByEmail: second.email,
+  }));
+  await assertFails(db.ref(`${feed}/spoof`).set({
+    ...payment, deviceId: first.deviceId, capturedByUid: second.uid, capturedByEmail: first.email,
+  }));
+  const owner = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
+  await assertFails(owner.ref(`${feed}/${first.uid}`).update({ capturedByUid: OWNER_UID, capturedByEmail: PASSWORD_TOKEN.email }));
+  await seedPairedMember({ ...first, deviceId: 'replacement', deviceName: 'Team', role: 'RELAY' });
+  const restored = login(first);
+  assert.equal((await restored.ref(`team_stores/${first.uid}`).get()).val(), OWNER_UID);
+  assert.equal((await restored.ref(`${store}/members/${first.uid}/deviceId`).get()).val(), 'replacement');
+  for (const client of [restored, login(second)]) {
+    const history = (await client.ref(feed).get()).val();
+    assert.equal(history[first.uid].capturedByEmail, first.email);
+    assert.equal(history[second.uid].capturedByEmail, second.email);
+    assert.equal(history[first.uid].deviceId, 'old-phone');
+  }
+  await assertSucceeds(owner.ref(`${store}/members/${first.uid}/status`).set('REVOKED'));
+  await assertFails(login(first).ref(`${store}/members/${first.uid}`).get());
+  await assertFails(login(first).ref(feed).get());
+});
+
 test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks tampering', async () => {
   await seedPairedMember({
     uid: RELAY_UID,
@@ -299,7 +354,7 @@ test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks
       status: 'SYNCED',
       createdAt: now,
       ownerUid: OWNER_UID,
-      deviceId: 'dev-viewer',
+      deviceId: 'dev-viewer', capturedByUid: VIEWER_UID, capturedByEmail: PASSWORD_TOKEN.email,
     }),
   );
 
@@ -312,7 +367,7 @@ test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks
       status: 'SYNCED',
       createdAt: now,
       ownerUid: OWNER_UID,
-      deviceId: 'dev-owner',
+      deviceId: 'dev-owner', capturedByUid: RELAY_UID, capturedByEmail: PASSWORD_TOKEN.email,
     }),
   );
 
@@ -331,7 +386,7 @@ test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks
       createdAt: now,
       ownerUid: OWNER_UID,
       deviceName: 'Counter Relay',
-      deviceId: 'dev-relay',
+      deviceId: 'dev-relay', capturedByUid: RELAY_UID, capturedByEmail: PASSWORD_TOKEN.email,
     }),
   );
 
@@ -361,7 +416,7 @@ test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks
       captureStatus: 'CAPTURED',
       createdAt: now + 1000,
       ownerUid: OWNER_UID,
-      deviceId: 'dev-owner',
+      deviceId: 'dev-owner', capturedByUid: OWNER_UID, capturedByEmail: PASSWORD_TOKEN.email,
     }),
   );
   await assertSucceeds(

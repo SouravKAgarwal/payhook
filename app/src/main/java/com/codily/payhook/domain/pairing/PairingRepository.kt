@@ -6,6 +6,8 @@ import com.codily.payhook.domain.model.ConnectedDeviceItem
  * Handles cryptographic pairing invitation creation and one-time claims via Firebase RTDB.
  */
 interface PairingRepository {
+    fun restoreTeamMembership(onResult: (ConnectedDeviceItem?) -> Unit)
+
     fun createPairingToken(
         deviceName: String,
         role: String,

@@ -333,6 +333,8 @@ class ActivityViewModel @Inject constructor(
                     syncStatus = shared.syncStatus,
                     deviceName = shared.deviceName,
                     deviceId = shared.deviceId,
+                    capturedByUid = shared.capturedByUid,
+                    capturedByEmail = shared.capturedByEmail,
                     firebaseKey = shared.key,
                 )
             }

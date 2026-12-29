@@ -25,7 +25,7 @@ class PayHookDatabaseHelper private constructor(
     companion object {
         internal const val DB_NAME = "payhook.db"
         internal const val LEGACY_DB_NAME = "paytm_webhook_queue.db"
-        internal const val DB_VERSION = 11
+        internal const val DB_VERSION = 12
 
         internal const val TABLE_TRANSACTIONS = "transactions"
         internal const val TABLE_SYNC_OUTBOX = "sync_outbox"
@@ -96,6 +96,8 @@ class PayHookDatabaseHelper private constructor(
                     source_event_key TEXT,
                     notification_key TEXT,
                     notification_when INTEGER,
+                    captured_by_uid TEXT,
+                    captured_by_email TEXT,
                     payload_version INTEGER NOT NULL DEFAULT 1
                 )
                 """.trimIndent(),
@@ -112,6 +114,12 @@ class PayHookDatabaseHelper private constructor(
             }
             if ("notification_when" !in cols) {
                 db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN notification_when INTEGER")
+            }
+            if ("captured_by_uid" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN captured_by_uid TEXT")
+            }
+            if ("captured_by_email" !in cols) {
+                db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN captured_by_email TEXT")
             }
             if ("payload_version" !in cols) {
                 db.execSQL("ALTER TABLE $TABLE_TRANSACTIONS ADD COLUMN payload_version INTEGER NOT NULL DEFAULT 1")
@@ -205,7 +213,9 @@ class PayHookDatabaseHelper private constructor(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion < DB_VERSION) {
+        if (oldVersion == 11) {
+            ensureTransactionsColumns(db)
+        } else if (oldVersion < DB_VERSION) {
             LegacyDatabaseMigrator.migrateSchemaToCurrent(db, oldVersion, currentDeviceId)
         }
     }

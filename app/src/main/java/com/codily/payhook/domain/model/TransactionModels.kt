@@ -54,6 +54,8 @@ data class TransactionData(
     val notificationKey: String? = null,
     val notificationWhenMillis: Long? = null,
     val monotonicReceivedNanos: Long? = null,
+    val capturedByUid: String? = null,
+    val capturedByEmail: String? = null,
 ) {
     fun resolvedAmountMinor(): Long {
         amountMinor?.let { return it }
@@ -92,6 +94,8 @@ data class TransactionRecord(
     val notificationWhenMillis: Long? = null,
     val ownerUid: String? = null,
     val payloadVersion: Int = 1,
+    val capturedByUid: String? = null,
+    val capturedByEmail: String? = null,
 ) {
     val amount: Double?
         get() = if (amountMinor > 0L) BigDecimal.valueOf(amountMinor, 2).toDouble() else null
@@ -177,6 +181,8 @@ data class SharedTransactionItem(
     val captureStatus: String = TransactionStatus.CAPTURE_CAPTURED,
     val syncStatus: String = TransactionStatus.SYNC_SYNCED,
     val upiReference: String? = upiRefNumber,
+    val capturedByUid: String? = null,
+    val capturedByEmail: String? = null,
 )
 
 data class DisplayTransaction(
@@ -205,6 +211,8 @@ data class DisplayTransaction(
         ?: TransactionStatus.SYNC_LOCAL_ONLY,
     val upiReference: String? = localRecord?.upiReference ?: upiRefNumber,
     val notificationText: String? = localRecord?.notificationText,
+    val capturedByUid: String? = localRecord?.capturedByUid ?: sharedItem?.capturedByUid,
+    val capturedByEmail: String? = localRecord?.capturedByEmail ?: sharedItem?.capturedByEmail,
 )
 
 data class ConnectedDeviceItem(

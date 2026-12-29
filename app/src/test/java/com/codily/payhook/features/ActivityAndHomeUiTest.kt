@@ -86,6 +86,8 @@ class ActivityAndHomeUiTest {
             deviceId = "dev-1",
             isLocal = true,
             amountMinor = 25_000L,
+            capturedByUid = "u1",
+            capturedByEmail = "staff@store.test",
         )
         val txYesterday = DisplayTransaction(
             stableId = "tx_2",
@@ -134,6 +136,7 @@ class ActivityAndHomeUiTest {
         composeRule.onNodeWithText(todayLabel).assertIsDisplayed()
         composeRule.onNodeWithText(yesterdayLabel).assertIsDisplayed()
         composeRule.onNodeWithText("Hidden Counter", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("staff@store.test", substring = true).assertDoesNotExist()
 
         composeRule.onNodeWithText("Aarav").performClick()
         assertEquals("tx_1", clicked?.stableId)
@@ -225,6 +228,55 @@ class ActivityAndHomeUiTest {
     }
 
     @Test
+    fun `activity transaction card shows device name when enabled and never displays capturing email`() {
+        val todayStart = Formatters.startOfTodayMillis()
+        val tx = DisplayTransaction(
+            stableId = "tx_act_1",
+            amount = 350.0,
+            senderName = "Vikram Patel",
+            sourceApp = "Paytm",
+            upiRefNumber = "412345678901",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = todayStart + 60_000L,
+            deviceName = "Counter 1",
+            deviceId = "dev-1",
+            isLocal = true,
+            amountMinor = 35_000L,
+            capturedByUid = "u1",
+            capturedByEmail = "cashier@store.test",
+        )
+        val node = SduiNode.TransactionFeedCompositeNode(
+            id = "feed",
+            showDeviceInRow = true,
+        )
+        val env = SduiRenderEnvironment(
+            bundle = loadBundled(),
+            bindingContext = SduiBindingContext(),
+        )
+
+        composeRule.setContent {
+            PayHookSduiTheme(themeConfig = env.bundle.theme, themeMode = ThemeHelper.MODE_LIGHT) {
+                RenderDomainCompositeNode(
+                    node = node,
+                    env = env,
+                    bindings = SduiDomainBindings(
+                        activityState = ActivityUiState(
+                            isLoading = false,
+                            mergedTransactions = listOf(tx),
+                            filteredTransactions = listOf(tx),
+                            groupedListItems = TransactionListGrouper.groupByDate(listOf(tx)),
+                        ),
+                    ),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Vikram Patel").assertIsDisplayed()
+        composeRule.onNodeWithText("Counter 1", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("cashier@store.test", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `transaction detail bottom sheet omits detected via cloud backup and captured synced pills`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val bundle = BundledSduiLoader(context, Json { ignoreUnknownKeys = true }).loadOrFallback()
@@ -240,6 +292,8 @@ class ActivityAndHomeUiTest {
             deviceId = "dev-1",
             isLocal = true,
             syncStatus = TransactionStatus.SYNC_SYNCED,
+            capturedByUid = "u1",
+            capturedByEmail = "cashier@store.test",
         )
 
         composeRule.setContent {
@@ -256,6 +310,9 @@ class ActivityAndHomeUiTest {
         }
 
         composeRule.onNodeWithText("Ananya Verma").assertIsDisplayed()
+        composeRule.onNodeWithText("Main Counter").assertIsDisplayed()
+        composeRule.onNodeWithText("Receiving phone").assertIsDisplayed()
+        composeRule.onNodeWithText("cashier@store.test", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("535719002418").assertIsDisplayed()
         composeRule.onNodeWithText("Detected via").assertDoesNotExist()
         composeRule.onNodeWithText("Cloud backup").assertDoesNotExist()

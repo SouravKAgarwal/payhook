@@ -161,7 +161,7 @@ class OnboardingActivity : FragmentActivity() {
                         joiningTeam = next == OnboardingStep.TEAM_PAIR
                         val alreadySignedIn = joiningTeam && authRepository.currentUserUid() != null
                         totalSteps = if (joiningTeam && !alreadySignedIn) 4 else 3
-                        navigateToStep(if (alreadySignedIn) next else OnboardingStep.ADMIN_AUTH)
+                        if (alreadySignedIn) restoreTeamOrPair() else navigateToStep(OnboardingStep.ADMIN_AUTH)
                     },
                     onBack = ::handleBackNavigation,
                     onSubmitAdmin = ::submitAdminAuth,
@@ -231,9 +231,24 @@ class OnboardingActivity : FragmentActivity() {
             result.onSuccess {
                 uiState = uiState.copy(adminPassword = "")
                 alertNotifier.resetBaseline()
-                navigateToStep(if (joiningTeam) OnboardingStep.TEAM_PAIR else OnboardingStep.PERMISSIONS)
+                if (joiningTeam) restoreTeamOrPair() else navigateToStep(OnboardingStep.PERMISSIONS)
             }.onFailure { err ->
                 uiState = uiState.copy(adminError = err.message ?: "Authentication failed")
+            }
+        }
+    }
+
+    private fun restoreTeamOrPair() {
+        uiState = uiState.copy(isAdminSubmitting = true)
+        pairingRepository.restoreTeamMembership { device ->
+            uiState = uiState.copy(isAdminSubmitting = false)
+            if (device == null) {
+                navigateToStep(OnboardingStep.TEAM_PAIR)
+            } else if (device.role == "RELAY") {
+                totalSteps -= 1
+                navigateToStep(OnboardingStep.PERMISSIONS)
+            } else {
+                completeOnboardingAndOpenDashboard()
             }
         }
     }

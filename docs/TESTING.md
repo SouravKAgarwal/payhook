@@ -72,7 +72,7 @@ npm --prefix firebase-tests install
 npm --prefix firebase-tests run test:emulator
 ```
 
-All **8** security suites must pass before deploying [database.rules.json](../database.rules.json):
+All **9** security suites must pass before deploying [database.rules.json](../database.rules.json):
 1. `denies unauthenticated access and blocks anonymous clients from owner root`
 2. `enforces invitation hash lookup, one-time email account claim, and prevents hijacking`
 3. `prevents paired members from escalating roles and revokes access immediately`
@@ -81,6 +81,7 @@ All **8** security suites must pass before deploying [database.rules.json](../da
 6. `enforces global app_config/sdui developer-only writes and public published reads`
 7. `anonymous sessions cannot look up invitations or reuse existing membership`
 8. `two devices using one email share a feed and keep distinct device records`
+9. `two team emails share immutable payment attribution across reinstall and device replacement`
 
 ---
 

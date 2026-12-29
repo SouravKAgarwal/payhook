@@ -63,6 +63,8 @@ class TransactionDao(
             "notification_key",
             "notification_when",
             "payload_version",
+            "captured_by_uid",
+            "captured_by_email",
         )
 
         private val OUTBOX_COLUMNS = arrayOf(
@@ -1356,6 +1358,8 @@ class TransactionDao(
             if (sourceEventKey != null) put("source_event_key", sourceEventKey) else putNull("source_event_key")
             if (notifKey != null) put("notification_key", notifKey) else putNull("notification_key")
             if (notifWhen != null) put("notification_when", notifWhen) else putNull("notification_when")
+            put("captured_by_uid", transaction.capturedByUid)
+            put("captured_by_email", transaction.capturedByEmail)
             put("payload_version", 1)
         }
         db.insertOrThrow(PayHookDatabaseHelper.TABLE_TRANSACTIONS, null, values)
@@ -1374,6 +1378,8 @@ class TransactionDao(
             syncStatus = syncStatus,
             deviceName = resolvedDevName,
             deviceId = resolvedDevId,
+            capturedByUid = transaction.capturedByUid,
+            capturedByEmail = transaction.capturedByEmail,
             firebaseKey = firebaseKey,
             createdAt = nowMillis,
             updatedAt = nowMillis,
@@ -1696,6 +1702,8 @@ class TransactionDao(
             notificationKey = cursor.getString(18),
             notificationWhenMillis = if (cursor.isNull(notifWhenIdx)) null else cursor.getLong(notifWhenIdx),
             payloadVersion = cursor.getInt(20).coerceAtLeast(1),
+            capturedByUid = cursor.getString(21),
+            capturedByEmail = cursor.getString(22),
         )
     }
 

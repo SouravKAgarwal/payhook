@@ -138,6 +138,8 @@ class FirebaseDeviceRepository @Inject constructor(
                     "lastSeenAt" to now,
                 )
                 devRef.updateChildren(update)
+                // Upgrade existing email-based pairings for recovery after a reinstall.
+                root.child(FirebaseSchema.NODE_TEAM_STORES).child(user.uid).setValue(pairedOwnerUid)
             }
             .addOnFailureListener { e ->
                 if (e.message?.contains("Permission denied", ignoreCase = true) == true) {

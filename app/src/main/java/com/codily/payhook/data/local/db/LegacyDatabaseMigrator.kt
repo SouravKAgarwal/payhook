@@ -290,7 +290,7 @@ object LegacyDatabaseMigrator {
         val cleanRowDev = rowDeviceId?.trim()?.takeIf { it.isNotEmpty() }
         val cleanExistingKey = existingFirebaseKey?.trim()?.takeIf { it.isNotEmpty() }
 
-        val resolvedDeviceId = cleanCurrentDev ?: cleanRowDev
+        val resolvedDeviceId = cleanRowDev ?: cleanCurrentDev
         val oldKeyForHash = cleanExistingKey ?: run {
             val hashDev = cleanRowDev ?: cleanCurrentDev
             if (hashDev != null) {
@@ -407,7 +407,7 @@ object LegacyDatabaseMigrator {
                 val cleanCurrentDev = currentDeviceId?.trim()?.takeIf { it.isNotEmpty() }
                 val cleanRowDev = row.oldDeviceId?.trim()?.takeIf { it.isNotEmpty() }
                 val cleanExistingKey = row.oldFirebaseKey?.trim()?.takeIf { it.isNotEmpty() }
-                val resolvedDev = cleanCurrentDev ?: cleanRowDev
+                val resolvedDev = cleanRowDev ?: cleanCurrentDev
                 val newKey = when {
                     resolvedDev != null ->
                         "tx_${row.txTimestamp}_${sanitizeKeySegment(resolvedDev)}_${row.oldId}"

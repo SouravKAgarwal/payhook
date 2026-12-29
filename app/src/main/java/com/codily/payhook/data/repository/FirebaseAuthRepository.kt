@@ -43,6 +43,8 @@ class FirebaseAuthRepository @Inject constructor(
     override fun isOwnerAuthenticated(): Boolean =
         emailUser() != null && !preferencesRepository.isPairedUserDevice()
 
+    override fun currentUserEmail(): String? = emailUser()?.email
+
     override fun currentOwnerEmail(): String? =
         emailUser()?.email?.takeUnless { preferencesRepository.isPairedUserDevice() }
 

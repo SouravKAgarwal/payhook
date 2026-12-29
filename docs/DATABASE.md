@@ -2,11 +2,11 @@
 
 Each authenticated owner or paired ecosystem uses its own `p-<store key>.db` file. The key is the first 16 bytes of the SHA-256 digest of the owner UID in hexadecimal. Claims and acknowledgements stay in that file for the whole upload. The standalone database `payhook.db` retains the merchant profile and pre-isolation payments. No previous owner is inferred from the user signed in during an upgrade.
 
-Local persistence is implemented using Android SQLite in WAL mode (`db.enableWriteAheadLogging()`, foreign keys enabled) via [PayHookDatabaseHelper.kt](../app/src/main/java/com/codily/payhook/data/local/db/PayHookDatabaseHelper.kt) (`DB_NAME = "payhook.db"`, `DB_VERSION = 11`), separated cleanly into `TransactionDao`, `MerchantProfileDao`, and `LegacyDatabaseMigrator`.
+Local persistence is implemented using Android SQLite in WAL mode (`db.enableWriteAheadLogging()`, foreign keys enabled) via [PayHookDatabaseHelper.kt](../app/src/main/java/com/codily/payhook/data/local/db/PayHookDatabaseHelper.kt) (`DB_NAME = "payhook.db"`, `DB_VERSION = 12`), separated cleanly into `TransactionDao`, `MerchantProfileDao`, and `LegacyDatabaseMigrator`.
 
 ---
 
-## Schema (`DB_VERSION = 11`)
+## Schema (`DB_VERSION = 12`)
 
 ### `transactions`
 
@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     sync_status TEXT NOT NULL DEFAULT 'LOCAL_ONLY',
     device_name TEXT,
     device_id TEXT,
+    captured_by_uid TEXT,
+    captured_by_email TEXT,
     firebase_key TEXT,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
@@ -145,7 +147,7 @@ Unsynced (`SYNC_PENDING`, `SYNC_FAILED`) and `UNMATCHED` rows are never pruned. 
 ### Safe Upgrade from `v8`–`v10` and Legacy `paytm_webhook_queue.db`
 - **In-place `v8`–`v10` → `v11` upgrade (`PayHookDatabaseHelper.onUpgrade` → `LegacyDatabaseMigrator.migrateSchemaToCurrent`):**
   - Ensures `transactions` columns/indexes and rebuilds `sync_outbox` without legacy `include_live_alert`.
-  - Normalizes legacy transaction `id` values to `tx_<16hex>` (`sha256(oldKey)[:16]`), updates `device_id` and `firebase_key` (`tx_<timestamp>_<deviceId>_<id>`), converts legacy `SENT` status to `SYNCED`, and keeps `sync_outbox` (`event_id`, `transaction_id`, `firebase_key`) aligned.
+  - Normalizes legacy transaction `id` values to `tx_<16hex>` (`sha256(oldKey)[:16]`), preserves recorded device IDs and normalizes `firebase_key` (`tx_<timestamp>_<deviceId>_<id>`), converts legacy `SENT` status to `SYNCED`, and keeps `sync_outbox` (`event_id`, `transaction_id`, `firebase_key`) aligned.
   - Executes `backfillPendingOutboxRows` to enqueue existing `SYNC_PENDING` / `SYNC_FAILED` syncable transactions into `sync_outbox`.
 - **Legacy `paytm_webhook_queue.db` (v5–v7) migration:**
-  - `LegacyDatabaseMigrator.migrateIfNeeded` checkpoints legacy WAL, copies to `payhook.db.migrating`, drops `webhook_deliveries`, converts amounts to `amount_minor` paise with normalized IDs/keys, rebuilds `transactions` + `sync_outbox` + `merchant_profile` at `db.version = 11`, atomically swaps into `payhook.db`, and cleans up legacy files only after readiness verification.
+  - `LegacyDatabaseMigrator.migrateIfNeeded` checkpoints legacy WAL, copies to `payhook.db.migrating`, drops `webhook_deliveries`, converts amounts to `amount_minor` paise with normalized IDs/keys, rebuilds `transactions` + `sync_outbox` + `merchant_profile` at `db.version = 12`, atomically swaps into `payhook.db`, and cleans up legacy files only after readiness verification.

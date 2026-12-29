@@ -15,7 +15,7 @@
 2. **Real-Time Payment Capture, Durable Outbox & Async SMS Enrichment**
    - `PaytmNotificationListener` filters group-summary/ongoing flags, captures incoming credit alerts from Paytm, Paytm for Business, PhonePe, PhonePe Business, Google Pay, Google Pay for Business, BharatPe, BharatPe Merchant, and BHIM, and offloads parsing off the binder thread via `SmsEnrichmentCoordinator` (never dropping distinct simultaneous payments based on amount or template text similarity).
    - `SmsReceiver` (`goAsync()`, 8-second timeout) and `SmsEnrichmentCoordinator` validate bank SMS sender headers against Indian DLT anti-spoofing rules (`SmsMatcherRules`), extract 12-digit UTR/RRN numbers, and reconcile or asynchronously enrich matching UPI notifications in-place by stable `record.id` (`TransactionDao`, `payload_version` fenced, zero duplicate alert).
-   - `PaymentCaptureCoordinator` atomically commits the `transactions` row and a `sync_outbox` entry inside SQLite (`DB_VERSION = 11`, WAL mode), dispatches `PaymentAlertNotifier` (per-event grouped notifications + FIFO `TextToSpeech.QUEUE_ADD` queue with burst summaries), and wakes `OutboxSyncManager` for 4-worker concurrent publishing while `PipelineMetrics` captures monotonic stage counts and p50/p95/p99 latencies.
+   - `PaymentCaptureCoordinator` atomically commits the `transactions` row and a `sync_outbox` entry inside SQLite (`DB_VERSION = 12`, WAL mode), dispatches `PaymentAlertNotifier` (per-event grouped notifications + FIFO `TextToSpeech.QUEUE_ADD` queue with burst summaries), and wakes `OutboxSyncManager` for 4-worker concurrent publishing while `PipelineMetrics` captures monotonic stage counts and p50/p95/p99 latencies.
 
 3. **Home Dashboard, Activity & Export**
    - **Home:** Time-of-day device greeting, today's matched total (`amount_minor` paise integer arithmetic), quick actions (**My QR**, **Activity**, **Devices**, **Export** for CSV/JSON export via `TransactionLogExporter`), 5 most recent payments, setup readiness banner, and in-app update banner.
@@ -36,7 +36,7 @@
 | **Language & Build** | Kotlin `2.5.0` (`KOTLIN_2_4`), Gradle `9.9.3`, AGP `9.5.3`, KSP `2.3.15`, Java `11` bytecode (JDK `25` in CI) |
 | **UI** | Jetpack Compose, Material 3, and server-driven screens with System/Light/Dark themes |
 | **Architecture & DI** | Layered MVVM (`di/`, `core/`, `domain/`, `data/`, `features/`), Hilt `2.61`, Coroutines `1.11.0`, Lifecycle `2.11.1` |
-| **Local Persistence** | SQLite (per-store payment files and legacy `payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
+| **Local Persistence** | SQLite (per-store payment files and legacy `payhook.db`, `DB_VERSION = 12`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
 | **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password, Firebase Realtime Database + `database.rules.json`) |
 | **Background & Networking** | WorkManager `2.12.0` (`androidx.hilt:hilt-work` `1.4.0`), `KeepAliveService` (`specialUse`), `BootReceiver`, OkHttp `5.5.1` |
 | **QR & Security** | ZXing Core `3.5.4`, ML Kit Code Scanner `16.1.0`, AndroidX Biometric `1.4.0`, `FLAG_SECURE`, SHA-256 hashed pairing tokens |
@@ -47,6 +47,10 @@
 ## Quick Start
 
 ### Upgrading an existing store
+
+Choose Team with a different email for each team member. All active members share the store history and see device names in Activity. After reinstall, choose Team and sign in with the same email to restore the last active pairing. A fresh invitation is needed if no recovery link was saved.
+
+Every new upload requires the signed-in Firebase UID and email. Upgrade all capturing phones. Existing payments without verified account details remain unattributed and cannot be uploaded by the new account. Uninstalling removes unsynced local data.
 
 Payments and pending uploads are isolated by store. Older databases do not record the owner of each payment. Export local-only history before upgrading. Unassigned rows stay on the phone and are excluded from the signed-in feed and automatic uploads. Deploy the updated database rules with the admin studio to enforce sequential publishing.
 

@@ -975,7 +975,46 @@ class SimultaneousPaymentsAndOutboxTest {
     }
 
     @Test
-    fun `18_database migration from v9 and v10 to v11 normalizes IDs firebase keys drops live alert and backfills outbox`() = runTest(testDispatcher) {
+    fun v11UpgradePreservesPaymentIdentityWithoutGuessingAccount() {
+        val name = "previous_$dbName"
+        try {
+            SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath(name), null).use { old ->
+                old.version = 11
+                old.execSQL(
+                    """
+                    CREATE TABLE transactions (
+                        id TEXT PRIMARY KEY, amount_minor INTEGER, currency TEXT, sender_name TEXT,
+                        source_app TEXT, upi_reference TEXT, utr TEXT, notification_title TEXT,
+                        notification_text TEXT, transaction_timestamp INTEGER, capture_status TEXT,
+                        sync_status TEXT, device_name TEXT, device_id TEXT, firebase_key TEXT,
+                        created_at INTEGER, updated_at INTEGER, source_event_key TEXT,
+                        notification_key TEXT, notification_when INTEGER, payload_version INTEGER
+                    )
+                    """.trimIndent(),
+                )
+                old.execSQL(
+                    """
+                    INSERT INTO transactions (id, amount_minor, source_app, transaction_timestamp,
+                        capture_status, sync_status, device_id, firebase_key, payload_version)
+                    VALUES ('prior', 10000, 'SMS', 1234, 'CAPTURED', 'SYNCED', 'old', 'original-key', 2)
+                    """.trimIndent(),
+                )
+            }
+            PayHookDatabaseHelper.createForTest(context, name, currentDeviceId = "new").use { upgraded ->
+                val row = TransactionDao(upgraded).getAllTransactions(10).single()
+                assertEquals("prior", row.id)
+                assertEquals("old", row.deviceId)
+                assertEquals("original-key", row.firebaseKey)
+                assertEquals(null, row.capturedByUid)
+                assertEquals(null, row.capturedByEmail)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun `18_database migration from v9 and v10 to v12 normalizes IDs firebase keys drops live alert and backfills outbox`() = runTest(testDispatcher) {
         val v9DbName = "v9_upgrade_${dbSeq.incrementAndGet()}.db"
         val v9File = context.getDatabasePath(v9DbName)
         v9File.parentFile?.mkdirs()
@@ -1061,15 +1100,16 @@ class SimultaneousPaymentsAndOutboxTest {
                 // Row "6" matches exact RTDB SHA-256 normalization & SENT -> SYNCED.
                 val migrated6 = upgradedDao.getTransactionById("tx_638a14edc2da82d6")
                 assertNotNull(migrated6)
-                assertEquals("DEV-A37AB42D3E", migrated6?.deviceId)
-                assertEquals("tx_1796361851881_DEV-A37AB42D3E_tx_638a14edc2da82d6", migrated6?.firebaseKey)
+                assertEquals("DEV-8F9FB6D6C4", migrated6?.deviceId)
+                assertEquals(null, migrated6?.capturedByUid)
+                assertEquals("tx_1796361851881_DEV-8F9FB6D6C4_tx_638a14edc2da82d6", migrated6?.firebaseKey)
                 assertEquals(TransactionStatus.SYNC_SYNCED, migrated6?.syncStatus)
 
-                // Existing tx_<16hex> ID preserved while device_id & firebase_key updated to currentDeviceId.
+                // Existing normalized IDs retain the original device and key across installations.
                 val keptHex = upgradedDao.getTransactionById("tx_cc05a2a404564ee4")
                 assertNotNull(keptHex)
-                assertEquals("DEV-A37AB42D3E", keptHex?.deviceId)
-                assertEquals("tx_1797433536000_DEV-A37AB42D3E_tx_cc05a2a404564ee4", keptHex?.firebaseKey)
+                assertEquals("DEV-8F9FB6D6C4", keptHex?.deviceId)
+                assertEquals("tx_1797433536000_DEV-8F9FB6D6C4_tx_cc05a2a404564ee4", keptHex?.firebaseKey)
 
                 val outboxEntries = upgradedDao.getOutboxEntries()
                 assertEquals(2, outboxEntries.size) // Only rows 1 & 2 (pending/failed & syncable)
@@ -1154,7 +1194,7 @@ class SimultaneousPaymentsAndOutboxTest {
                 assertEquals(1, outbox.size)
                 assertEquals("tx_638a14edc2da82d6", outbox.single().transactionId)
                 assertEquals("evt_tx_638a14edc2da82d6", outbox.single().eventId)
-                assertEquals("tx_1796361851881_DEV-A37AB42D3E_tx_638a14edc2da82d6", outbox.single().firebaseKey)
+                assertEquals("tx_1796361851881_DEV-8F9FB6D6C4_tx_638a14edc2da82d6", outbox.single().firebaseKey)
             }
         } finally {
             context.deleteDatabase(v9DbName)

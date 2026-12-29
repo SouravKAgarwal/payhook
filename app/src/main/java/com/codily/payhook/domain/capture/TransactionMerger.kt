@@ -78,6 +78,9 @@ object TransactionMerger {
                 emptyList()
             }
             val matchedLocal = candidates.firstOrNull { local ->
+                if (item.capturedByUid != null && local.capturedByUid != null &&
+                    item.capturedByUid != local.capturedByUid
+                ) return@firstOrNull false
                 if (local.stableId in consumedLocalIds) return@firstOrNull false
                 val closeTimestamp = abs(local.createdAt - item.createdAt) <= 5_000L
                 val localUtr = local.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
@@ -105,7 +108,7 @@ object TransactionMerger {
                     createdAt = item.createdAt,
                     deviceName = item.deviceName,
                     deviceId = item.deviceId,
-                    isLocal = !item.deviceId.isNullOrBlank() && (item.deviceId == currentDeviceId),
+                    isLocal = false,
                     localRecord = null,
                     sharedItem = item,
                     amountMinor = item.amountMinor,

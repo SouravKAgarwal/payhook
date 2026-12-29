@@ -36,6 +36,7 @@ import com.google.firebase.database.DatabaseException
 import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.Query
 import com.google.firebase.database.ValueEventListener
+import com.codily.payhook.core.sharing.TransactionLogExporter
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -183,6 +184,19 @@ class CaptureAndSyncPipelineTest {
         assertEquals("Paytm", all[0].sourceApp)
         assertEquals("612345678901", all[0].utr)
         assertEquals("Nisha Kapoor", all[0].senderName)
+        assertEquals("owner-1", all.single().capturedByUid)
+        assertEquals("owner@store.test", all.single().capturedByEmail)
+        val payload = com.codily.payhook.data.remote.FirebaseSchema.buildTransactionPayloadMap(
+            all.single(), "owner-1", "replacement-device", "New phone",
+        )
+        assertEquals("owner-1", payload?.get("capturedByUid"))
+        assertEquals("owner@store.test", payload?.get("capturedByEmail"))
+        val csv = TransactionLogExporter.toCsv(all)
+        assertFalse(csv.contains("owner@store.test"))
+        assertFalse(csv.contains("captured_by_email"))
+        val exported = org.json.JSONArray(TransactionLogExporter.toJsonArrayString(all)).getJSONObject(0)
+        assertFalse(exported.has("captured_by_uid"))
+        assertFalse(exported.has("captured_by_email"))
         assertEquals(TransactionStatus.CAPTURE_ENRICHED, all[0].captureStatus)
         assertEquals(TransactionStatus.SYNC_SYNCED, all[0].syncStatus)
     }
@@ -389,6 +403,14 @@ class CaptureAndSyncPipelineTest {
         var invalidResult: Result<String>? = null
         repo.publishTransaction(zeroAmount, "tx_k") { invalidResult = it }
         assertTrue(invalidResult?.isFailure == true)
+
+        var legacy: Result<String>? = null
+        repo.publishTransaction(valid, "tx_k") { legacy = it }
+        assertEquals("Legacy payment has no verified account", legacy?.exceptionOrNull()?.message)
+
+        var wrongAccount: Result<String>? = null
+        repo.publishTransaction(valid.copy(capturedByUid = "other-team-member", capturedByEmail = "other@example.test"), "tx_k") { wrongAccount = it }
+        assertEquals("Payment belongs to another account", wrongAccount?.exceptionOrNull()?.message)
 
         var switched: Result<String>? = null
         repo.publishTransaction(valid.copy(ownerUid = "other-owner"), "tx_k") { switched = it }

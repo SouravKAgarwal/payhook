@@ -19,6 +19,7 @@ object FirebaseSchema {
     const val NODE_ECOSYSTEMS = "ecosystems"
     const val NODE_DEVICES = "devices"
     const val NODE_TRANSACTIONS = "transactions"
+    const val NODE_TEAM_STORES = "team_stores"
     const val NODE_MEMBERS = "members"
     const val NODE_INVITATIONS = "invitations"
     const val NODE_INVITATION_LOOKUP = "invitation_lookup"
@@ -61,6 +62,10 @@ object FirebaseSchema {
             put("currency", record.currency.ifBlank { "INR" })
             put("status", TransactionStatus.SYNC_SYNCED)
             put("captureStatus", record.captureStatus)
+        }
+        if (record.capturedByUid != null && record.capturedByEmail != null) {
+            map["capturedByUid"] = record.capturedByUid
+            map["capturedByEmail"] = record.capturedByEmail
         }
         record.upiReference?.trim()?.takeIf { it.isNotEmpty() }?.let {
             map["upiReference"] = it.take(64)
@@ -176,6 +181,8 @@ object FirebaseSchema {
                 createdAt = createdAt,
                 deviceName = deviceName,
                 deviceId = deviceId,
+                capturedByUid = child.child("capturedByUid").getValue(String::class.java),
+                capturedByEmail = child.child("capturedByEmail").getValue(String::class.java),
                 amountMinor = resolvedMinor,
                 captureStatus = captureStatus,
                 syncStatus = TransactionStatus.SYNC_SYNCED,

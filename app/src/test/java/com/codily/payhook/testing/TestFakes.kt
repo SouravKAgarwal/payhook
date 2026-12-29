@@ -433,6 +433,7 @@ class FakeAuthRepository(
     override val currentUserUidFlow: StateFlow<String?> = _currentUserUid.asStateFlow()
 
     override fun isOwnerAuthenticated(): Boolean = ownerSignedIn
+    override fun currentUserEmail(): String? = if (ownerSignedIn) ownerEmail else "team@example.test"
     override fun currentOwnerEmail(): String? = if (ownerSignedIn) ownerEmail else null
     override fun currentUserUid(): String? = if (ownerSignedIn) _activeOwnerUid.value else _currentUserUid.value
     override fun getActiveEcosystemOwnerUid(): String? = _activeOwnerUid.value
@@ -485,6 +486,8 @@ class FakeDeviceRepository(
 }
 
 class FakePairingRepository : PairingRepository {
+    override fun restoreTeamMembership(onResult: (ConnectedDeviceItem?) -> Unit) = onResult(null)
+
     override fun createPairingToken(
         deviceName: String,
         role: String,

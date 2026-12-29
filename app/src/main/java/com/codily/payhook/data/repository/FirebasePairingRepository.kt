@@ -29,6 +29,41 @@ class FirebasePairingRepository @Inject constructor(
     private val preferencesRepository: PreferencesRepository,
 ) : PairingRepository {
 
+    override fun restoreTeamMembership(onResult: (ConnectedDeviceItem?) -> Unit) {
+        val uid = authRepository.currentUserUid() ?: return onResult(null)
+        val root = firebaseClients.databaseRefOrNull() ?: return onResult(null)
+        // The private lookup is only a hint. Check the current membership and device before restoring.
+        root.child(FirebaseSchema.NODE_TEAM_STORES).child(uid).get().addOnSuccessListener lookup@{ link ->
+            val owner = link.getValue(String::class.java) ?: return@lookup onResult(null)
+            val store = FirebaseSchema.ecosystemRef(root, owner)
+            store.child(FirebaseSchema.NODE_MEMBERS).child(uid).get().addOnSuccessListener member@{ membership ->
+                val id = membership.child("deviceId").getValue(String::class.java) ?: return@member onResult(null)
+                val role = membership.child("role").value
+                if (membership.child("status").value != "ONLINE" || (role != "RELAY" && role != "VIEWER")) {
+                    return@member onResult(null)
+                }
+                store.child(FirebaseSchema.NODE_DEVICES).child(id).get().addOnSuccessListener device@{ snapshot ->
+                    val item = FirebaseSchema.parseDeviceSnapshot(snapshot, owner)
+                    if (item == null || item.status == "REVOKED" || item.authUid != uid ||
+                        item.ownerUid != owner || item.deviceId != id || item.role != role ||
+                        authRepository.currentUserUid() != uid
+                    ) return@device onResult(null)
+                    saveMembership(owner, id, item.deviceName, item.role)
+                    onResult(item)
+                }.addOnFailureListener { onResult(null) }
+            }.addOnFailureListener { onResult(null) }
+        }.addOnFailureListener { onResult(null) }
+    }
+
+    private fun saveMembership(owner: String, id: String, name: String, role: String) {
+        preferencesRepository.setDeviceId(id)
+        preferencesRepository.setDeviceName(name)
+        preferencesRepository.setPairedDeviceRole(role)
+        preferencesRepository.setPairedOwnerUid(owner)
+        preferencesRepository.setSharedFeedPublishEnabled(role == "RELAY")
+        authRepository.refreshSession()
+    }
+
     override fun createPairingToken(
         deviceName: String,
         role: String,
@@ -315,18 +350,18 @@ class FirebasePairingRepository @Inject constructor(
         )
 
         val updates = hashMapOf<String, Any>(
+            "${FirebaseSchema.NODE_TEAM_STORES}/$claimerUid" to ownerUid,
             "${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_MEMBERS}/$claimerUid" to memberPayload,
             "${FirebaseSchema.NODE_ECOSYSTEMS}/$ownerUid/${FirebaseSchema.NODE_DEVICES}/$deviceId" to devicePayload,
         )
 
         root.updateChildren(updates)
             .addOnSuccessListener {
-                preferencesRepository.setDeviceId(deviceId)
-                preferencesRepository.setDeviceName(effectiveName)
-                preferencesRepository.setPairedDeviceRole(role)
-                preferencesRepository.setPairedOwnerUid(ownerUid)
-                preferencesRepository.setSharedFeedPublishEnabled(role == "RELAY")
-                authRepository.refreshSession()
+                if (authRepository.currentUserUid() != claimerUid) {
+                    onResult(Result.failure(IllegalStateException("Account changed")))
+                    return@addOnSuccessListener
+                }
+                saveMembership(ownerUid, deviceId, effectiveName, role)
 
                 onResult(
                     Result.success(
