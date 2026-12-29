@@ -1,6 +1,7 @@
 package com.codily.payhook.features
 
 import androidx.test.core.app.ApplicationProvider
+import com.codily.payhook.mockEmailSession
 import com.codily.payhook.MainActivity
 import com.codily.payhook.OnboardingActivity
 import com.codily.payhook.PayHookApplication
@@ -18,6 +19,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = PayHookApplication::class, sdk = [34])
 class MainActivityLaunchTest {
+    @org.junit.After
+    fun tearDown() = io.mockk.unmockkStatic(com.google.firebase.auth.FirebaseAuth::class)
+
 
     @Test
     fun `fresh install redirects MainActivity cleanly to OnboardingActivity after Hilt injection`() {
@@ -36,9 +40,19 @@ class MainActivityLaunchTest {
     }
 
     @Test
+    fun signedOutDeviceCannotReuseCompletedOnboarding() {
+        val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
+        SecurePreferencesStore(app).setOnboardingComplete(true)
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        assertTrue(activity.isFinishing)
+        assertEquals(OnboardingActivity::class.java.name, Shadows.shadowOf(app).nextStartedActivity?.component?.className)
+    }
+
+    @Test
     fun `onboarded user launches MainActivity and binds all tabs without crashing`() {
         val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
         SecurePreferencesStore(app).setOnboardingComplete(true)
+        mockEmailSession()
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()

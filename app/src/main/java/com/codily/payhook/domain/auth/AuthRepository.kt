@@ -3,7 +3,7 @@ package com.codily.payhook.domain.auth
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Manages Firebase user/anonymous identity and the active store ecosystem UID.
+ * Manages Firebase email identity and the active store ecosystem UID.
  */
 interface AuthRepository {
     val activeOwnerUid: StateFlow<String?>

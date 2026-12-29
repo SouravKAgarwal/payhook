@@ -35,7 +35,7 @@ class FirebasePairingRepository @Inject constructor(
         onResult: (Result<ConnectedDeviceItem>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if ((user == null) || user.isAnonymous) {
+        if ((user == null) || !authRepository.isOwnerAuthenticated()) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -139,6 +139,10 @@ class FirebasePairingRepository @Inject constructor(
 
             resolveOwnerUid(root, tokenHash, payload.ownerUid) { ownerResult ->
                 ownerResult.onSuccess { ownerUid ->
+                    if (ownerUid == user.uid) {
+                        onResult(Result.failure(IllegalStateException("Use a separate team account or sign in as the store owner")))
+                        return@onSuccess
+                    }
                     claimAgainstOwner(
                         root = root,
                         ownerUid = ownerUid,

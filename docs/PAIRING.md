@@ -30,7 +30,7 @@ sequenceDiagram
 
     Owner->>RTDB: updateChildren(invitations/{hash}=ACTIVE,<br/>invitation_lookup/{hash}, devices/{devId}=PENDING)
     Owner-->>Team: Show QR (payhook://pair?owner=...&token=...) or code
-    Team->>Team: Sign in anonymously (FirebaseAuth)
+    Team->>Team: Sign in with a separate team email and password
     alt Manual code without owner hint
         Team->>RTDB: Read invitation_lookup/{hash} -> ownerUid
     end
@@ -43,11 +43,11 @@ sequenceDiagram
 ### Flow Breakdown
 
 1. **Owner Creates Invitation (`FirebasePairingRepository.createPairingToken`):**
-   - Validates non-anonymous Owner authentication and non-empty device name (`<= 40` chars).
+   - Validates email/password Owner authentication and non-empty device name (`<= 40` chars).
    - Generates a fresh `130`-bit token, hashes it (`tokenHash`), allocates `DEV-<12 hex chars>`, and writes `ecosystems/{ownerUid}/invitations/{tokenHash}`, `invitation_lookup/{tokenHash}`, and `ecosystems/{ownerUid}/devices/{deviceId}` (`status = "PENDING"`) in one multi-path `updateChildren`.
 2. **Joining Device Authenticates & Resolves Owner:**
    - Triggered either from `OnboardingActivity` (*Team* setup) or `ConnectedDevicesController` bottom-sheet pairing drawer (`Join a store` tab via ML Kit Code Scanner or manual entry).
-   - Signs in anonymously via `AuthRepository.ensureViewerSignedIn`. If the payload lacks `owner`, resolves `ownerUid` from `invitation_lookup/{tokenHash}` and verifies it has not expired.
+   - Checks for an existing email session via `AuthRepository.ensureViewerSignedIn`. If the payload lacks `owner`, resolves `ownerUid` from `invitation_lookup/{tokenHash}` and verifies it has not expired.
 3. **Step A — Atomic Claim (`runTransaction`):**
    - Transitions `invitations/{tokenHash}` from `ACTIVE` to `CLAIMED`, setting `claimedBy = auth.uid` and `claimedAt = ServerValue.TIMESTAMP`.
    - `PairingInvitationRules.evaluateClaim` rejects self-claims (`ownerUid == claimerUid`), invalid roles, `REVOKED` invites, expired invites, or invites claimed by another UID.

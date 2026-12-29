@@ -72,13 +72,15 @@ npm --prefix firebase-tests install
 npm --prefix firebase-tests run test:emulator
 ```
 
-All **6** security suites must pass before deploying [database.rules.json](../database.rules.json):
+All **8** security suites must pass before deploying [database.rules.json](../database.rules.json):
 1. `denies unauthenticated access and blocks anonymous clients from owner root`
-2. `enforces invitation hash lookup, one-time anonymous claim, and prevents hijacking`
+2. `enforces invitation hash lookup, one-time email account claim, and prevents hijacking`
 3. `prevents paired members from escalating roles and revokes access immediately`
 4. `allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks tampering`
 5. `enforces shared_qr owner-only writes and valid upi://pay schema`
 6. `enforces global app_config/sdui developer-only writes and public published reads`
+7. `anonymous sessions cannot look up invitations or reuse existing membership`
+8. `two devices using one email share a feed and keep distinct device records`
 
 ---
 
@@ -114,7 +116,7 @@ Run on physical Android hardware or an emulator prior to cutting a production re
 - [ ] Upgrade-install over an existing `paytm_webhook_queue.db` or `payhook.db` v9 installation and confirm `payhook.db` v11 migration preserves transaction totals, UTRs, and backfilled pending outbox rows
 - [ ] Run the manual simultaneous-payment burst check (5 rapid receipts in 1s, 2 identical-amount UTR-less notifications + delayed bank SMS, airplane-mode burst -> kill -> reconnect recovery)
 - [ ] Confirm `PipelineMetrics` reports zero unexplained drops or stalled `IN_FLIGHT` outbox leases after burst delivery
-- [ ] Verify clean-install onboarding flow (*Admin* email/password, *Team* QR/code pairing, and *Standalone* mode)
+- [ ] Verify clean-install onboarding flow with email/password on both paths, QR/code pairing for Team and no guest access. Sign into two Admin devices with the same account and verify that a payment captured on either appears on both.
 - [ ] Confirm real-time notification capture across supported UPI apps paired with bank SMS 12-digit UTR enrichment
 - [ ] Capture offline transactions and verify `FirebaseSyncWorker` batch flush upon network recovery
 - [ ] Revoke a paired device from the Owner phone and verify immediate remote denial and local pairing cleanup

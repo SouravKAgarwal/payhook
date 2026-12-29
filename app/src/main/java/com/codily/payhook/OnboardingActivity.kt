@@ -30,7 +30,6 @@ import com.codily.payhook.core.designsystem.theme.PayHookSduiTheme
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.domain.auth.AuthRepository
-import com.codily.payhook.domain.device.DeviceRepository
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
 import com.codily.payhook.domain.pairing.PairingRepository
 import com.codily.payhook.domain.pairing.PairingTokenCodec
@@ -55,9 +54,6 @@ class OnboardingActivity : FragmentActivity() {
     lateinit var pairingRepository: PairingRepository
 
     @Inject
-    lateinit var deviceRepository: DeviceRepository
-
-    @Inject
     lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
@@ -71,6 +67,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private var currentStep by mutableStateOf(OnboardingStep.ROLE_CHOICE)
+    private var joiningTeam = false
     private var totalSteps by mutableIntStateOf(3)
     private var launchedFromSettings = false
     private var pendingScannedUri: String? = null
@@ -161,25 +158,12 @@ class OnboardingActivity : FragmentActivity() {
                     state = uiState,
                     onUpdateState = { uiState = it },
                     onStepChange = { next ->
-                        totalSteps = 3
-                        navigateToStep(next)
+                        joiningTeam = next == OnboardingStep.TEAM_PAIR
+                        val alreadySignedIn = joiningTeam && authRepository.currentUserUid() != null
+                        totalSteps = if (joiningTeam && !alreadySignedIn) 4 else 3
+                        navigateToStep(if (alreadySignedIn) next else OnboardingStep.ADMIN_AUTH)
                     },
                     onBack = ::handleBackNavigation,
-                    onStandalone = {
-                        if (authRepository.isOwnerAuthenticated() || preferencesRepository.isPairedUserDevice()) {
-                            authRepository.signOutOwner {
-                                runOnUiThread {
-                                    totalSteps = 2
-                                    navigateToStep(OnboardingStep.PERMISSIONS)
-                                }
-                            }
-                        } else {
-                            authRepository.disconnectPairedStore {
-                                totalSteps = 2
-                                navigateToStep(OnboardingStep.PERMISSIONS)
-                            }
-                        }
-                    },
                     onSubmitAdmin = ::submitAdminAuth,
                     onSubmitTeam = ::submitTeamPairing,
                     onScanTeamQr = ::scanTeamPairingQr,
@@ -245,9 +229,9 @@ class OnboardingActivity : FragmentActivity() {
         authRepository.signInOwner(email, password, createAccount) { result ->
             uiState = uiState.copy(isAdminSubmitting = false)
             result.onSuccess {
-                deviceRepository.registerOrUpdateCurrentDevice()
+                uiState = uiState.copy(adminPassword = "")
                 alertNotifier.resetBaseline()
-                navigateToStep(OnboardingStep.PERMISSIONS)
+                navigateToStep(if (joiningTeam) OnboardingStep.TEAM_PAIR else OnboardingStep.PERMISSIONS)
             }.onFailure { err ->
                 uiState = uiState.copy(adminError = err.message ?: "Authentication failed")
             }
@@ -348,6 +332,10 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun completeOnboardingAndOpenDashboard() {
+        if (authRepository.currentUserUid() == null || (joiningTeam && !preferencesRepository.isPairedUserDevice())) {
+            navigateToStep(OnboardingStep.ROLE_CHOICE)
+            return
+        }
         preferencesRepository.setOnboardingComplete(complete = true)
         if (PermissionHelper.shouldRunKeepAliveService(this, preferencesRepository)) {
             PermissionHelper.startKeepAliveServiceSafely(this)

@@ -137,7 +137,6 @@ class DevicesViewModel @Inject constructor(
     ) {
         authRepository.signInOwner(email, password, createAccount) { result ->
             if (result.isSuccess) {
-                deviceRepository.registerOrUpdateCurrentDevice()
                 coordinator.refreshAll()
             }
             onResult(result)

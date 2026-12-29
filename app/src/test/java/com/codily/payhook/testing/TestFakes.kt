@@ -141,6 +141,7 @@ class FakePreferencesRepository(
     override fun canListenForPayments(): Boolean = !isPairedViewerDevice()
 
     override fun clearPairing() {
+        sharedFeedPublish = false
         pairedRole = ""
         pairedOwnerUid = ""
         notifyChanged()

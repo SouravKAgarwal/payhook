@@ -37,6 +37,7 @@ import com.codily.payhook.core.security.SecurityRedactor
 import com.codily.payhook.core.sharing.QrShareManager
 import com.codily.payhook.core.sharing.TransactionLogExporter
 import com.codily.payhook.di.IoDispatcher
+import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.model.AppUpdateInfo
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
@@ -108,6 +109,9 @@ class MainActivity : FragmentActivity() {
             return BackAction.EXIT_APP
         }
     }
+
+    @Inject
+    lateinit var authRepository: AuthRepository
 
     @Inject
     lateinit var ecosystemCoordinator: EcosystemCoordinator
@@ -229,10 +233,23 @@ class MainActivity : FragmentActivity() {
             WindowManager.LayoutParams.FLAG_SECURE,
         )
         super.onCreate(savedInstanceState)
-        if (!preferencesRepository.isOnboardingComplete()) {
+        authRepository.refreshSession()
+        if (!preferencesRepository.isOnboardingComplete() || authRepository.currentUserUid() == null) {
             startActivity(Intent(this, OnboardingActivity::class.java))
             finish()
             return
+        }
+
+        lifecycleScope.launch {
+            authRepository.currentUserUidFlow.collect { uid ->
+                if (uid == null && !isFinishing) {
+                    stopService(Intent(this@MainActivity, KeepAliveService::class.java))
+                    startActivity(Intent(this@MainActivity, OnboardingActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    })
+                    finish()
+                }
+            }
         }
 
         lockHelper = BiometricLockHelper(

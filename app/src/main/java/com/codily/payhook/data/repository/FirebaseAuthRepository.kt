@@ -1,6 +1,5 @@
 package com.codily.payhook.data.repository
 
-import android.util.Log
 import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.data.remote.FirebaseClients
 import com.codily.payhook.domain.auth.AuthRepository
@@ -8,10 +7,8 @@ import com.codily.payhook.domain.preferences.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.coroutines.resume
 
 @Singleton
 class FirebaseAuthRepository @Inject constructor(
@@ -20,10 +17,6 @@ class FirebaseAuthRepository @Inject constructor(
     private val alertNotifier: PaymentAlertNotifier,
 ) : AuthRepository {
 
-    companion object {
-        private const val TAG = "FirebaseAuthRepository"
-    }
-
     private val _activeOwnerUid = MutableStateFlow(computeActiveEcosystemOwnerUid())
     override val activeOwnerUid: StateFlow<String?> = _activeOwnerUid.asStateFlow()
 
@@ -31,27 +24,29 @@ class FirebaseAuthRepository @Inject constructor(
     override val currentUserUidFlow: StateFlow<String?> = _currentUserUid.asStateFlow()
 
     init {
+        val auth = firebaseClients.authOrNull()
+        if (auth?.currentUser?.isAnonymous == true) {
+            signOutOwner()
+        }
         try {
-            firebaseClients.authOrNull()?.addAuthStateListener {
+            auth?.addAuthStateListener {
                 refreshSession()
             }
         } catch (_: Exception) {
         }
     }
 
-    override fun isOwnerAuthenticated(): Boolean {
-        val user = firebaseClients.authOrNull()?.currentUser ?: return false
-        return !user.isAnonymous
+    private fun emailUser() = firebaseClients.authOrNull()?.currentUser?.takeIf {
+        !it.isAnonymous && !it.email.isNullOrBlank()
     }
 
-    override fun currentOwnerEmail(): String? {
-        val user = firebaseClients.authOrNull()?.currentUser ?: return null
-        return if (user.isAnonymous) null else user.email
-    }
+    override fun isOwnerAuthenticated(): Boolean =
+        emailUser() != null && !preferencesRepository.isPairedUserDevice()
 
-    override fun currentUserUid(): String? {
-        return firebaseClients.authOrNull()?.currentUser?.uid
-    }
+    override fun currentOwnerEmail(): String? =
+        emailUser()?.email?.takeUnless { preferencesRepository.isPairedUserDevice() }
+
+    override fun currentUserUid(): String? = emailUser()?.uid
 
     override fun getActiveEcosystemOwnerUid(): String? = computeActiveEcosystemOwnerUid()
 
@@ -61,42 +56,20 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     private fun computeActiveEcosystemOwnerUid(): String? {
-        val user = firebaseClients.authOrNull()?.currentUser
-        if ((user != null) && !user.isAnonymous) {
-            return user.uid
+        val uid = currentUserUid() ?: return null
+        return if (preferencesRepository.isPairedUserDevice()) {
+            preferencesRepository.getPairedOwnerUid().takeIf { it.isNotBlank() }
+        } else {
+            uid
         }
-        return preferencesRepository.getPairedOwnerUid().takeIf { it.isNotBlank() }
     }
 
     override fun ensureViewerSignedIn(onReady: (Boolean) -> Unit) {
-        val auth = firebaseClients.authOrNull()
-        if (auth == null) {
-            onReady(false)
-            return
-        }
-        if (auth.currentUser != null) {
-            refreshSession()
-            onReady(true)
-            return
-        }
-        auth.signInAnonymously()
-            .addOnSuccessListener {
-                refreshSession()
-                onReady(true)
-            }
-            .addOnFailureListener { e ->
-                Log.w(TAG, "Anonymous sign-in failed: ${e.javaClass.simpleName}")
-                onReady(false)
-            }
+        refreshSession()
+        onReady(currentUserUid() != null)
     }
 
-    override suspend fun awaitViewerSignedIn(): Boolean = suspendCancellableCoroutine { cont ->
-        ensureViewerSignedIn { ready ->
-            if (cont.isActive) {
-                cont.resume(ready)
-            }
-        }
-    }
+    override suspend fun awaitViewerSignedIn(): Boolean = currentUserUid() != null
 
     override fun signInOwner(
         email: String,
@@ -117,42 +90,43 @@ class FirebaseAuthRepository @Inject constructor(
         }
 
         task.addOnSuccessListener { result ->
-            val uid = result.user?.uid
-            val userEmail = result.user?.email ?: email.trim()
-            if (uid == null) {
-                onResult(Result.failure(IllegalStateException("Missing user UID")))
+            val user = result.user
+            val root = firebaseClients.databaseRefOrNull()
+            if (user == null || root == null || user.uid != currentUserUid()) {
+                if (user != null && user.uid == currentUserUid()) signOutOwner()
+                onResult(Result.failure(IllegalStateException("Account or database unavailable")))
                 return@addOnSuccessListener
             }
             preferencesRepository.clearPairing()
             preferencesRepository.setSharedFeedPublishEnabled(enabled = true)
             refreshSession()
-            onResult(Result.success(userEmail))
+            registerOwnerDevice(root, user, preferencesRepository) { error ->
+                if (user.uid != currentUserUid()) {
+                    onResult(Result.failure(IllegalStateException("Account changed")))
+                } else if (error != null) {
+                    signOutOwner()
+                    onResult(Result.failure(IllegalStateException("Device sync failed. Sign in again to retry.", error)))
+                } else {
+                    onResult(Result.success(user.email ?: email.trim()))
+                }
+            }
         }.addOnFailureListener { e ->
             onResult(Result.failure(e))
         }
     }
 
     override fun signOutOwner(onComplete: () -> Unit) {
-        preferencesRepository.setSharedFeedPublishEnabled(enabled = false)
+        preferencesRepository.setOnboardingComplete(false)
+        firebaseClients.authOrNull()?.signOut()
         preferencesRepository.clearPairing()
         alertNotifier.resetBaseline()
-        val auth = firebaseClients.authOrNull()
-        if (auth == null) {
-            refreshSession()
-            onComplete()
-            return
-        }
-        auth.signOut()
-        auth.signInAnonymously()
-            .addOnCompleteListener {
-                refreshSession()
-                onComplete()
-            }
+        refreshSession()
+        onComplete()
     }
 
     override fun disconnectPairedStore(onComplete: () -> Unit) {
         preferencesRepository.clearPairing()
-        preferencesRepository.setSharedFeedPublishEnabled(enabled = false)
+        preferencesRepository.setSharedFeedPublishEnabled(enabled = isOwnerAuthenticated())
         alertNotifier.resetBaseline()
         refreshSession()
         onComplete()

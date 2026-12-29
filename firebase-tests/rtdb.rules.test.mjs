@@ -16,11 +16,11 @@ const RULES_PATH = resolve(__dirname, '..', 'database.rules.json');
 
 const PROJECT_ID = 'payhook-shared-20261203';
 const OWNER_UID = 'owner-user-1';
-const RELAY_UID = 'anon-relay-1';
-const VIEWER_UID = 'anon-viewer-1';
-const STRANGER_UID = 'anon-stranger-1';
+const RELAY_UID = 'relay-1';
+const VIEWER_UID = 'viewer-1';
+const STRANGER_UID = 'stranger-1';
 
-const OWNER_TOKEN = { firebase: { sign_in_provider: 'password' } };
+const PASSWORD_TOKEN = { firebase: { sign_in_provider: 'password' } };
 const ANON_TOKEN = { firebase: { sign_in_provider: 'anonymous' } };
 
 function sha256(input) {
@@ -102,7 +102,7 @@ test('denies unauthenticated access and blocks anonymous clients from owner root
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.database().ref('app_config/update').set({ latestVersionCode: 100 });
   });
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
   await assertSucceeds(ownerDb.ref('app_config/update').get());
   await assertFails(ownerDb.ref('app_config/update').set({ latestVersionCode: 999 }));
 
@@ -110,11 +110,59 @@ test('denies unauthenticated access and blocks anonymous clients from owner root
   await assertFails(anonOwnerImpersonator.ref(`ecosystems/${OWNER_UID}`).get());
 });
 
-test('enforces invitation hash lookup, one-time anonymous claim, and prevents hijacking', async () => {
+test('anonymous sessions cannot look up invitations or reuse existing membership', async () => {
+  await seedPairedMember({
+    uid: RELAY_UID, deviceId: 'old-device', deviceName: 'Old relay', role: 'RELAY', tokenHash: RELAY_HASH,
+  });
+  const db = testEnv.authenticatedContext(RELAY_UID, ANON_TOKEN).database();
+  await assertFails(db.ref(`invitation_lookup/${RELAY_HASH}`).get());
+  await assertFails(db.ref(`ecosystems/${OWNER_UID}/transactions`).get());
+  await assertFails(db.ref(`ecosystems/${OWNER_UID}/devices/old-device`).get());
+  await assertFails(db.ref(`ecosystems/${OWNER_UID}/shared_qr`).get());
+});
+
+test('two devices using one email share a feed and keep distinct device records', async () => {
+  const email = 'owner@example.test';
+  const credentials = { email, password: 'test-password', returnSecureToken: true };
+  async function authenticate(action) {
+    const response = await fetch(
+      `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:${action}?key=demo`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(credentials) },
+    );
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const first = await authenticate('signUp');
+  const second = await authenticate('signInWithPassword');
+  const ownerUid = first.localId;
+  assert.equal(second.localId, ownerUid);
+  const store = `ecosystems/${ownerUid}`;
+  const account = (session) => testEnv.authenticatedContext(session.localId, { ...PASSWORD_TOKEN, email }).database();
+  const phone = account(first);
+  const tablet = account(second);
+  const createdAt = Date.now();
+  for (const [db, deviceId] of [[phone, 'phone'], [tablet, 'tablet']]) {
+    await assertSucceeds(db.ref(`${store}/devices/${deviceId}`).set({
+      deviceId, deviceName: deviceId, role: 'OWNER', status: 'ONLINE', authUid: ownerUid,
+      ownerUid, createdAt, email,
+    }));
+  }
+  await assertFails(phone.ref(`${store}/devices/phone/email`).set('other@example.test'));
+  assert.equal((await tablet.ref(`${store}/devices`).get()).numChildren(), 2);
+  await assertSucceeds(phone.ref(`${store}/transactions/payment`).set({
+    amount: 100, senderName: 'Test', sourceApp: 'Paytm', status: 'SYNCED', createdAt, ownerUid, deviceId: 'phone',
+  }));
+  assert.equal((await tablet.ref(`${store}/transactions/payment/amount`).get()).val(), 100);
+  const other = testEnv.authenticatedContext(STRANGER_UID, PASSWORD_TOKEN).database();
+  await assertFails(other.ref(`${store}/transactions`).get());
+  await assertFails(other.ref(`${store}/devices`).get());
+});
+
+test('enforces invitation hash lookup, one-time email account claim, and prevents hijacking', async () => {
   const now = Date.now();
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
-  const relayDb = testEnv.authenticatedContext(RELAY_UID, ANON_TOKEN).database();
-  const strangerDb = testEnv.authenticatedContext(STRANGER_UID, ANON_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
+  const relayDb = testEnv.authenticatedContext(RELAY_UID, PASSWORD_TOKEN).database();
+  const strangerDb = testEnv.authenticatedContext(STRANGER_UID, PASSWORD_TOKEN).database();
 
   // Owner cannot create invitation with TTL > 5 minutes.
   await assertFails(
@@ -191,8 +239,8 @@ test('prevents paired members from escalating roles and revokes access immediate
     tokenHash: VIEWER_HASH,
   });
 
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
-  const viewerDb = testEnv.authenticatedContext(VIEWER_UID, ANON_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID, PASSWORD_TOKEN).database();
 
   // Viewer cannot promote self to RELAY in members or devices.
   await assertFails(
@@ -237,9 +285,9 @@ test('allows relay/owner transaction creation, SMS-to-UPI enrichment, and blocks
     tokenHash: VIEWER_HASH,
   });
 
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
-  const relayDb = testEnv.authenticatedContext(RELAY_UID, ANON_TOKEN).database();
-  const viewerDb = testEnv.authenticatedContext(VIEWER_UID, ANON_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
+  const relayDb = testEnv.authenticatedContext(RELAY_UID, PASSWORD_TOKEN).database();
+  const viewerDb = testEnv.authenticatedContext(VIEWER_UID, PASSWORD_TOKEN).database();
   const now = Date.now();
 
   // Viewer cannot write transactions.
@@ -333,8 +381,8 @@ test('enforces shared_qr owner-only writes and valid upi://pay schema', async ()
     tokenHash: RELAY_HASH,
   });
 
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
-  const relayDb = testEnv.authenticatedContext(RELAY_UID, ANON_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
+  const relayDb = testEnv.authenticatedContext(RELAY_UID, PASSWORD_TOKEN).database();
   const sharedQrRef = `ecosystems/${OWNER_UID}/shared_qr`;
 
   // Reject non-UPI URL scheme.
@@ -387,7 +435,7 @@ test('enforces global app_config/sdui developer-only writes and public published
   });
 
   const unauthDb = testEnv.unauthenticatedContext().database();
-  const ownerDb = testEnv.authenticatedContext(OWNER_UID, OWNER_TOKEN).database();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
   const anonDevImpersonator = testEnv.authenticatedContext(ANON_DEV_UID, {
     firebase: { sign_in_provider: 'anonymous' },
     appDeveloper: true,
@@ -396,7 +444,7 @@ test('enforces global app_config/sdui developer-only writes and public published
     firebase: { sign_in_provider: 'password' },
     appDeveloper: true,
   }).database();
-  const allowlistedDevDb = testEnv.authenticatedContext(allowlistedDevUid, OWNER_TOKEN).database();
+  const allowlistedDevDb = testEnv.authenticatedContext(allowlistedDevUid, PASSWORD_TOKEN).database();
 
   const validBundle = {
     schemaVersion: 1,

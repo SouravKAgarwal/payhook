@@ -27,6 +27,19 @@ import org.robolectric.shadows.ShadowApplication
 @RunWith(RobolectricTestRunner::class)
 @Config(application = PayHookApplication::class, sdk = [34])
 class KeepAliveServiceTest {
+    @org.junit.After
+    fun tearDown() = io.mockk.unmockkStatic(com.google.firebase.auth.FirebaseAuth::class)
+
+    @Test
+    fun pairingPreservesInstallationId() {
+        val store = SecurePreferencesStore(ApplicationProvider.getApplicationContext<PayHookApplication>())
+        val original = store.getDeviceId()
+        store.setDeviceId("team-device")
+        assertEquals("team-device", store.getDeviceId())
+        store.clearPairing()
+        assertEquals(original, store.getDeviceId())
+    }
+
 
     @get:Rule
     val composeRule = createEmptyComposeRule()
@@ -133,6 +146,7 @@ class KeepAliveServiceTest {
         val shadowApp = Shadows.shadowOf(app)
         drainKeepAliveStarts(shadowApp)
 
+        mockEmailSession()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -158,6 +172,7 @@ class KeepAliveServiceTest {
         val shadowApp = Shadows.shadowOf(app)
         drainKeepAliveStarts(shadowApp)
 
+        mockEmailSession()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             val activity = controller.get()
@@ -192,6 +207,7 @@ class KeepAliveServiceTest {
         val shadowApp = Shadows.shadowOf(app)
         drainKeepAliveStarts(shadowApp)
 
+        mockEmailSession()
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         try {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
@@ -219,11 +235,12 @@ class KeepAliveServiceTest {
         val controller = Robolectric.buildActivity(OnboardingActivity::class.java).setup()
         try {
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Use standalone (this phone only)").performClick()
+            composeRule.onNodeWithText("Use standalone (this phone only)").assertDoesNotExist()
+            composeRule.onNodeWithText("Team").performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText("Go to Dashboard").performClick()
-            composeRule.waitForIdle()
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            composeRule.onNodeWithText(app.getString(R.string.onboarding_mode_register)).assertExists()
+            composeRule.onNodeWithText("Connect to store").assertDoesNotExist()
+            composeRule.onNodeWithText("Go to Dashboard").assertDoesNotExist()
 
             assertEquals(emptyList<Intent>(), drainKeepAliveStarts(shadowApp))
         } finally {

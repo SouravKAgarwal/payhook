@@ -120,11 +120,11 @@
     <string name="btn_owner_sign_out">Sign out</string>
     <string name="btn_disconnect_store">Disconnect store</string>
     <string name="dialog_disconnect_store_title">Disconnect from Store</string>
-    <string name="dialog_disconnect_store_message">Leave this Admin store ecosystem? You can pair again or switch to Admin/standalone afterward.</string>
+    <string name="dialog_disconnect_store_message">Leave this store and return to your own email account?</string>
     <string name="hint_owner_email">Admin email</string>
     <string name="hint_owner_password">Password (min 6 chars)</string>
     <string name="dialog_owner_signout_title">Sign Out of Admin Account</string>
-    <string name="dialog_owner_signout_message">Stop auto-publishing from this device and switch out of Admin mode?</string>
+    <string name="dialog_owner_signout_message">Stop capturing payments on this device until you sign in again?</string>
     <string name="dialog_clear_shared_title">Clear Shared History</string>
     <string name="dialog_clear_shared_message">Remove all synced entries from the shared payment history across connected devices?</string>
     <string name="btn_clear_confirm">Clear</string>

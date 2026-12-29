@@ -2698,14 +2698,14 @@
     },
     "onboarding_admin_auth": {
       "screenId": "onboarding_admin_auth",
-      "title": "Admin account",
+      "title": "Email account",
       "scrollable": true,
       "root": {
         "type": "onboarding_step_composite",
         "id": "ob_admin_comp",
         "stepType": "admin_auth",
-        "title": "Admin account",
-        "subtitle": "Create a new store account or sign in to sync your devices.",
+        "title": "Email account",
+        "subtitle": "Register with your email or sign in to an existing account.",
         "primaryButtonText": "Continue"
       }
     },

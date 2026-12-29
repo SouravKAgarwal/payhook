@@ -370,6 +370,7 @@ class CaptureAndSyncPipelineTest {
         val prefs = FakePreferencesRepository().apply {
             setSharedFeedPublishEnabled(false)
         }
+        every { clients.authOrNull()?.currentUser?.uid } returns "owner-1"
         val repo = FirebaseSharedTransactionRepository(clients, authRepository, prefs)
         val valid = TransactionRecord(
             id = "tx_1",

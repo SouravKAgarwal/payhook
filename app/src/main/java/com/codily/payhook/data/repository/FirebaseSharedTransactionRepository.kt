@@ -185,7 +185,8 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             return
         }
 
-        val canPublish = !user.isAnonymous || preferencesRepository.isPairedRelayDevice()
+        val canPublish = authRepository.currentUserUid() == user.uid &&
+            (authRepository.isOwnerAuthenticated() || preferencesRepository.isPairedRelayDevice())
         if (!canPublish) {
             onFailure(IllegalStateException("Device publishing not authorized"))
             return
@@ -213,7 +214,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
             return
         }
         val user = firebaseClients.authOrNull()?.currentUser
-        if ((user == null) || user.isAnonymous) {
+        if ((user == null) || !authRepository.isOwnerAuthenticated()) {
             callback(Result.failure(IllegalStateException("Admin sign-in required")))
             return
         }
@@ -234,7 +235,7 @@ class FirebaseSharedTransactionRepository @Inject constructor(
     override fun clearSharedFeed(onResult: (Result<Unit>) -> Unit) {
         val callback = wrapCallbackOnce(onResult)
         val user = firebaseClients.authOrNull()?.currentUser
-        if ((user == null) || user.isAnonymous) {
+        if ((user == null) || !authRepository.isOwnerAuthenticated()) {
             callback(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }

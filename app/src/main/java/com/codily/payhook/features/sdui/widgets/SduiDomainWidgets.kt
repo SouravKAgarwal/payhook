@@ -170,7 +170,6 @@ data class SduiDomainBindings(
     val onUnlockClick: (UnlockMode) -> Unit = {},
     val onOnboardingSelectAdmin: () -> Unit = {},
     val onOnboardingSelectTeam: () -> Unit = {},
-    val onOnboardingStandalone: () -> Unit = {},
     val onOnboardingUpdate: (OnboardingUiState) -> Unit = {},
     val onOnboardingAdminSubmit: () -> Unit = {},
     val onOnboardingTeamSubmit: () -> Unit = {},
@@ -1801,41 +1800,6 @@ private fun OnboardingStepComposite(
                     env = env,
                     onClick = bindings.onOnboardingSelectTeam,
                 )
-                Surface(
-                    color = colors.surfaceContainerLow,
-                    shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
-                    border = BorderStroke(0.75.dp, colors.outlineVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp)
-                        .tactileClickable(pressScale = 0.985f, onClick = bindings.onOnboardingStandalone),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = env.resolveText(node.standaloneButtonText),
-                                style = PayHookTheme.typography.titleMd,
-                                color = colors.onSurface,
-                            )
-                            Text(
-                                text = "Local capture on this device only",
-                                style = PayHookTheme.typography.labelSm,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
-                        SduiIcon(
-                            iconRef = SduiIconRef(iconId = "ic_arrow_forward", sizeDp = 18f),
-                            bundleIcons = env.bundle.icons,
-                            fallbackTint = colors.onSurfaceVariant,
-                        )
-                    }
-                }
             }
             "admin_auth" -> {
                 Row(

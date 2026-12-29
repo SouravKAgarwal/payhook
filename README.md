@@ -36,8 +36,8 @@
 | **Language & Build** | Kotlin `2.5.0` (`KOTLIN_2_4`), Gradle `9.9.3`, AGP `9.5.3`, KSP `2.3.15`, Java `11` bytecode (JDK `25` in CI) |
 | **UI** | Jetpack Compose, Material 3, and server-driven screens with System/Light/Dark themes |
 | **Architecture & DI** | Layered MVVM (`di/`, `core/`, `domain/`, `data/`, `features/`), Hilt `2.61`, Coroutines `1.11.0`, Lifecycle `2.11.1` |
-| **Local Persistence** | SQLite (per-store payment files and standalone `payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
-| **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password + Anonymous, Firebase Realtime Database + `database.rules.json`) |
+| **Local Persistence** | SQLite (per-store payment files and legacy `payhook.db`, `DB_VERSION = 11`, WAL mode + `sync_outbox`) + `SecurePreferencesStore` (`Context.MODE_PRIVATE`, backup-excluded) |
+| **Cloud Backend** | Firebase BOM `35.3.0` (Firebase Auth Email/Password, Firebase Realtime Database + `database.rules.json`) |
 | **Background & Networking** | WorkManager `2.12.0` (`androidx.hilt:hilt-work` `1.4.0`), `KeepAliveService` (`specialUse`), `BootReceiver`, OkHttp `5.5.1` |
 | **QR & Security** | ZXing Core `3.5.4`, ML Kit Code Scanner `16.1.0`, AndroidX Biometric `1.4.0`, `FLAG_SECURE`, SHA-256 hashed pairing tokens |
 | **Testing** | JUnit 4, Robolectric `4.18.1`, MockK `1.14.13`, `kotlinx-coroutines-test`, Espresso, `@firebase/rules-unit-testing` `^3.0.4` |
@@ -48,11 +48,11 @@
 
 ### Upgrading an existing store
 
-Payments and pending uploads are isolated by store. Older databases do not record the owner of each payment. Their rows remain available locally in standalone mode and are excluded from automatic uploads. Export any local-only history before switching stores. Deploy the updated database rules with the admin studio to enforce sequential publishing.
+Payments and pending uploads are isolated by store. Older databases do not record the owner of each payment. Export local-only history before upgrading. Unassigned rows stay on the phone and are excluded from the signed-in feed and automatic uploads. Deploy the updated database rules with the admin studio to enforce sequential publishing.
 
 ### 1. Firebase Configuration
 1. Place a valid `google-services.json` inside `app/` (`app/google-services.json` is gitignored).
-2. In your Firebase project, enable **Email/Password** (Owner accounts) and **Anonymous** (Paired devices) sign-in providers in Firebase Authentication.
+2. In your Firebase project, enable **Email/Password** and disable **Anonymous** in Firebase Authentication. Choose Admin on each trusted device and use the same email and password to share payment history. Each installation has its own device ID and full owner access. For restricted access choose Team, sign in with a separate email and pair with a fresh invitation. Existing anonymous team devices must pair again.
 3. Verify and deploy RTDB security rules ([database.rules.json](database.rules.json)):
    ```powershell
    npm --prefix firebase-tests install

@@ -7,8 +7,9 @@ PayHook connects directly to **Firebase Authentication** and **Firebase Realtime
 ## Authentication Providers & Client Config
 
 1. **Firebase Console Providers** (configured in [firebase.json](../firebase.json) for local emulators):
-   - **Email/Password:** Used by ecosystem **Owners** (`auth.token.firebase.sign_in_provider !== 'anonymous'`).
-   - **Anonymous:** Used automatically by joined **Team** devices (`RELAY` or `VIEWER`) via `FirebaseAuthRepository.ensureViewerSignedIn`, providing an unforgeable `auth.uid` for RTDB rules.
+   - Enable **Email/Password** for owners and team members. Disable **Anonymous** in the Firebase console. Store rules require `auth.token.firebase.sign_in_provider === 'password'`.
+   - Register once and choose Admin with the same credentials on additional owner phones. Each installation writes its email and device ID to `ecosystems/{uid}/devices/{deviceId}`. Payments share `ecosystems/{uid}/transactions`.
+   - Use a separate account per restricted team device. Sign in and pair again after upgrading from anonymous access.
 2. **Android Client Config:**
    - Place your Firebase project's `google-services.json` inside `app/` (`app/google-services.json` is excluded in [app/.gitignore](../app/.gitignore)).
    - Project alias configuration is stored in [.firebaserc](../.firebaserc) (default project: `payhook-shared-20261203`).
@@ -108,12 +109,12 @@ ecosystems/
 | Path | Read Access | Write Access & Invariants |
 | --- | --- | --- |
 | `app_config/update` | Public (`true`) for pre-auth update checks (`DefaultAppUpdateRepository`) | Locked (`false`) for all clients; updated only via Admin/CI service account |
-| `invitation_lookup/$tokenHash` | Any signed-in user given exact 64-hex hash (root listing denied) | Non-anonymous owner matching `ownerUid === auth.uid` only |
-| `ecosystems/$ownerUid/invitations/$tokenHash` | Non-anonymous owner (including list), or claimant when `ACTIVE` (unexpired) or `claimedBy === auth.uid` | Owner create/revoke; non-owner may only transition `ACTIVE` → `CLAIMED` (or re-confirm own `CLAIMED` state) with immutable fields and `expiresAt <= createdAt + 300000` |
+| `invitation_lookup/$tokenHash` | Any email/password user given exact 64-hex hash (root listing denied) | Email/password owner matching `ownerUid === auth.uid` only |
+| `ecosystems/$ownerUid/invitations/$tokenHash` | Email/password owner (including list), or claimant when `ACTIVE` (unexpired) or `claimedBy === auth.uid` | Owner create/revoke; non-owner may only transition `ACTIVE` → `CLAIMED` (or re-confirm own `CLAIMED` state) with immutable fields and `expiresAt <= createdAt + 300000` |
 | `ecosystems/$ownerUid/members/$uid` | Owner, or the active (`status !== 'REVOKED'`) member `$uid` | Owner (cannot mint `OWNER`), or self-registration matching a `CLAIMED` invitation's `claimedBy`, `role`, and `deviceId` |
 | `ecosystems/$ownerUid/devices/$deviceId` | Owner, or active device matching `authUid === auth.uid` and `ONLINE` member binding | Owner (cannot assign `OWNER` to another UID), joining device matching `CLAIMED` invitation, or active device heartbeat/update keeping `role`/`deviceId`/`ownerUid`/`createdAt` immutable |
 | `ecosystems/$ownerUid/transactions/$txId` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Owner or active `RELAY` matching bound `deviceId`; `VIEWER` is strictly read-only. Updates preserve `ownerUid`, `amount`, `createdAt`, `deviceId`, and existing `upiRefNumber`; `sourceApp` can only change from `'SMS'` (for SMS-to-UPI enrichment) |
-| `ecosystems/$ownerUid/shared_qr` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Non-anonymous owner only; requires `upiUri` starting with `upi://pay?` |
+| `ecosystems/$ownerUid/shared_qr` | Owner, or active non-revoked `RELAY`/`VIEWER` member | Email/password owner only; requires `upiUri` starting with `upi://pay?` |
 
 Paired devices subscribe incrementally using `ChildEventListener` (`limitToLast(100)` on `transactions`) plus an initial baseline snapshot, `.info/serverTimeOffset` clock-skew monitoring, and keyset pagination (`endBefore`) when scrolling older history.
 

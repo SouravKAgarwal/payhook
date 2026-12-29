@@ -12,6 +12,8 @@ import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.EcosystemCapabilities
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import com.codily.payhook.domain.transaction.TransactionRepository
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.ValueEventListener
@@ -30,6 +32,34 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
+
+internal fun registerOwnerDevice(
+    root: DatabaseReference,
+    user: FirebaseUser,
+    preferences: PreferencesRepository,
+    onComplete: (Exception?) -> Unit,
+) {
+    val deviceId = preferences.getDeviceId()
+    val ref = FirebaseSchema.ecosystemRef(root, user.uid)
+        .child(FirebaseSchema.NODE_DEVICES)
+        .child(deviceId)
+    ref.get().addOnSuccessListener { snapshot ->
+        val now = System.currentTimeMillis()
+        val payload = mapOf(
+            "deviceId" to deviceId,
+            "deviceName" to preferences.getDeviceName().ifBlank { "Android" }.take(40),
+            "model" to (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40),
+            "role" to "OWNER",
+            "status" to "ONLINE",
+            "authUid" to user.uid,
+            "email" to user.email,
+            "ownerUid" to user.uid,
+            "createdAt" to (snapshot.child("createdAt").getValue(Long::class.java) ?: now),
+            "lastSeenAt" to now,
+        )
+        ref.setValue(payload).addOnCompleteListener { onComplete(it.exception) }
+    }.addOnFailureListener { onComplete(it) }
+}
 
 @Singleton
 class FirebaseDeviceRepository @Inject constructor(
@@ -55,32 +85,17 @@ class FirebaseDeviceRepository @Inject constructor(
     override fun registerOrUpdateCurrentDevice(onRevoked: (() -> Unit)?) {
         val user = firebaseClients.authOrNull()?.currentUser ?: return
         val root = firebaseClients.databaseRefOrNull() ?: return
+        if (authRepository.currentUserUid() != user.uid) return
+        if (authRepository.isOwnerAuthenticated()) {
+            registerOwnerDevice(root, user, preferencesRepository) { error ->
+                if (error != null) Log.w(TAG, "Device registration failed: ${error.javaClass.simpleName}")
+            }
+            return
+        }
         val deviceId = preferencesRepository.getDeviceId()
         val deviceName = preferencesRepository.getDeviceName().take(40)
         val model = (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40)
         val now = System.currentTimeMillis()
-
-        if (!user.isAnonymous) {
-            val devRef = FirebaseSchema.ecosystemRef(root, user.uid)
-                .child(FirebaseSchema.NODE_DEVICES)
-                .child(deviceId)
-            devRef.get().addOnSuccessListener { snap ->
-                val createdAt = snap.child("createdAt").getValue(Long::class.java) ?: now
-                val payload = hashMapOf<String, Any>(
-                    "deviceId" to deviceId,
-                    "deviceName" to deviceName,
-                    "model" to model,
-                    "role" to "OWNER",
-                    "status" to "ONLINE",
-                    "authUid" to user.uid,
-                    "ownerUid" to user.uid,
-                    "createdAt" to createdAt,
-                    "lastSeenAt" to now,
-                )
-                devRef.setValue(payload)
-            }
-            return
-        }
 
         val pairedOwnerUid = preferencesRepository.getPairedOwnerUid()
         if (pairedOwnerUid.isBlank() || !preferencesRepository.isPairedUserDevice()) return
@@ -171,13 +186,13 @@ class FirebaseDeviceRepository @Inject constructor(
         devRef.get()
             .addOnSuccessListener { snap ->
                 if (!snap.exists()) {
-                    if (isLocalDevice && !user.isAnonymous) {
+                    if (isLocalDevice && authRepository.isOwnerAuthenticated()) {
                         registerOrUpdateCurrentDevice()
                     }
                     onResult(Result.success(Unit))
                     return@addOnSuccessListener
                 }
-                val canWriteRemote = !user.isAnonymous ||
+                val canWriteRemote = authRepository.isOwnerAuthenticated() ||
                     (snap.child("authUid").getValue(String::class.java) == user.uid)
                 if (!canWriteRemote) {
                     onResult(Result.success(Unit))
@@ -202,7 +217,7 @@ class FirebaseDeviceRepository @Inject constructor(
         onResult: (Result<Unit>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if ((user == null) || user.isAnonymous) {
+        if ((user == null) || !authRepository.isOwnerAuthenticated()) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }
@@ -228,7 +243,7 @@ class FirebaseDeviceRepository @Inject constructor(
         onResult: (Result<Unit>) -> Unit,
     ) {
         val user = firebaseClients.authOrNull()?.currentUser
-        if ((user == null) || user.isAnonymous) {
+        if ((user == null) || !authRepository.isOwnerAuthenticated()) {
             onResult(Result.failure(IllegalStateException("Owner sign-in required")))
             return
         }

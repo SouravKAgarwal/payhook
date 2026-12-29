@@ -76,7 +76,6 @@ fun OnboardingScreen(
     onUpdateState: (OnboardingUiState) -> Unit,
     onStepChange: (OnboardingStep) -> Unit,
     onBack: () -> Unit,
-    onStandalone: () -> Unit,
     onSubmitAdmin: () -> Unit,
     onSubmitTeam: () -> Unit,
     onScanTeamQr: () -> Unit,
@@ -94,7 +93,8 @@ fun OnboardingScreen(
     val showBack = (currentStep != OnboardingStep.ROLE_CHOICE) || launchedFromSettings
     val stepIndex = when (currentStep) {
         OnboardingStep.ROLE_CHOICE -> 1
-        OnboardingStep.ADMIN_AUTH, OnboardingStep.TEAM_PAIR -> 2
+        OnboardingStep.ADMIN_AUTH -> 2
+        OnboardingStep.TEAM_PAIR -> totalSteps - 1
         OnboardingStep.PERMISSIONS -> totalSteps
     }
     val displayedTotal = if (currentStep == OnboardingStep.ROLE_CHOICE) 3 else totalSteps
@@ -221,7 +221,6 @@ fun OnboardingScreen(
                             onPermissionAction = onPermissionAction,
                             onOnboardingSelectAdmin = { onStepChange(OnboardingStep.ADMIN_AUTH) },
                             onOnboardingSelectTeam = { onStepChange(OnboardingStep.TEAM_PAIR) },
-                            onOnboardingStandalone = onStandalone,
                             onOnboardingUpdate = onUpdateState,
                             onOnboardingAdminSubmit = onSubmitAdmin,
                             onOnboardingTeamSubmit = onSubmitTeam,

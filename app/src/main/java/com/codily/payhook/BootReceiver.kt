@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.codily.payhook.core.security.PermissionHelper
 import com.codily.payhook.data.sync.FirebaseSyncScheduler
+import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -20,6 +21,9 @@ class BootReceiver : BroadcastReceiver() {
     lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
+    lateinit var authRepository: AuthRepository
+
+    @Inject
     lateinit var ecosystemCoordinator: EcosystemCoordinator
 
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -31,6 +35,7 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
+        if (authRepository.currentUserUid() == null) return
         if (preferencesRepository.isOnboardingComplete()) {
             ecosystemCoordinator.startIfNeeded()
         }

@@ -3,6 +3,7 @@ package com.codily.payhook
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.ecosystem.EcosystemCoordinator
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import dagger.Lazy
@@ -23,6 +24,9 @@ class PayHookApplication : Application(), Configuration.Provider {
     lateinit var preferencesRepository: PreferencesRepository
 
     @Inject
+    lateinit var authRepository: AuthRepository
+
+    @Inject
     lateinit var ecosystemCoordinator: Lazy<EcosystemCoordinator>
 
     override val workManagerConfiguration: Configuration
@@ -32,7 +36,7 @@ class PayHookApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        if (preferencesRepository.isOnboardingComplete()) {
+        if (preferencesRepository.isOnboardingComplete() && authRepository.currentUserUid() != null) {
             ecosystemCoordinator.get().startIfNeeded()
         }
     }

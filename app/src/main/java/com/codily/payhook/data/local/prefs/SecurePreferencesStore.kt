@@ -36,6 +36,7 @@ class SecurePreferencesStore @Inject constructor(
         private const val KEY_SOUNDBOX_ENABLED = "soundbox_tts_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
 
+        private const val KEY_PAIRED_DEVICE_ID = "paired_device_id"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
         private const val KEY_PAIRED_ROLE = "paired_device_role"
@@ -50,6 +51,7 @@ class SecurePreferencesStore @Inject constructor(
 
         fun readStartupDeviceId(context: Context): String? {
             val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.getString(KEY_PAIRED_DEVICE_ID, null)?.let { return it }
             return prefs.getString(KEY_DEVICE_ID, null)?.trim()?.takeIf { it.isNotEmpty() }
         }
     }
@@ -254,6 +256,7 @@ class SecurePreferencesStore @Inject constructor(
     }
 
     fun getDeviceId(): String {
+        prefs.getString(KEY_PAIRED_DEVICE_ID, null)?.let { return it }
         cachedDeviceId?.let { return it }
         synchronized(this) {
             cachedDeviceId?.let { return it }
@@ -272,10 +275,7 @@ class SecurePreferencesStore @Inject constructor(
     fun setDeviceId(deviceId: String) {
         val clean = deviceId.trim()
         if (clean.isEmpty()) return
-        synchronized(this) {
-            cachedDeviceId = clean
-            prefs.edit { putString(KEY_DEVICE_ID, clean) }
-        }
+        prefs.edit { putString(KEY_PAIRED_DEVICE_ID, clean) }
     }
 
     fun getDeviceName(): String {
@@ -345,6 +345,7 @@ class SecurePreferencesStore @Inject constructor(
         cachedPairedOwnerUid = ""
         cachedSharedPublishEnabled = false
         prefs.edit {
+            remove(KEY_PAIRED_DEVICE_ID)
             remove(KEY_PAIRED_ROLE)
             remove(KEY_PAIRED_CODE)
             remove(KEY_PAIRED_OWNER_UID)

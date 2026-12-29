@@ -151,6 +151,7 @@ class PaymentCaptureCoordinator @Inject constructor(
     }
 
     private fun persistLocalFromIo(transaction: TransactionData): CaptureOutcome? {
+        if (!preferencesRepository.isOnboardingComplete() || authRepository.currentUserUid() == null) return null
         val deviceName = transaction.deviceName?.takeIf { it.isNotBlank() }
             ?: preferencesRepository.getDeviceName()
         val deviceId = transaction.deviceId?.takeIf { it.isNotBlank() }
