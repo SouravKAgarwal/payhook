@@ -212,6 +212,18 @@ test('enforces invitation hash lookup, one-time email account claim, and prevent
     }),
   );
 
+  // An owner cannot consume another store's invitation or link a pre-existing membership.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.database().ref().update({
+      [`ecosystems/${STRANGER_UID}/devices/admin/status`]: 'ONLINE',
+      [`ecosystems/${OWNER_UID}/members/${STRANGER_UID}/status`]: 'ONLINE',
+    });
+  });
+  await assertFails(strangerDb.ref(`ecosystems/${OWNER_UID}/invitations/${RELAY_HASH}`).update({
+    status: 'CLAIMED', claimedBy: STRANGER_UID, claimedAt: now + 100,
+  }));
+  await assertFails(strangerDb.ref(`team_stores/${STRANGER_UID}`).set(OWNER_UID));
+
   // Valid claim by relayDb succeeds atomically.
   await assertSucceeds(
     relayDb.ref(`ecosystems/${OWNER_UID}/invitations/${RELAY_HASH}`).update({

@@ -229,6 +229,7 @@ class SimultaneousPaymentsAndOutboxTest {
         repeat(20) { idx ->
             dao.captureAndEnqueueOutbox(
                 TransactionData(
+                    capturedByUid = "owner-1",
                     sourceApp = if (idx % 2 == 0) "Paytm" else "PhonePe",
                     amount = 250.0,
                     senderName = "Customer ${idx % 3}",
@@ -531,6 +532,7 @@ class SimultaneousPaymentsAndOutboxTest {
         repeat(6) { idx ->
             dao.captureAndEnqueueOutbox(
                 TransactionData(
+                    capturedByUid = "owner-1",
                     sourceApp = "Paytm",
                     amount = 110.0 + idx,
                     senderName = "Offline Payer $idx",
@@ -555,7 +557,7 @@ class SimultaneousPaymentsAndOutboxTest {
         // Network returns: reset backoff and flush cleanly.
         sharedTransactionRepository.nextPublishResult = null
         clock += 500L
-        dao.resetTransientBackoffForOnlineRetry(clock)
+        dao.resetTransientBackoffForOnlineRetry("owner-1", clock)
         val recoveredDrain = outboxSyncManager.drainSync(callerTag = "online_burst")
         assertEquals(OutboxSyncManager.DrainOutcome.Complete, recoveredDrain)
         assertEquals(6, dao.getAllTransactions(20).count { it.syncStatus == TransactionStatus.SYNC_SYNCED })
@@ -566,6 +568,7 @@ class SimultaneousPaymentsAndOutboxTest {
         val now = 1_765_100_900_000L
         dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "PhonePe",
                 amount = 640.0,
                 senderName = "Restart Payer",
@@ -610,6 +613,7 @@ class SimultaneousPaymentsAndOutboxTest {
         val now = 1_765_101_000_000L
         val persist = dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "Paytm",
                 amount = 330.0,
                 senderName = "Crash Payer",
@@ -628,6 +632,7 @@ class SimultaneousPaymentsAndOutboxTest {
 
         // Dead process claimed the item (IN_FLIGHT) and crashed after remote write before local ACK.
         val deadClaim = dao.claimOutboxBatch(
+            accountUid = "owner-1",
             maxCount = 1,
             leaseOwner = "proc:deadproc99:imm:0:1",
             currentProcessPrefix = "proc:deadproc99:",
@@ -644,6 +649,7 @@ class SimultaneousPaymentsAndOutboxTest {
         // Version fencing: v1 claimed in-flight, enriched to v2 before ACK -> stays PENDING for v2 publish.
         val persist2 = dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "Paytm",
                 amount = 440.0,
                 senderName = "Fence Payer",
@@ -660,6 +666,7 @@ class SimultaneousPaymentsAndOutboxTest {
             enqueueOutbox = true,
         )
         val v1Claim = dao.claimOutboxBatch(
+            accountUid = "owner-1",
             maxCount = 1,
             leaseOwner = "proc:cur:imm:0:1",
             currentProcessPrefix = "proc:cur:",
@@ -725,11 +732,11 @@ class SimultaneousPaymentsAndOutboxTest {
         }
 
         val slowTx = dao.captureAndEnqueueOutbox(
-            TransactionData("Paytm", 100.0, "Slow", null, "2026", "T", "M1", amountMinor = 10_000L, transactionTimestampMillis = now, sourceEventKey = "s1"),
+            TransactionData("Paytm", 100.0, "Slow", null, "2026", "T", "M1", amountMinor = 10_000L, transactionTimestampMillis = now, sourceEventKey = "s1", capturedByUid = "owner-1"),
             nowMillis = now, initialSyncStatus = TransactionStatus.SYNC_PENDING, enqueueOutbox = true,
         ).record
         val fastTx = dao.captureAndEnqueueOutbox(
-            TransactionData("Paytm", 200.0, "Fast", null, "2026", "T", "M2", amountMinor = 20_000L, transactionTimestampMillis = now + 10L, sourceEventKey = "s2"),
+            TransactionData("Paytm", 200.0, "Fast", null, "2026", "T", "M2", amountMinor = 20_000L, transactionTimestampMillis = now + 10L, sourceEventKey = "s2", capturedByUid = "owner-1"),
             nowMillis = now + 10L, initialSyncStatus = TransactionStatus.SYNC_PENDING, enqueueOutbox = true,
         ).record
 
@@ -900,6 +907,7 @@ class SimultaneousPaymentsAndOutboxTest {
         val now = 1_765_101_400_000L
         val persist = dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "Paytm",
                 amount = 500.0,
                 senderName = "Perm Payer",
@@ -1131,9 +1139,10 @@ class SimultaneousPaymentsAndOutboxTest {
                 ).apply { networkCheckOverride = { true } }
 
                 assertEquals(OutboxSyncManager.DrainOutcome.Complete, upgradedOutbox.drainSync("mig"))
-                for (entry in outboxEntries) {
-                    assertEquals(TransactionStatus.SYNC_SYNCED, upgradedDao.getTransactionById(entry.transactionId)?.syncStatus)
-                }
+                // Legacy payments have no capturing account. A new login cannot adopt them.
+                assertTrue(sharedTransactionRepository.publishedWrites.isEmpty())
+                assertEquals(outboxEntries, upgradedDao.getOutboxEntries())
+                assertEquals(all, upgradedDao.getAllTransactions(10))
             }
 
             // Also verify v10 -> v11 rebuilds sync_outbox without include_live_alert and updates existing outbox keys.
@@ -1202,10 +1211,11 @@ class SimultaneousPaymentsAndOutboxTest {
         }
     }
 
-    private fun captureOffline(idx: Int, status: String = TransactionStatus.SYNC_PENDING) {
+    private fun captureOffline(idx: Int, status: String = TransactionStatus.SYNC_PENDING, uid: String? = "owner-1") {
         val now = 1_765_100_800_000L + idx
         dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = uid,
                 sourceApp = "Paytm",
                 amount = 110.0 + idx,
                 senderName = "Offline Payer $idx",
@@ -1221,6 +1231,21 @@ class SimultaneousPaymentsAndOutboxTest {
             initialSyncStatus = status,
             enqueueOutbox = status == TransactionStatus.SYNC_PENDING,
         )
+    }
+
+    @Test
+    fun sameStoreDrainLeavesOtherAccountsAndLegacyPaymentsUntouched() = runBlocking {
+        captureOffline(0, uid = "relay")
+        captureOffline(1, uid = null)
+        captureOffline(2)
+        assertEquals(OutboxSyncManager.DrainOutcome.Complete, outboxSyncManager.drainSync())
+        assertEquals(listOf("owner-1"), sharedTransactionRepository.publishedWrites.map { it.first.capturedByUid })
+        assertFalse(dao.hasPendingOrRetryableOutboxWork("owner-1"))
+        assertEquals(null, dao.nextScheduledOutboxAttemptAt("owner-1"))
+        assertTrue(dao.hasPendingOrRetryableOutboxWork("relay"))
+        val claim = dao.claimOutboxBatch("relay", 10, "relay:1", "relay:").single()
+        assertEquals("relay", claim.record.capturedByUid)
+        assertEquals(0, claim.outbox.retryCount)
     }
 
     @Test
@@ -1245,7 +1270,7 @@ class SimultaneousPaymentsAndOutboxTest {
         val enriched = requireNotNull(dao.applyAsyncEnrichment(old.id, "123456789012", null, true))
         assertTrue(enriched.record.payloadVersion > old.payloadVersion)
         dao.markSyncedBatch(listOf(Triple(old.id, sharedTransactionRepository.buildTransactionKey(old), old.payloadVersion)))
-        assertEquals(1, dao.claimOutboxBatch(1, "test:1", "test:").size)
+        assertEquals(1, dao.claimOutboxBatch("owner-1", 1, "test:1", "test:").size)
     }
 
     @Test

@@ -237,6 +237,7 @@ class CaptureAndSyncPipelineTest {
 
         dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "Paytm",
                 amount = 100.0,
                 senderName = "Buyer 1",
@@ -253,6 +254,7 @@ class CaptureAndSyncPipelineTest {
         )
         dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "owner-1",
                 sourceApp = "PhonePe",
                 amount = 200.0,
                 senderName = "Buyer 2",
@@ -280,7 +282,7 @@ class CaptureAndSyncPipelineTest {
         assertTrue(dao.getOutboxEntries().all { it.syncStatus == OutboxSyncStatus.FAILED_TRANSIENT })
 
         sharedTransactionRepository.nextPublishResult = null
-        dao.resetTransientBackoffForOnlineRetry(t0 + 5_000L)
+        dao.resetTransientBackoffForOnlineRetry("owner-1", t0 + 5_000L)
         val successResult = FirebaseSyncWorker.executeWorkerSync(
             preferencesRepository = preferencesRepository,
             authRepository = authRepository,
@@ -462,6 +464,7 @@ class CaptureAndSyncPipelineTest {
 
         dao.captureAndEnqueueOutbox(
             TransactionData(
+                capturedByUid = "anon-relay-uid",
                 sourceApp = "Paytm",
                 amount = 150.0,
                 senderName = "Kiran",
@@ -707,13 +710,17 @@ class CaptureAndSyncPipelineTest {
     @Test
     fun `daily totals cover every local and remote page without scrolling`() = checkPaymentPages(today = true)
 
-    private fun checkPaymentPages(today: Boolean) = runTest(
+    @Test
+    fun livePaymentsArriveWhileHistoryIsBlocked() = checkPaymentPages(today = true, blockHistory = true)
+
+    private fun checkPaymentPages(today: Boolean, blockHistory: Boolean = false) = runTest(
         testDispatcher,
     ) {
         val baseTs = com.codily.payhook.core.common.Formatters.startOfTodayMillis() + if (today) 1_000L else -500_000L
         repeat(205) { idx ->
             dao.captureAndEnqueueOutbox(
                 TransactionData(
+                    capturedByUid = "owner-1",
                     sourceApp = "Paytm",
                     amount = 100.0,
                     senderName = "Local $idx",
@@ -745,9 +752,11 @@ class CaptureAndSyncPipelineTest {
             )
         }.sortedByDescending { it.createdAt }
 
+        val releaseHistory = kotlinx.coroutines.CompletableDeferred<Unit>()
         var olderCalls = 0
         sharedTransactionRepository.olderPageHandler = { beforeCreatedAt, beforeKey, limit ->
             olderCalls++
+            if (blockHistory) releaseHistory.await()
             val older = remoteAll.filter { item ->
                 (item.createdAt < beforeCreatedAt) ||
                     ((item.createdAt == beforeCreatedAt) && (item.key < beforeKey))
@@ -774,6 +783,33 @@ class CaptureAndSyncPipelineTest {
         )
         coordinator.startIfNeeded()
         sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.SnapshotLoaded(remoteAll.take(100)))
+
+        if (blockHistory) {
+            assertEquals(1, olderCalls)
+            coordinator.setOnline(false)
+            coordinator.setOnline(true)
+            assertEquals(1, olderCalls)
+            val live = remoteAll.first().copy(key = "live", createdAt = baseTs + 110_000L)
+            sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.Added(live))
+            assertTrue(coordinator.snapshot.value.sharedTransactions.any { it.key == live.key })
+            releaseHistory.complete(Unit)
+            assertEquals(106, coordinator.snapshot.value.sharedTransactions.size)
+
+            var cancelled = false
+            sharedTransactionRepository.olderPageHandler = { _, _, _ ->
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
+            }
+            sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.SnapshotLoaded(remoteAll.take(100)))
+            authRepository.signOutOwner()
+            assertTrue(cancelled)
+            assertTrue(coordinator.snapshot.value.sharedTransactions.isEmpty())
+            coordScope.cancel()
+            return@runTest
+        }
 
         val initial = coordinator.snapshot.value
         assertTrue(initial.isSharedLoaded)

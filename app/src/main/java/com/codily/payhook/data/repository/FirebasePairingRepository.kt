@@ -186,14 +186,25 @@ class FirebasePairingRepository @Inject constructor(
                         onResult(Result.failure(IllegalStateException("Use a separate team account or sign in as the store owner")))
                         return@onSuccess
                     }
-                    claimAgainstOwner(
-                        root = root,
-                        ownerUid = ownerUid,
-                        tokenHash = tokenHash,
-                        claimerUid = user.uid,
-                        customDeviceName = customDeviceName,
-                        onResult = onResult,
-                    )
+                    FirebaseSchema.ecosystemRef(root, user.uid).child(FirebaseSchema.NODE_DEVICES)
+                        .limitToFirst(1).get()
+                        .addOnSuccessListener { devices ->
+                            if (devices.exists()) {
+                                onResult(Result.failure(IllegalStateException("This account owns a store. Sign in as Admin.")))
+                            } else if (user.uid != authRepository.currentUserUid()) {
+                                onResult(Result.failure(IllegalStateException("Account changed")))
+                            } else {
+                                claimAgainstOwner(
+                                    root = root,
+                                    ownerUid = ownerUid,
+                                    tokenHash = tokenHash,
+                                    claimerUid = user.uid,
+                                    customDeviceName = customDeviceName,
+                                    onResult = onResult,
+                                )
+                            }
+                        }
+                        .addOnFailureListener { onResult(Result.failure(it)) }
                 }.onFailure { err ->
                     onResult(Result.failure(err))
                 }

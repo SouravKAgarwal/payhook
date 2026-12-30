@@ -34,7 +34,11 @@ import com.codily.payhook.domain.update.AppUpdateRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -131,6 +135,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
     private val sharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
     private val olderSharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
     private var hasMoreRemote = false
+    private var todayJob: Job? = null
 
     private val remoteRefreshRequested = AtomicBoolean(false)
     private val remoteRefreshRunning = AtomicBoolean(false)
@@ -190,6 +195,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                     }
                     synchronized(sharedMapLock) {
                         if (currentRemoteOwnerUid != uid) {
+                            cancelTodayLocked()
                             currentRemoteOwnerUid = uid
                             baselineOwnerUid = null
                             sharedTransactionsMap.clear()
@@ -229,7 +235,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 }
                 applyIncrementalRemoteEvent(event, ownerUid, authUid, receivedNanos)
                 if (event is RemoteFeedEvent.SnapshotLoaded && event.items.size >= REMOTE_PAGE_SIZE) {
-                    loadTodayRemote(ownerUid)
+                    requestTodayRemote(ownerUid)
                 }
             }
         }
@@ -367,6 +373,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             val activeRemote = !ownerUid.isNullOrBlank() && !authUid.isNullOrBlank()
             when (event) {
                 is RemoteFeedEvent.SnapshotLoaded -> {
+                    cancelTodayLocked()
                     currentRemoteOwnerUid = ownerUid
                     baselineOwnerUid = ownerUid
                     sharedTransactionsMap.clear()
@@ -504,7 +511,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             firebaseClients.ensureOnline()
         }
         if (!wasOnline && isOnline) {
-            appScope.launch { loadTodayRemote(authRepository.getActiveEcosystemOwnerUid()) }
+            requestTodayRemote(authRepository.getActiveEcosystemOwnerUid())
             if (preferencesRepository.isSharedFeedPublishEnabled()) {
                 outboxSyncManager.onNetworkAvailable()
             }
@@ -558,9 +565,23 @@ class DefaultEcosystemCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun loadTodayRemote(uid: String?) {
+    private fun cancelTodayLocked() {
+        todayJob?.cancel()
+        todayJob = null
+    }
+
+    private fun requestTodayRemote(uid: String?) {
+        if (uid == null) return
+        val job = synchronized(sharedMapLock) {
+            if (currentRemoteOwnerUid != uid || !hasMoreRemote || todayJob?.isCompleted == false) return
+            appScope.launch(start = CoroutineStart.LAZY) { loadTodayRemote(uid) }.also { todayJob = it }
+        }
+        job.start()
+    }
+
+    private suspend fun loadTodayRemote(uid: String) {
         val cutoff = Formatters.startOfTodayMillis()
-        while (uid != null && uid == authRepository.getActiveEcosystemOwnerUid()) {
+        while (uid == authRepository.getActiveEcosystemOwnerUid()) {
             val cursor = synchronized(sharedMapLock) {
                 if (!hasMoreRemote || currentRemoteOwnerUid != uid) return
                 combinedSharedLocked().lastOrNull() ?: return
@@ -572,7 +593,9 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 Log.w(TAG, "Could not finish today's payments", it)
                 return
             }
+            val context = currentCoroutineContext()
             synchronized(sharedMapLock) {
+                context.ensureActive()
                 if (currentRemoteOwnerUid != uid) return
                 for (item in page.items) {
                     if (item.key !in sharedTransactionsMap) olderSharedTransactionsMap[item.key] = item
@@ -798,6 +821,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             sharedTransactionsMap.clear()
             olderSharedTransactionsMap.clear()
             hasMoreRemote = false
+            cancelTodayLocked()
             currentRemoteOwnerUid = null
             baselineOwnerUid = null
         }

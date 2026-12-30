@@ -41,6 +41,9 @@ class TransactionDao(
         const val DEFAULT_OUTBOX_LEASE_MS = 30_000L
         private val UNSAFE_KEY_CHARS_REGEX = Regex("""[.#$\[\]/]""")
 
+        private const val ACCOUNT_OUTBOX =
+            "EXISTS (SELECT 1 FROM ${PayHookDatabaseHelper.TABLE_TRANSACTIONS} t WHERE t.id = transaction_id AND t.captured_by_uid = ?)"
+
         private val TX_COLUMNS = arrayOf(
             "id",
             "amount_minor",
@@ -596,6 +599,7 @@ class TransactionDao(
      * Atomically claims up to [maxCount] ready outbox records under [leaseOwner].
      */
     fun claimOutboxBatch(
+        accountUid: String,
         maxCount: Int,
         leaseOwner: String,
         currentProcessPrefix: String,
@@ -612,8 +616,9 @@ class TransactionDao(
             query(
                 PayHookDatabaseHelper.TABLE_SYNC_OUTBOX,
                 OUTBOX_COLUMNS,
-                "sync_status = ? OR (sync_status = ? AND next_attempt_at <= ?)",
+                "$ACCOUNT_OUTBOX AND (sync_status = ? OR (sync_status = ? AND next_attempt_at <= ?))",
                 arrayOf(
+                    accountUid,
                     OutboxSyncStatus.PENDING,
                     OutboxSyncStatus.FAILED_TRANSIENT,
                     nowMillis.toString(),
@@ -774,7 +779,7 @@ class TransactionDao(
         }
     }
 
-    fun resetTransientBackoffForOnlineRetry(nowMillis: Long = System.currentTimeMillis()): Int {
+    fun resetTransientBackoffForOnlineRetry(accountUid: String, nowMillis: Long = System.currentTimeMillis()): Int {
         return helper.writableDatabase.transaction {
             val values = ContentValues().apply {
                 put("next_attempt_at", 0L)
@@ -783,8 +788,9 @@ class TransactionDao(
             update(
                 PayHookDatabaseHelper.TABLE_SYNC_OUTBOX,
                 values,
-                "sync_status = ? AND (last_error_category IS NULL OR last_error_category IN (?, ?, ?, ?))",
+                "$ACCOUNT_OUTBOX AND sync_status = ? AND (last_error_category IS NULL OR last_error_category IN (?, ?, ?, ?))",
                 arrayOf(
+                    accountUid,
                     OutboxSyncStatus.FAILED_TRANSIENT,
                     OutboxErrorCategory.NETWORK,
                     OutboxErrorCategory.TIMEOUT,
@@ -796,6 +802,7 @@ class TransactionDao(
     }
 
     fun enqueueAllSyncableToOutbox(
+        accountUid: String,
         includeLocalOnly: Boolean = false,
         includePermanentFailures: Boolean = false,
         nowMillis: Long = System.currentTimeMillis(),
@@ -815,8 +822,8 @@ class TransactionDao(
             query(
                 PayHookDatabaseHelper.TABLE_TRANSACTIONS,
                 TX_COLUMNS,
-                "sync_status IN ($placeholders) AND capture_status NOT IN (?, ?) AND amount_minor > 0",
-                args,
+                "sync_status IN ($placeholders) AND capture_status NOT IN (?, ?) AND amount_minor > 0 AND captured_by_uid = ?",
+                args + accountUid,
                 null,
                 null,
                 "transaction_timestamp ASC",
@@ -856,10 +863,11 @@ class TransactionDao(
         }
     }
 
-    fun hasPendingOrRetryableOutboxWork(): Boolean {
+    fun hasPendingOrRetryableOutboxWork(accountUid: String): Boolean {
         helper.readableDatabase.rawQuery(
-            "SELECT 1 FROM ${PayHookDatabaseHelper.TABLE_SYNC_OUTBOX} WHERE sync_status IN (?, ?, ?) LIMIT 1",
+            "SELECT 1 FROM ${PayHookDatabaseHelper.TABLE_SYNC_OUTBOX} WHERE $ACCOUNT_OUTBOX AND sync_status IN (?, ?, ?) LIMIT 1",
             arrayOf(
+                accountUid,
                 OutboxSyncStatus.PENDING,
                 OutboxSyncStatus.IN_FLIGHT,
                 OutboxSyncStatus.FAILED_TRANSIENT,
@@ -869,13 +877,13 @@ class TransactionDao(
         }
     }
 
-    fun nextScheduledOutboxAttemptAt(): Long? {
+    fun nextScheduledOutboxAttemptAt(accountUid: String): Long? {
         helper.readableDatabase.rawQuery(
             """
             SELECT MIN(next_attempt_at) FROM ${PayHookDatabaseHelper.TABLE_SYNC_OUTBOX}
-            WHERE sync_status IN (?, ?)
+            WHERE $ACCOUNT_OUTBOX AND sync_status IN (?, ?)
             """.trimIndent(),
-            arrayOf(OutboxSyncStatus.PENDING, OutboxSyncStatus.FAILED_TRANSIENT),
+            arrayOf(accountUid, OutboxSyncStatus.PENDING, OutboxSyncStatus.FAILED_TRANSIENT),
         ).use { cursor ->
             if (!cursor.moveToFirst() || cursor.isNull(0)) return null
             return cursor.getLong(0)

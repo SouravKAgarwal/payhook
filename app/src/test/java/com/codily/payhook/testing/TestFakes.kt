@@ -355,7 +355,7 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
     var nextPublishResult: Result<String>? = null
     var publishHandler: ((TransactionRecord, (Result<String>) -> Unit) -> Unit)? = null
     var transactionPublishHandler: ((TransactionRecord, String, (Result<String>) -> Unit) -> Unit)? = null
-    var olderPageHandler: ((Long, String, Int) -> Result<RemoteTransactionPage>)? = null
+    var olderPageHandler: (suspend (Long, String, Int) -> Result<RemoteTransactionPage>)? = null
 
     override fun buildTransactionKey(record: TransactionRecord): String =
         record.firebaseKey ?: "tx_${record.transactionTimestamp}_${record.id}"
