@@ -20,6 +20,10 @@ interface PreferencesRepository {
 
     fun setPairedDeviceRole(role: String)
 
+    fun getAdminUid(): String?
+
+    fun setAdminUid(uid: String)
+
     fun getPairedOwnerUid(): String
 
     fun setPairedOwnerUid(ownerUid: String)

@@ -104,18 +104,18 @@ class FirebaseDeviceRepository @Inject constructor(
             .child(deviceId)
         devRef.get()
             .addOnSuccessListener { snap ->
+                if (authRepository.currentUserUid() != user.uid ||
+                    preferencesRepository.getPairedOwnerUid() != pairedOwnerUid ||
+                    preferencesRepository.getDeviceId() != deviceId
+                ) return@addOnSuccessListener
                 if (!snap.exists()) {
-                    preferencesRepository.clearPairing()
-                    authRepository.refreshSession()
-                    onRevoked?.invoke()
+                    if (onRevoked != null) onRevoked() else authRepository.disconnectPairedStore()
                     return@addOnSuccessListener
                 }
                 val remoteStatus = snap.child("status").getValue(String::class.java)
                 val remoteAuthUid = snap.child("authUid").getValue(String::class.java)
                 if ((remoteStatus == "REVOKED") || ((remoteAuthUid != null) && (remoteAuthUid != user.uid))) {
-                    preferencesRepository.clearPairing()
-                    authRepository.refreshSession()
-                    onRevoked?.invoke()
+                    if (onRevoked != null) onRevoked() else authRepository.disconnectPairedStore()
                     return@addOnSuccessListener
                 }
                 val remoteRole = snap.child("role").getValue(String::class.java)
@@ -142,10 +142,12 @@ class FirebaseDeviceRepository @Inject constructor(
                 root.child(FirebaseSchema.NODE_TEAM_STORES).child(user.uid).setValue(pairedOwnerUid)
             }
             .addOnFailureListener { e ->
+                if (authRepository.currentUserUid() != user.uid ||
+                    preferencesRepository.getPairedOwnerUid() != pairedOwnerUid ||
+                    preferencesRepository.getDeviceId() != deviceId
+                ) return@addOnFailureListener
                 if (e.message?.contains("Permission denied", ignoreCase = true) == true) {
-                    preferencesRepository.clearPairing()
-                    authRepository.refreshSession()
-                    onRevoked?.invoke()
+                    if (onRevoked != null) onRevoked() else authRepository.disconnectPairedStore()
                 } else {
                     Log.w(
                         TAG,

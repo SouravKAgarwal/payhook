@@ -144,6 +144,7 @@ class KeepAliveServiceTest {
         val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
         SecurePreferencesStore(app).apply {
             clearPairing()
+            setAdminUid("test-owner")
             setOnboardingComplete(true)
             setListenerPaused(true)
         }
@@ -170,6 +171,7 @@ class KeepAliveServiceTest {
         val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
         SecurePreferencesStore(app).apply {
             clearPairing()
+            setAdminUid("test-owner")
             setOnboardingComplete(true)
             setListenerPaused(false)
         }

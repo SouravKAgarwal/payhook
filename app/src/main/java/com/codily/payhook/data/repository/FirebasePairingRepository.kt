@@ -35,11 +35,14 @@ class FirebasePairingRepository @Inject constructor(
         // The private lookup is only a hint. Check the current membership and device before restoring.
         root.child(FirebaseSchema.NODE_TEAM_STORES).child(uid).get().addOnSuccessListener lookup@{ link ->
             val owner = link.getValue(String::class.java) ?: return@lookup onResult(null)
+            if (owner == uid || owner.isBlank()) return@lookup onResult(null)
             val store = FirebaseSchema.ecosystemRef(root, owner)
             store.child(FirebaseSchema.NODE_MEMBERS).child(uid).get().addOnSuccessListener member@{ membership ->
                 val id = membership.child("deviceId").getValue(String::class.java) ?: return@member onResult(null)
                 val role = membership.child("role").value
-                if (membership.child("status").value != "ONLINE" || (role != "RELAY" && role != "VIEWER")) {
+                if (membership.child("ownerUid").value != owner || membership.child("uid").value != uid ||
+                    membership.child("status").value != "ONLINE" || (role != "RELAY" && role != "VIEWER")
+                ) {
                     return@member onResult(null)
                 }
                 store.child(FirebaseSchema.NODE_DEVICES).child(id).get().addOnSuccessListener device@{ snapshot ->
@@ -56,6 +59,7 @@ class FirebasePairingRepository @Inject constructor(
     }
 
     private fun saveMembership(owner: String, id: String, name: String, role: String) {
+        preferencesRepository.clearPairing()
         preferencesRepository.setDeviceId(id)
         preferencesRepository.setDeviceName(name)
         preferencesRepository.setPairedDeviceRole(role)

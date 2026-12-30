@@ -129,6 +129,10 @@ class FakePreferencesRepository(
         notifyChanged()
     }
 
+    private var confirmedAdmin: String? = null
+    override fun getAdminUid(): String? = confirmedAdmin
+    override fun setAdminUid(uid: String) { confirmedAdmin = uid }
+
     override fun getPairedOwnerUid(): String = pairedOwnerUid
     override fun setPairedOwnerUid(ownerUid: String) {
         this.pairedOwnerUid = ownerUid
@@ -141,6 +145,7 @@ class FakePreferencesRepository(
     override fun canListenForPayments(): Boolean = !isPairedViewerDevice()
 
     override fun clearPairing() {
+        confirmedAdmin = null
         sharedFeedPublish = false
         pairedRole = ""
         pairedOwnerUid = ""
@@ -441,14 +446,15 @@ class FakeAuthRepository(
     override fun ensureViewerSignedIn(onReady: (Boolean) -> Unit) = onReady(true)
     override suspend fun awaitViewerSignedIn(): Boolean = true
 
-    override fun signInOwner(
+    override fun signIn(
         email: String,
         password: String,
         createAccount: Boolean,
+        joiningTeam: Boolean,
         onResult: (Result<String>) -> Unit,
     ) {
-        ownerSignedIn = true
-        _activeOwnerUid.value = "owner-uid-1"
+        ownerSignedIn = !joiningTeam
+        _activeOwnerUid.value = if (joiningTeam) null else "owner-uid-1"
         _currentUserUid.value = "owner-uid-1"
         onResult(Result.success("Admin"))
     }

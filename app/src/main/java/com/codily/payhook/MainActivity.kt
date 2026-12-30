@@ -234,7 +234,7 @@ class MainActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
         authRepository.refreshSession()
-        if (!preferencesRepository.isOnboardingComplete() || authRepository.currentUserUid() == null) {
+        if (!preferencesRepository.isOnboardingComplete() || authRepository.getActiveEcosystemOwnerUid() == null) {
             startActivity(Intent(this, OnboardingActivity::class.java))
             finish()
             return

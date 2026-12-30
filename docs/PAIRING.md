@@ -31,6 +31,8 @@ sequenceDiagram
     Owner->>RTDB: updateChildren(invitations/{hash}=ACTIVE,<br/>invitation_lookup/{hash}, devices/{devId}=PENDING)
     Owner-->>Team: Show QR (payhook://pair?owner=...&token=...) or code
     Team->>Team: Sign in with a separate team email and password
+    Team->>RTDB: Check team_stores/{uid} and validate the member and device
+    Note over Team,RTDB: Restore an active membership without a new invitation. Otherwise continue pairing.
     alt Manual code without owner hint
         Team->>RTDB: Read invitation_lookup/{hash} -> ownerUid
     end

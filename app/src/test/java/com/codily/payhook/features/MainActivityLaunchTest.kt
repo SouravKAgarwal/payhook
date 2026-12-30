@@ -51,7 +51,10 @@ class MainActivityLaunchTest {
     @Test
     fun `onboarded user launches MainActivity and binds all tabs without crashing`() {
         val app = ApplicationProvider.getApplicationContext<PayHookApplication>()
-        SecurePreferencesStore(app).setOnboardingComplete(true)
+        SecurePreferencesStore(app).apply {
+            setAdminUid("test-owner")
+            setOnboardingComplete(true)
+        }
         mockEmailSession()
 
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()

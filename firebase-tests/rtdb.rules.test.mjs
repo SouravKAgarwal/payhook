@@ -233,6 +233,17 @@ test('enforces invitation hash lookup, one-time email account claim, and prevent
   await assertFails(strangerDb.ref(`team_stores/${RELAY_UID}`).get());
   await assertFails(strangerDb.ref(`team_stores/${STRANGER_UID}`).set(OWNER_UID));
 
+  // A linked team account must not accidentally create an owner ecosystem.
+  await assertFails(relayDb.ref(`team_stores/${RELAY_UID}`).remove());
+  await assertFails(relayDb.ref(`ecosystems/${RELAY_UID}/devices/accidental`).set({
+    deviceId: 'accidental', deviceName: 'Counter', role: 'OWNER', status: 'ONLINE',
+    authUid: RELAY_UID, ownerUid: RELAY_UID, createdAt: now,
+  }));
+  await assertFails(relayDb.ref(`ecosystems/${RELAY_UID}/transactions/accidental`).set({
+    amount: 100, senderName: 'Payer', sourceApp: 'SMS', status: 'SYNCED',
+    ownerUid: RELAY_UID, capturedByUid: RELAY_UID, deviceId: 'accidental', createdAt: now,
+  }));
+
   // Third party cannot steal already-claimed invitation.
   await assertFails(
     strangerDb.ref(`ecosystems/${OWNER_UID}/invitations/${RELAY_HASH}`).update({

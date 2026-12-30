@@ -36,6 +36,7 @@ class SecurePreferencesStore @Inject constructor(
         private const val KEY_SOUNDBOX_ENABLED = "soundbox_tts_enabled"
         private const val KEY_THEME_MODE = "theme_mode"
 
+        private const val KEY_ADMIN_UID = "admin_uid"
         private const val KEY_PAIRED_DEVICE_ID = "paired_device_id"
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_DEVICE_NAME = "device_name"
@@ -315,6 +316,12 @@ class SecurePreferencesStore @Inject constructor(
         }
     }
 
+    fun getAdminUid(): String? = prefs.getString(KEY_ADMIN_UID, null)
+
+    fun setAdminUid(uid: String) {
+        prefs.edit { putString(KEY_ADMIN_UID, uid) }
+    }
+
     fun getPairedOwnerUid(): String {
         return cachedPairedOwnerUid ?: prefs.getString(KEY_PAIRED_OWNER_UID, "").orEmpty().also {
             cachedPairedOwnerUid = it
@@ -345,6 +352,7 @@ class SecurePreferencesStore @Inject constructor(
         cachedPairedOwnerUid = ""
         cachedSharedPublishEnabled = false
         prefs.edit {
+            remove(KEY_ADMIN_UID)
             remove(KEY_PAIRED_DEVICE_ID)
             remove(KEY_PAIRED_ROLE)
             remove(KEY_PAIRED_CODE)

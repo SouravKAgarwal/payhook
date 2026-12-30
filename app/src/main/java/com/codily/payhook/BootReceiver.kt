@@ -35,7 +35,7 @@ class BootReceiver : BroadcastReceiver() {
             return
         }
 
-        if (authRepository.currentUserUid() == null) return
+        if (authRepository.getActiveEcosystemOwnerUid() == null) return
         if (preferencesRepository.isOnboardingComplete()) {
             ecosystemCoordinator.startIfNeeded()
         }

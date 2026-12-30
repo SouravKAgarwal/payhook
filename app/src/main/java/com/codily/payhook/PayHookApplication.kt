@@ -36,7 +36,7 @@ class PayHookApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
-        if (preferencesRepository.isOnboardingComplete() && authRepository.currentUserUid() != null) {
+        if (preferencesRepository.isOnboardingComplete() && authRepository.getActiveEcosystemOwnerUid() != null) {
             ecosystemCoordinator.get().startIfNeeded()
         }
     }

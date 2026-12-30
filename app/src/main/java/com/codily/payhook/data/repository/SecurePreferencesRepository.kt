@@ -37,6 +37,13 @@ class SecurePreferencesRepository @Inject constructor(
         notifyChanged()
     }
 
+    override fun getAdminUid(): String? = store.getAdminUid()
+
+    override fun setAdminUid(uid: String) {
+        store.setAdminUid(uid)
+        notifyChanged()
+    }
+
     override fun getPairedOwnerUid(): String = store.getPairedOwnerUid()
 
     override fun setPairedOwnerUid(ownerUid: String) {

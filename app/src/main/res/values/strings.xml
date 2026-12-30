@@ -120,7 +120,7 @@
     <string name="btn_owner_sign_out">Sign out</string>
     <string name="btn_disconnect_store">Disconnect store</string>
     <string name="dialog_disconnect_store_title">Disconnect from Store</string>
-    <string name="dialog_disconnect_store_message">Leave this store and return to your own email account?</string>
+    <string name="dialog_disconnect_store_message">Leave this store and sign out? Choose Team at sign-in to reconnect.</string>
     <string name="hint_owner_email">Admin email</string>
     <string name="hint_owner_password">Password (min 6 chars)</string>
     <string name="dialog_owner_signout_title">Sign Out of Admin Account</string>

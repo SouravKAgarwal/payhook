@@ -159,7 +159,8 @@ class OnboardingActivity : FragmentActivity() {
                     onUpdateState = { uiState = it },
                     onStepChange = { next ->
                         joiningTeam = next == OnboardingStep.TEAM_PAIR
-                        val alreadySignedIn = joiningTeam && authRepository.currentUserUid() != null
+                        val alreadySignedIn = joiningTeam && authRepository.currentUserUid() != null &&
+                            !authRepository.isOwnerAuthenticated()
                         totalSteps = if (joiningTeam && !alreadySignedIn) 4 else 3
                         if (alreadySignedIn) restoreTeamOrPair() else navigateToStep(OnboardingStep.ADMIN_AUTH)
                     },
@@ -196,6 +197,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun handleBackNavigation() {
+        if (uiState.isAdminSubmitting || uiState.isTeamSubmitting) return
         when (currentStep) {
             OnboardingStep.ROLE_CHOICE -> if (launchedFromSettings) finish()
             OnboardingStep.ADMIN_AUTH,
@@ -226,7 +228,7 @@ class OnboardingActivity : FragmentActivity() {
         uiState = uiState.copy(adminError = null, isAdminSubmitting = true)
         preferencesRepository.setDeviceName(deviceName)
 
-        authRepository.signInOwner(email, password, createAccount) { result ->
+        authRepository.signIn(email, password, createAccount, joiningTeam) { result ->
             uiState = uiState.copy(isAdminSubmitting = false)
             result.onSuccess {
                 uiState = uiState.copy(adminPassword = "", adminEmail = "")
@@ -347,7 +349,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun completeOnboardingAndOpenDashboard() {
-        if (authRepository.currentUserUid() == null || (joiningTeam && !preferencesRepository.isPairedUserDevice())) {
+        if (authRepository.getActiveEcosystemOwnerUid() == null || (joiningTeam && !preferencesRepository.isPairedUserDevice())) {
             navigateToStep(OnboardingStep.ROLE_CHOICE)
             return
         }

@@ -23,10 +23,11 @@ interface AuthRepository {
 
     suspend fun awaitViewerSignedIn(): Boolean
 
-    fun signInOwner(
+    fun signIn(
         email: String,
         password: String,
         createAccount: Boolean,
+        joiningTeam: Boolean,
         onResult: (Result<String>) -> Unit,
     )
 

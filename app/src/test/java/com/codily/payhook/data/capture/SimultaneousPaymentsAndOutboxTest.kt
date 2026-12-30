@@ -1229,7 +1229,7 @@ class SimultaneousPaymentsAndOutboxTest {
         assertEquals("owner-1", authRepository.getActiveEcosystemOwnerUid())
         preferencesRepository.setSharedFeedPublishEnabled(false)
         authRepository.signOutOwner()
-        authRepository.signInOwner("second@example.test", "test", false) {}
+        authRepository.signIn("second@example.test", "test", false, joiningTeam = false) {}
         preferencesRepository.setSharedFeedPublishEnabled(true)
         assertEquals("owner-uid-1", authRepository.getActiveEcosystemOwnerUid())
         outboxSyncManager.drainSync()

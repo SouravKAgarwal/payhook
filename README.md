@@ -48,6 +48,8 @@
 
 ### Upgrading an existing store
 
+After upgrading from a version that treated unpaired accounts as owners, existing unpaired users must confirm their role once. Store owners choose Admin and sign in. Staff choose Team. A linked team account cannot register an Admin store or publish outside its paired store. Disconnecting signs out.
+
 Choose Team with a different email for each team member. All active members share the store history and see device names in Activity. After reinstall, choose Team and sign in with the same email to restore the last active pairing. A fresh invitation is needed if no recovery link was saved.
 
 Every new upload requires the signed-in Firebase UID. New clients omit email addresses from payments. Older UID-based builds can still send a matching email. Upgrade all capturing phones. Existing payments without verified account details remain unattributed and cannot be uploaded by the new account. Uninstalling removes unsynced local data.

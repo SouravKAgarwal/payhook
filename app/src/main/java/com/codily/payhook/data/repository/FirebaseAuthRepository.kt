@@ -2,6 +2,7 @@ package com.codily.payhook.data.repository
 
 import com.codily.payhook.data.capture.PaymentAlertNotifier
 import com.codily.payhook.data.remote.FirebaseClients
+import com.codily.payhook.data.remote.FirebaseSchema
 import com.codily.payhook.domain.auth.AuthRepository
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +42,8 @@ class FirebaseAuthRepository @Inject constructor(
     }
 
     override fun isOwnerAuthenticated(): Boolean =
-        emailUser() != null && !preferencesRepository.isPairedUserDevice()
+        !preferencesRepository.isPairedUserDevice() &&
+            currentUserUid()?.let { it == preferencesRepository.getAdminUid() } == true
 
     override fun currentOwnerName(): String? {
         if (!isOwnerAuthenticated()) return null
@@ -63,7 +65,7 @@ class FirebaseAuthRepository @Inject constructor(
         return if (preferencesRepository.isPairedUserDevice()) {
             preferencesRepository.getPairedOwnerUid().takeIf { it.isNotBlank() }
         } else {
-            uid
+            uid.takeIf { it == preferencesRepository.getAdminUid() }
         }
     }
 
@@ -74,10 +76,11 @@ class FirebaseAuthRepository @Inject constructor(
 
     override suspend fun awaitViewerSignedIn(): Boolean = currentUserUid() != null
 
-    override fun signInOwner(
+    override fun signIn(
         email: String,
         password: String,
         createAccount: Boolean,
+        joiningTeam: Boolean,
         onResult: (Result<String>) -> Unit,
     ) {
         val auth = firebaseClients.authOrNull()
@@ -101,18 +104,41 @@ class FirebaseAuthRepository @Inject constructor(
                 return@addOnSuccessListener
             }
             preferencesRepository.clearPairing()
-            preferencesRepository.setSharedFeedPublishEnabled(enabled = true)
+            preferencesRepository.setOnboardingComplete(false)
             refreshSession()
-            registerOwnerDevice(root, user, preferencesRepository) { error ->
-                if (user.uid != currentUserUid()) {
-                    onResult(Result.failure(IllegalStateException("Account changed")))
-                } else if (error != null) {
-                    signOutOwner()
-                    onResult(Result.failure(IllegalStateException("Device sync failed. Sign in again to retry.", error)))
-                } else {
-                    onResult(Result.success(currentOwnerName() ?: "Admin"))
-                }
+            // A Firebase account alone is not a store. Team access starts only after
+            // restoring the existing membership or successfully claiming an invitation.
+            if (joiningTeam) {
+                onResult(Result.success(preferencesRepository.getDeviceName()))
+                return@addOnSuccessListener
             }
+
+            fun fail(error: Exception) {
+                if (user.uid == currentUserUid()) signOutOwner()
+                onResult(Result.failure(error))
+            }
+            root.child(FirebaseSchema.NODE_TEAM_STORES).child(user.uid).get()
+                .addOnSuccessListener lookup@{ link ->
+                    if (user.uid != currentUserUid()) {
+                        return@lookup fail(IllegalStateException("Account changed"))
+                    }
+                    if (link.exists()) {
+                        return@lookup fail(IllegalStateException("This account belongs to a team. Choose Team to sign in."))
+                    }
+                    registerOwnerDevice(root, user, preferencesRepository) { error ->
+                        if (user.uid != currentUserUid()) {
+                            fail(IllegalStateException("Account changed"))
+                        } else if (error != null) {
+                            fail(IllegalStateException("Device sync failed. Sign in again to retry.", error))
+                        } else {
+                            preferencesRepository.setAdminUid(user.uid)
+                            preferencesRepository.setSharedFeedPublishEnabled(enabled = true)
+                            refreshSession()
+                            onResult(Result.success(currentOwnerName() ?: "Admin"))
+                        }
+                    }
+                }
+                .addOnFailureListener { fail(it) }
         }.addOnFailureListener { e ->
             onResult(Result.failure(e))
         }
@@ -127,11 +153,5 @@ class FirebaseAuthRepository @Inject constructor(
         onComplete()
     }
 
-    override fun disconnectPairedStore(onComplete: () -> Unit) {
-        preferencesRepository.clearPairing()
-        preferencesRepository.setSharedFeedPublishEnabled(enabled = isOwnerAuthenticated())
-        alertNotifier.resetBaseline()
-        refreshSession()
-        onComplete()
-    }
+    override fun disconnectPairedStore(onComplete: () -> Unit) = signOutOwner(onComplete)
 }

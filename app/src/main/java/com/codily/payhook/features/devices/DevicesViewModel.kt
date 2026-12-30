@@ -135,8 +135,9 @@ class DevicesViewModel @Inject constructor(
         createAccount: Boolean,
         onResult: (Result<String>) -> Unit,
     ) {
-        authRepository.signInOwner(email, password, createAccount) { result ->
+        authRepository.signIn(email, password, createAccount, joiningTeam = false) { result ->
             if (result.isSuccess) {
+                preferencesRepository.setOnboardingComplete(true)
                 coordinator.refreshAll()
             }
             onResult(result)
