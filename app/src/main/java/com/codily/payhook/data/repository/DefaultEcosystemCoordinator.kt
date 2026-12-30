@@ -42,6 +42,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +127,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
 
     private val sharedMapLock = Any()
     private var currentRemoteOwnerUid: String? = null
+    private var baselineOwnerUid: String? = null
     private val sharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
     private val olderSharedTransactionsMap = LinkedHashMap<String, SharedTransactionItem>()
     private var hasMoreRemote = false
@@ -187,6 +191,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                     synchronized(sharedMapLock) {
                         if (currentRemoteOwnerUid != uid) {
                             currentRemoteOwnerUid = uid
+                            baselineOwnerUid = null
                             sharedTransactionsMap.clear()
                             olderSharedTransactionsMap.clear()
                             hasMoreRemote = false
@@ -198,6 +203,17 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 }
                 refreshIdentityAndPermissions()
             }
+        }
+
+        appScope.launch {
+            snapshot.map { if (it.waitingForSharedPayments) it.ownerUid else null }
+                .distinctUntilChanged()
+                .collectLatest { owner ->
+                    if (owner != null) delay(12_000L)
+                    _snapshot.update { current ->
+                        current.copy(isSharedLoadDelayed = owner != null && current.ownerUid == owner && current.waitingForSharedPayments)
+                    }
+                }
         }
 
         appScope.launch {
@@ -352,6 +368,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             when (event) {
                 is RemoteFeedEvent.SnapshotLoaded -> {
                     currentRemoteOwnerUid = ownerUid
+                    baselineOwnerUid = ownerUid
                     sharedTransactionsMap.clear()
                     olderSharedTransactionsMap.clear()
                     for (item in event.items) sharedTransactionsMap[item.key] = item
@@ -405,13 +422,14 @@ class DefaultEcosystemCoordinator @Inject constructor(
                             remoteRefreshRequested.set(false)
                         }
                         firstPass = false
-                        val (uid, list) = synchronized(sharedMapLock) {
-                            currentRemoteOwnerUid to combinedSharedLocked()
+                        val (uid, list, loaded) = synchronized(sharedMapLock) {
+                            Triple(currentRemoteOwnerUid, combinedSharedLocked(), baselineOwnerUid == currentRemoteOwnerUid)
                         }
                         val hasMore = computeHasMoreTransactions()
                         updateMerged { current ->
                             if (current.ownerUid != uid) return@updateMerged current
                             current.copy(
+                                isSharedLoaded = loaded,
                                 sharedTransactions = list,
                                 hasMoreTransactions = hasMore,
                             )
@@ -781,6 +799,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
             olderSharedTransactionsMap.clear()
             hasMoreRemote = false
             currentRemoteOwnerUid = null
+            baselineOwnerUid = null
         }
         authRepository.disconnectPairedStore()
         _revocationEvents.tryEmit(Unit)

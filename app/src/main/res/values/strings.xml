@@ -6,14 +6,28 @@
     <string name="setup_banner_action">Allow</string>
 
     <!-- Onboarding -->
+    <string name="payments_sync_delayed">Sync delayed</string>
+    <string name="payments_loading">Loading payments</string>
+    <string name="payments_waiting">Waiting for store payments</string>
+    <string name="payments_waiting_detail">Check your connection. Sync will resume automatically.</string>
+    <string name="onboarding_team_account">Team account</string>
+    <string name="onboarding_admin_account">Admin account</string>
+    <string name="onboarding_team_signin">Use your own account to reconnect to your store.</string>
+    <string name="onboarding_team_register">Create your own account, then use the invitation from your admin.</string>
+    <string name="onboarding_admin_signin">Use your store account to sync payments on this phone.</string>
+    <string name="onboarding_admin_register">Create a store account to manage payments and invite your team.</string>
+    <string name="onboarding_scan_hint">Open Devices on the admin phone to show the QR code.</string>
+    <string name="onboarding_paste">Paste</string>
+    <string name="onboarding_invalid_clip">Copy a pairing code or invitation link first.</string>
+    <string name="onboarding_manual_code">Or enter a code</string>
     <string name="onboarding_step_fmt">Step %1$d of %2$d</string>
 
     <string name="onboarding_mode_register">Create account</string>
     <string name="onboarding_mode_signin">Sign in</string>
     <string name="onboarding_device_name_label">This device name</string>
 
-    <string name="onboarding_pair_digits_hint">Pairing code (scan QR or paste)</string>
-    <string name="onboarding_pair_device_optional_hint">Device name (optional, e.g. Counter 1)</string>
+    <string name="onboarding_pair_digits_hint">Pairing code</string>
+    <string name="onboarding_pair_device_optional_hint">Device name (optional)</string>
     <string name="onboarding_connect_btn">Connect to store</string>
     <string name="onboarding_scan_qr_btn">Scan pairing QR</string>
 
@@ -121,7 +135,7 @@
     <string name="btn_disconnect_store">Disconnect store</string>
     <string name="dialog_disconnect_store_title">Disconnect from Store</string>
     <string name="dialog_disconnect_store_message">Leave this store and sign out? Choose Team at sign-in to reconnect.</string>
-    <string name="hint_owner_email">Admin email</string>
+    <string name="hint_owner_email">Email</string>
     <string name="hint_owner_password">Password (min 6 chars)</string>
     <string name="dialog_owner_signout_title">Sign Out of Admin Account</string>
     <string name="dialog_owner_signout_message">Stop capturing payments on this device until you sign in again?</string>

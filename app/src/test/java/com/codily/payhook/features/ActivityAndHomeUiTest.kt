@@ -62,6 +62,55 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ActivityAndHomeUiTest {
+    @Test
+    fun loadingKeepsVisiblePaymentsAndDistinguishesEmptyOfflineAndDelayedFeeds() {
+        val waiting = EcosystemSnapshot(ownerUid = "store", isLocalLoaded = true)
+        assertTrue(waiting.isLoadingTransactions)
+        assertFalse(waiting.copy(isSharedLoaded = true).isLoadingTransactions)
+        assertFalse(waiting.copy(permissions = SystemPermissionsSnapshot(isOnline = false)).isLoadingTransactions)
+        assertFalse(waiting.copy(ownerUid = null).isLoadingTransactions)
+        assertFalse(waiting.copy(isSharedLoadDelayed = true).isLoadingTransactions)
+        val cached = DisplayTransaction(
+            stableId = "cached", amount = 10.0, senderName = "Aarav", sourceApp = "Paytm",
+            upiRefNumber = null, status = "SYNCED", createdAt = 1, deviceName = null, deviceId = null, isLocal = true,
+        )
+        assertFalse(waiting.copy(mergedTransactions = listOf(cached)).isLoadingTransactions)
+    }
+
+    @Test
+    fun recentAndActivitySkeletonsGiveWayToEmptyOrDelayedMessages() {
+        val env = SduiRenderEnvironment(bundle = loadBundled(), bindingContext = SduiBindingContext())
+        val home = androidx.compose.runtime.mutableStateOf(true)
+        val loading = androidx.compose.runtime.mutableStateOf(true)
+        val delayed = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            PayHookSduiTheme(themeConfig = env.bundle.theme, themeMode = ThemeHelper.MODE_LIGHT) {
+                val node = if (home.value) SduiNode.RecentPaymentsCompositeNode(id = "recent")
+                    else SduiNode.TransactionFeedCompositeNode(id = "feed")
+                RenderDomainCompositeNode(
+                    node = node,
+                    env = env,
+                    bindings = SduiDomainBindings(
+                        homeState = HomeUiState(isLoading = loading.value, isSyncDelayed = delayed.value),
+                        activityState = ActivityUiState(isLoading = loading.value, isSyncDelayed = delayed.value),
+                    ),
+                )
+            }
+        }
+        for (isHome in listOf(true, false)) {
+            composeRule.runOnIdle { home.value = isHome; loading.value = true; delayed.value = false }
+            val empty = if (isHome) "Incoming payments will appear here" else "No payments yet"
+            composeRule.onNodeWithContentDescription("Loading payments").assertIsDisplayed()
+            composeRule.onNodeWithText("No payments today").assertDoesNotExist()
+            composeRule.onNodeWithText(empty).assertDoesNotExist()
+            composeRule.runOnIdle { loading.value = false; delayed.value = true }
+            composeRule.onNodeWithText("Waiting for store payments").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Loading payments").assertDoesNotExist()
+            composeRule.runOnIdle { delayed.value = false }
+            composeRule.onNodeWithText(empty).assertIsDisplayed()
+        }
+    }
+
 
     @get:Rule
     val composeRule = createComposeRule()

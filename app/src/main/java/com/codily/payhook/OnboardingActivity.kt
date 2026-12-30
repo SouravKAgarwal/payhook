@@ -67,7 +67,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private var currentStep by mutableStateOf(OnboardingStep.ROLE_CHOICE)
-    private var joiningTeam = false
+    private val joiningTeam get() = uiState.joiningTeam
     private var totalSteps by mutableIntStateOf(3)
     private var launchedFromSettings = false
     private var pendingScannedUri: String? = null
@@ -156,9 +156,16 @@ class OnboardingActivity : FragmentActivity() {
                     launchedFromSettings = launchedFromSettings,
                     permissions = permissionsState,
                     state = uiState,
-                    onUpdateState = { uiState = it },
+                    onUpdateState = {
+                        if (!uiState.isAdminSubmitting && !uiState.isTeamSubmitting) uiState = it
+                    },
                     onStepChange = { next ->
-                        joiningTeam = next == OnboardingStep.TEAM_PAIR
+                        uiState = uiState.copy(
+                            joiningTeam = next == OnboardingStep.TEAM_PAIR,
+                            adminPassword = "",
+                            adminError = null,
+                            teamError = null,
+                        )
                         val alreadySignedIn = joiningTeam && authRepository.currentUserUid() != null &&
                             !authRepository.isOwnerAuthenticated()
                         totalSteps = if (joiningTeam && !alreadySignedIn) 4 else 3
@@ -189,6 +196,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun navigateToStep(step: OnboardingStep) {
+        if (step != OnboardingStep.ADMIN_AUTH) uiState = uiState.copy(adminPassword = "")
         currentStep = step
         if (step == OnboardingStep.PERMISSIONS) {
             requestPostNotificationPermissionIfNeeded()
@@ -207,6 +215,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun submitAdminAuth() {
+        if (uiState.isAdminSubmitting) return
         val email = uiState.adminEmail.trim()
         val password = uiState.adminPassword
         val deviceName = uiState.adminDeviceName.trim()
@@ -256,6 +265,7 @@ class OnboardingActivity : FragmentActivity() {
     }
 
     private fun submitTeamPairing() {
+        if (uiState.isTeamSubmitting) return
         val rawDigits = uiState.teamPairCode.trim()
         val customDeviceName = uiState.teamDeviceName.trim().ifEmpty { null }
         val normalized = Formatters.normalizePairingToken(rawDigits)

@@ -200,7 +200,10 @@ fun PayHookAppShell(
     val latestTodayTime = homeState.mergedTransactions
         .firstOrNull { (it.createdAt >= todayStart) && (it.captureStatus != TransactionStatus.CAPTURE_UNMATCHED) }
         ?.let { Formatters.formatTime(it.createdAt) }
+    val pendingPayments = homeState.isLoading || homeState.isSyncDelayed
     val lastPaymentLabel = when {
+        homeState.isLoading -> stringResource(R.string.payments_loading)
+        homeState.isSyncDelayed -> stringResource(R.string.payments_sync_delayed)
         !homeState.isOnline -> stringResource(R.string.home_offline_mode)
         latestTodayTime != null -> stringResource(R.string.home_last_payment_fmt, latestTodayTime)
         else -> stringResource(R.string.home_no_payments_today)
@@ -253,8 +256,8 @@ fun PayHookAppShell(
         ),
         strings = mapOf(
             "home.greeting" to HomeGreetingFormatter.formatGreeting(context, LocalTime.now().hour, homeState.myDeviceName),
-            "home.todayTotalFormatted" to "₹${Formatters.formatAmountMinor(heroAmountMinor)}",
-            "home.todayCountLabel" to pluralStringResource(R.plurals.summary_payments_count, heroCount, heroCount),
+            "home.todayTotalFormatted" to if (pendingPayments) "—" else "₹${Formatters.formatAmountMinor(heroAmountMinor)}",
+            "home.todayCountLabel" to if (pendingPayments) "—" else pluralStringResource(R.plurals.summary_payments_count, heroCount, heroCount),
             "home.lastPaymentLabel" to lastPaymentLabel,
             "update.title" to updateTitle,
             "update.subtitle" to updateSubtitle,

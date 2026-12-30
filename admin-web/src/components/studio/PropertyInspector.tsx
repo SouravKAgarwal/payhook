@@ -941,7 +941,6 @@ function NodeSpecificInspector({
             <>
               <TextField label="Admin Card Title" value={node.adminCardTitle ?? ""} onChange={(adminCardTitle) => patchNode({ adminCardTitle })} />
               <TextField label="Team Card Title" value={node.teamCardTitle ?? ""} onChange={(teamCardTitle) => patchNode({ teamCardTitle })} />
-              <TextField label="Standalone CTA" value={node.standaloneButtonText ?? ""} onChange={(standaloneButtonText) => patchNode({ standaloneButtonText })} />
               <IconRefEditor label="Admin Card Icon" value={node.adminCardIcon} iconsMap={iconsMap} palette={palette} mode={mode} onChange={(adminCardIcon) => patchNode({ adminCardIcon })} />
               <IconRefEditor label="Team Card Icon" value={node.teamCardIcon} iconsMap={iconsMap} palette={palette} mode={mode} onChange={(teamCardIcon) => patchNode({ teamCardIcon })} />
             </>

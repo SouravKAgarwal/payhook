@@ -2652,7 +2652,7 @@
         "id": "ob_role_comp",
         "stepType": "role",
         "title": "Welcome to PayHook",
-        "subtitle": "Choose how this phone will be used in your store setup.",
+        "subtitle": "Choose your role to get started.",
         "adminCardIcon": {
           "iconId": "ic_smartphone",
           "sizeDp": 26,
@@ -2711,14 +2711,14 @@
     },
     "onboarding_team_pair": {
       "screenId": "onboarding_team_pair",
-      "title": "Connect to Admin store",
+      "title": "Join your store",
       "scrollable": true,
       "root": {
         "type": "onboarding_step_composite",
         "id": "ob_team_comp",
         "stepType": "team_pair",
-        "title": "Connect to Admin store",
-        "subtitle": "Scan the pairing QR code or paste the pairing code from the Admin phone.",
+        "title": "Join your store",
+        "subtitle": "Use the invitation from your store admin.",
         "primaryButtonText": "Connect to store",
         "secondaryButtonText": "Scan pairing QR",
         "qrScannerIcon": {
@@ -2729,17 +2729,17 @@
     },
     "onboarding_permissions": {
       "screenId": "onboarding_permissions",
-      "title": "Enable capture permissions",
+      "title": "Set up payment alerts",
       "scrollable": true,
       "root": {
         "type": "onboarding_step_composite",
         "id": "ob_perms_comp",
         "stepType": "permissions",
-        "title": "Enable capture permissions",
-        "subtitle": "Allow access so PayHook can capture incoming UPI notifications and optional bank SMS UTRs. PayHook records alert data and does not independently verify bank settlement.",
+        "title": "Set up payment alerts",
+        "subtitle": "Allow notification access to capture UPI alerts. SMS access is optional.",
         "primaryButtonText": "Go to Dashboard",
         "secondaryButtonText": "Finish later",
-        "footerNote": "Notification access is required to detect incoming payments."
+        "footerNote": "PayHook reads alerts. Confirm settlement with your bank."
       }
     },
     "lock_overlay": {

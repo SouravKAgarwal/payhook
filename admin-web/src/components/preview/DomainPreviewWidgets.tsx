@@ -52,6 +52,40 @@ function PreviewMonogramAvatar({ name, mode }: { name: string; mode: "light" | "
   );
 }
 
+function PaymentSkeletons({ palette, count, recent = false, radius }: {
+  palette: SduiColorPalette;
+  count: number;
+  recent?: boolean;
+  radius: number;
+}) {
+  const bar = { backgroundColor: palette.shimmerPlaceholder };
+  return (
+    <div role="status" aria-label="Loading payments" className={recent ? "" : "space-y-2"}>
+      {!recent && <div className="ml-3 h-3 w-1/4 rounded-full" style={bar} />}
+      {Array.from({ length: Math.max(1, Math.min(count, recent ? 8 : 10)) }, (_, index) => (
+        <div
+          key={index}
+          className="flex items-center gap-3 px-4"
+          style={{
+            height: recent ? 66 : 80,
+            backgroundColor: palette.surfaceContainerLowest,
+            borderRadius: recent ? 0 : radius,
+            border: recent ? undefined : `1px solid ${palette.outlineVariant}`,
+            borderTop: recent && index ? `1px solid ${palette.outlineVariant}` : undefined,
+          }}
+        >
+          <div className="h-[38px] w-[38px] rounded-full motion-safe:animate-pulse" style={bar} />
+          <div className="flex-1 space-y-2 motion-safe:animate-pulse">
+            <div className="h-3 rounded-full" style={{ ...bar, width: ["68%", "88%", "54%"][index % 3] }} />
+            <div className="h-2.5 w-[72%] rounded-full" style={bar} />
+          </div>
+          <div className="h-4 w-1/5 rounded-full motion-safe:animate-pulse" style={bar} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function renderDomainCompositePreview({
   node,
   palette,
@@ -102,11 +136,7 @@ export function renderDomainCompositePreview({
             }}
           >
             {simulator.isLoadingFeed ? (
-              <div className="space-y-2.5 p-3">
-                {Array.from({ length: Math.min(node.skeletonCount ?? 5, 5) }).map((_, idx) => (
-                  <div key={idx} className="h-12 animate-pulse rounded-xl" style={{ backgroundColor: palette.shimmerPlaceholder }} />
-                ))}
-              </div>
+              <PaymentSkeletons palette={palette} count={node.skeletonCount ?? 5} radius={cardRadius} recent />
             ) : items.length === 0 ? (
               <div className="p-6 text-center text-[14px]" style={{ color: palette.onSurfaceVariant }}>
                 {t(node.emptyText, "Incoming payments will appear here")}
@@ -212,11 +242,7 @@ export function renderDomainCompositePreview({
             style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
           >
             {simulator.isLoadingFeed ? (
-              <div className="space-y-2">
-                {Array.from({ length: Math.min(node.skeletonCount ?? 5, 5) }).map((_, i) => (
-                  <div key={i} className="h-16 animate-pulse rounded-2xl" style={{ backgroundColor: palette.shimmerPlaceholder }} />
-                ))}
-              </div>
+              <PaymentSkeletons palette={palette} count={node.skeletonCount ?? 5} radius={cardRadius} />
             ) : items.length === 0 ? (
               <div
                 className="mt-3 flex flex-col items-center gap-2.5 p-7 text-center"
@@ -587,7 +613,10 @@ export function renderDomainCompositePreview({
           className="w-full space-y-3 py-6"
           style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
         >
-          <div className="space-y-1.5 pb-1.5">
+          {node.stepType === "role" && (
+            <div aria-hidden className="h-36 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(/onboarding-store.svg)" }} />
+          )}
+          <div className={`space-y-1.5 pb-1.5 ${node.stepType === "role" ? "text-center" : ""}`}>
             <div className="text-[28px] font-bold leading-tight" style={{ color: palette.onSurface }}>{t(node.title)}</div>
             <div className="text-[16px] leading-snug" style={{ color: palette.onSurfaceVariant }}>{t(node.subtitle)}</div>
           </div>
@@ -597,16 +626,14 @@ export function renderDomainCompositePreview({
               {[
                 {
                   title: node.adminCardTitle || "Admin",
-                  badge: "Primary",
                   highlighted: true,
-                  desc: node.adminCardDesc || "Main phone — collect UPI QR payments, capture payment alerts, and manage paired devices.",
+                  desc: node.adminCardDesc || "Manage store payments, connect phones and invite team members.",
                   icon: node.adminCardIcon,
                 },
                 {
                   title: node.teamCardTitle || "Team",
-                  badge: "QR Pair",
                   highlighted: false,
-                  desc: node.teamCardDesc || "Counter or staff phone — connect to an Admin store using a pairing code or QR.",
+                  desc: node.teamCardDesc || "Join an existing store with an invitation or reconnect your account.",
                   icon: node.teamCardIcon,
                 },
               ].map((card, i) => (
@@ -616,7 +643,7 @@ export function renderDomainCompositePreview({
                   style={{
                     backgroundColor: palette.surfaceContainerLowest,
                     borderRadius: cardRadius,
-                    border: `${card.highlighted ? 1.25 : cardStrokeWidth}px solid ${card.highlighted ? toCssColor(palette.primary, 0.45) : palette.outlineVariant}`,
+                    border: `1px solid ${palette.outlineVariant}`,
                   }}
                 >
                   <div className="flex items-center gap-3.5">
@@ -628,54 +655,41 @@ export function renderDomainCompositePreview({
                           : palette.surfaceVariant,
                       }}
                     >
-                      <SduiIconPreview iconRef={card.icon ?? { iconId: "ic_devices", sizeDp: 24 }} iconsMap={iconsMap} palette={palette} mode={mode} fallbackTintHex={card.highlighted ? palette.primary : palette.onSurface} />
+                      <SduiIconPreview iconRef={{ iconId: "ic_devices", ...card.icon, badge: undefined, sizeDp: 25 }} iconsMap={iconsMap} palette={palette} mode={mode} fallbackTintHex={card.highlighted ? palette.primary : palette.onSurface} />
                     </div>
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="text-[15px] font-bold" style={{ color: palette.onSurface }}>{t(card.title)}</span>
-                        <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                          style={{
-                            backgroundColor: card.highlighted ? (toCssColor(palette.primary, 0.14) ?? palette.primaryContainer) : palette.surfaceVariant,
-                            color: card.highlighted ? palette.primary : palette.onSurfaceVariant,
-                          }}
-                        >
-                          {card.badge}
-                        </span>
                       </div>
-                      <div className="text-[12px] leading-relaxed" style={{ color: palette.onSurfaceVariant }}>{t(card.desc)}</div>
+                      <div className="text-[14px] leading-snug" style={{ color: palette.onSurfaceVariant }}>{t(card.desc)}</div>
                     </div>
                   </div>
                   {node.chevronIcon && <SduiIconPreview iconRef={node.chevronIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={20} />}
                 </div>
               ))}
-              <div
-                className="flex items-center justify-between p-4"
-                style={{ backgroundColor: palette.surfaceContainerLow, borderRadius: cardRadius, border: `${cardStrokeWidth}px solid ${palette.outlineVariant}` }}
-              >
-                <div>
-                  <div className="text-[14px] font-semibold" style={{ color: palette.onSurface }}>
-                    {t(node.standaloneButtonText || "Use standalone (this phone only)")}
-                  </div>
-                  <div className="text-[11px]" style={{ color: palette.onSurfaceVariant }}>
-                    Local capture on this device only
-                  </div>
-                </div>
-                <span className="text-[14px]" style={{ color: palette.onSurfaceVariant }}>→</span>
-              </div>
             </div>
           ) : (
             <div
               className="space-y-3 p-4"
               style={{ backgroundColor: palette.surfaceContainerLowest, borderRadius: cardRadius, border: `${cardStrokeWidth}px solid ${palette.outlineVariant}` }}
             >
-              <div className="rounded-xl border px-3.5 py-2.5 text-[13px]" style={{ borderColor: palette.outline, color: palette.onSurfaceVariant }}>
-                {node.stepType === "team_pair" ? "Scan Admin QR or enter PHK pairing code" : "Admin Email / Password / Device Name"}
-              </div>
-              <div className="rounded-full py-2.5 text-center text-[14px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.onPrimary }}>
+              {node.stepType === "admin_auth" && (
+                <div className="flex rounded-xl p-1 text-center text-sm" style={{ backgroundColor: palette.secondaryContainer, color: palette.onSurface }}>
+                  <span className="flex-1 rounded-lg py-3" style={{ backgroundColor: palette.surfaceContainerLowest }}>Sign in</span>
+                  <span className="flex-1 py-3">Create account</span>
+                </div>
+              )}
+              {(node.stepType === "team_pair" ? ["Scan pairing QR", "Pairing code", "Device name (optional)"] :
+                node.stepType === "permissions" ? ["Notification access", "SMS UTR merge", "Background power"] :
+                ["Email", "Password", "This device name"]).map(label => (
+                <div key={label} className="rounded-xl border px-3.5 py-3 text-[14px]" style={{ borderColor: palette.outline, color: palette.onSurfaceVariant }}>
+                  {label}
+                </div>
+              ))}
+              <div className="rounded-2xl py-4 text-center text-[14px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.onPrimary }}>
                 {t(node.primaryButtonText, "Continue")}
               </div>
-              {node.secondaryButtonText && (
+              {node.stepType !== "team_pair" && node.secondaryButtonText && (
                 <div className="text-center text-[13px] font-medium" style={{ color: palette.onSurfaceVariant }}>
                   {t(node.secondaryButtonText)}
                 </div>

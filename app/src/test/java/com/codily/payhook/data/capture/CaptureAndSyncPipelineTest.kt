@@ -776,6 +776,7 @@ class CaptureAndSyncPipelineTest {
         sharedTransactionRepository.sharedEventsFlow.emit(RemoteFeedEvent.SnapshotLoaded(remoteAll.take(100)))
 
         val initial = coordinator.snapshot.value
+        assertTrue(initial.isSharedLoaded)
         if (today) {
             assertEquals(310, initial.mergedTransactions.size)
             assertEquals(4_150_000L, initial.mergedTransactions.sumOf { it.amountMinor })

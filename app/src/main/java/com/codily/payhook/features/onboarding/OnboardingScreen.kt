@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
@@ -104,12 +105,15 @@ fun OnboardingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.surface)
-            .safeDrawingPadding(),
+            .safeDrawingPadding()
+            .imePadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .padding(horizontal = dims.headerHorizontalPaddingDp.dp, vertical = 12.dp),
+                .padding(horizontal = dims.screenHorizontalPaddingDp.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -119,8 +123,9 @@ fun OnboardingScreen(
                 if (showBack) {
                     IconButton(
                         onClick = onBack,
+                        enabled = !state.isAdminSubmitting && !state.isTeamSubmitting,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(colors.surfaceVariant)
                             .border(0.75.dp, colors.outlineVariant, CircleShape),
@@ -146,15 +151,14 @@ fun OnboardingScreen(
                     color = colors.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
+                if (currentStep != OnboardingStep.ROLE_CHOICE) Text(
                     text = stringResource(R.string.onboarding_step_fmt, stepIndex, displayedTotal),
                     style = PayHookTheme.typography.labelMd,
                     color = colors.onSurfaceVariant,
                 )
             }
 
-            // Segmented Stepper Track
-            Row(
+            if (currentStep != OnboardingStep.ROLE_CHOICE) Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -175,8 +179,6 @@ fun OnboardingScreen(
                 }
             }
         }
-
-        HorizontalDivider(thickness = 0.75.dp, color = colors.outlineVariant)
 
         AnimatedContent(
             targetState = currentStep,
@@ -204,15 +206,14 @@ fun OnboardingScreen(
             val screen = bundle.screens[targetScreenId]
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = if (targetStep == OnboardingStep.ROLE_CHOICE) BiasAlignment(0f, -0.45f) else Alignment.TopCenter,
             ) {
                 Column(
                     modifier = Modifier
+                        .widthIn(max = 520.dp)
                         .fillMaxWidth()
-                        .widthIn(max = dims.contentMaxWidthDp.dp),
+                        .verticalScroll(rememberScrollState()),
                 ) {
                     if (screen != null) {
                         val bindings = SduiDomainBindings(

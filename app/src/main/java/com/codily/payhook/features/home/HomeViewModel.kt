@@ -15,6 +15,7 @@ import javax.inject.Inject
 
 data class HomeUiState(
     val isLoading: Boolean = true,
+    val isSyncDelayed: Boolean = false,
     val mergedTransactions: List<DisplayTransaction> = emptyList(),
     val stats: TransactionStats = TransactionStats(total = 0),
     val isOwner: Boolean = false,
@@ -36,7 +37,8 @@ class HomeViewModel @Inject constructor(
     val uiState: StateFlow<HomeUiState> = coordinator.snapshot
         .map { snap ->
             HomeUiState(
-                isLoading = !snap.isLocalLoaded,
+                isLoading = snap.isLoadingTransactions,
+                isSyncDelayed = snap.waitingForSharedPayments && snap.isSharedLoadDelayed,
                 mergedTransactions = snap.mergedTransactions,
                 stats = snap.stats,
                 isOwner = snap.isOwner,

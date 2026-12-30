@@ -9,6 +9,8 @@ import android.provider.Settings
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.assertIsSelected
 import androidx.test.core.app.ApplicationProvider
 import com.codily.payhook.data.local.prefs.SecurePreferencesStore
 import org.junit.Assert.assertEquals
@@ -247,9 +249,13 @@ class KeepAliveServiceTest {
         try {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Use standalone (this phone only)").assertDoesNotExist()
-            composeRule.onNodeWithText("Team").performClick()
+            composeRule.onNodeWithText("Team").performScrollTo().performClick()
             composeRule.waitForIdle()
-            composeRule.onNodeWithText(app.getString(R.string.onboarding_mode_register)).assertExists()
+            composeRule.onNodeWithText("Team account").assertExists()
+            composeRule.onNodeWithText("Sign in").assertIsSelected()
+            composeRule.onNodeWithText(app.getString(R.string.onboarding_mode_register)).performClick()
+            composeRule.onNodeWithText("Create account").assertIsSelected()
+            composeRule.onNodeWithText(app.getString(R.string.onboarding_team_register)).assertExists()
             composeRule.onNodeWithText("Connect to store").assertDoesNotExist()
             composeRule.onNodeWithText("Go to Dashboard").assertDoesNotExist()
 

@@ -9,6 +9,8 @@ data class SystemPermissionsSnapshot(
 
 data class EcosystemSnapshot(
     val isLocalLoaded: Boolean = false,
+    val isSharedLoaded: Boolean = false,
+    val isSharedLoadDelayed: Boolean = false,
     val localTransactions: List<TransactionRecord> = emptyList(),
     val sharedTransactions: List<SharedTransactionItem> = emptyList(),
     val mergedTransactions: List<DisplayTransaction> = emptyList(),
@@ -33,4 +35,10 @@ data class EcosystemSnapshot(
     val deviceCount: Int = 1,
     val hasMoreTransactions: Boolean = false,
     val isLoadingMoreTransactions: Boolean = false,
-)
+) {
+    val waitingForSharedPayments: Boolean
+        get() = !ownerUid.isNullOrBlank() && permissions.isOnline && !isSharedLoaded && mergedTransactions.isEmpty()
+
+    val isLoadingTransactions: Boolean
+        get() = mergedTransactions.isEmpty() && (!isLocalLoaded || (waitingForSharedPayments && !isSharedLoadDelayed))
+}

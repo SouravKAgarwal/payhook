@@ -58,6 +58,7 @@ data class DeviceFilterOption(
 
 data class ActivityUiState(
     val isLoading: Boolean = true,
+    val isSyncDelayed: Boolean = false,
     val mergedTransactions: List<DisplayTransaction> = emptyList(),
     val filteredTransactions: List<DisplayTransaction> = emptyList(),
     val groupedListItems: List<UnifiedListItem> = emptyList(),
@@ -175,7 +176,8 @@ class ActivityViewModel @Inject constructor(
         }
 
         ActivityUiState(
-            isLoading = !snap.isLocalLoaded,
+            isLoading = snap.isLoadingTransactions,
+            isSyncDelayed = snap.waitingForSharedPayments && snap.isSharedLoadDelayed,
             mergedTransactions = snap.mergedTransactions,
             filteredTransactions = filtered,
             groupedListItems = grouped,

@@ -62,6 +62,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.codily.payhook.R
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1108,51 +1115,55 @@ fun RenderInteractiveSduiNode(
 }
 
 @Composable
-fun rememberShimmerBrush(): Brush {
-    val base = PayHookTheme.colors.shimmerPlaceholder
-    val highlight = PayHookTheme.colors.surfaceContainerLowest
-    val transition = rememberInfiniteTransition(label = "sdui_shimmer")
-    val translate by transition.animateFloat(
-        initialValue = -300f,
-        targetValue = 900f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmer_x",
-    )
-    return Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(translate, 0f),
-        end = Offset(translate + 260f, 120f),
-    )
-}
-
-@Composable
-fun SduiShimmerRow(variant: String) {
-    val brush = rememberShimmerBrush()
+fun SduiShimmerRow(variant: String, index: Int = 0) {
     val colors = PayHookTheme.colors
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(PayHookTheme.dimensions.cardCornerRadiusDp.dp),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
-        border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (variant != "recent") {
-                Box(modifier = Modifier.size(38.dp).clip(CircleShape).background(brush))
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(modifier = Modifier.fillMaxWidth(0.55f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-                Box(modifier = Modifier.fillMaxWidth(0.35f).height(11.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-            }
-            Box(modifier = Modifier.width(64.dp).height(16.dp).clip(RoundedCornerShape(6.dp)).background(brush))
-        }
-    }
+    val recent = variant == "recent"
+    val date = variant == "date"
+    val payment = recent || variant == "transaction"
+    val loading = stringResource(R.string.payments_loading)
+    val phase = rememberInfiniteTransition(label = "loading").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing), RepeatMode.Restart),
+        label = "highlight",
+    )
+    val shape = RoundedCornerShape(PayHookTheme.dimensions.cardCornerRadiusDp.dp)
+    val frame = if (recent || date) Modifier else Modifier
+        .background(colors.surfaceContainerLowest, shape)
+        .border(0.75.dp, colors.outlineVariant, shape)
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(frame)
+            .semantics { if (payment && index == 0) contentDescription = loading }
+            .padding(horizontal = if (recent) 16.dp else 14.dp)
+            .height(if (date) 32.dp else if (variant == "transaction") 80.dp else 66.dp)
+            .drawBehind {
+                // Read the animation only while drawing. The sweep spans the actual row width.
+                val x = size.width * (phase.value * 1.8f - 0.4f)
+                val brush = Brush.linearGradient(
+                    listOf(colors.shimmerPlaceholder, colors.surfaceContainerLowest, colors.shimmerPlaceholder),
+                    Offset(x - size.width * 0.38f, 0f),
+                    Offset(x + size.width * 0.38f, size.height),
+                )
+                fun line(start: Float, y: Float, width: Float, height: Float) {
+                    drawRoundRect(brush, Offset(start, y - height / 2), Size(width, height), CornerRadius(height / 2))
+                }
+                if (date) {
+                    line(0f, center.y, size.width * 0.23f, 11.dp.toPx())
+                    return@drawBehind
+                }
+                val radius = 19.dp.toPx().coerceAtMost(size.width * 0.09f)
+                val start = radius * 2 + 12.dp.toPx()
+                val amount = size.width * (if (index % 2 == 0) 0.22f else 0.18f)
+                val available = (size.width - start - amount - 16.dp.toPx()).coerceAtLeast(0f)
+                val fraction = when (index % 3) { 0 -> 0.68f; 1 -> 0.88f; else -> 0.54f }
+                drawCircle(brush, radius, Offset(radius, center.y))
+                line(start, center.y - 10.dp.toPx(), available * fraction, 13.dp.toPx())
+                line(start, center.y + 10.dp.toPx(), available * 0.72f, 10.dp.toPx())
+                line(size.width - amount, center.y, amount, 16.dp.toPx())
+            },
+    )
 }
 
 private fun Modifier.applyMarginOnly(style: com.codily.payhook.domain.sdui.SduiModifierStyle): Modifier {
