@@ -31,6 +31,15 @@ class KeepAliveServiceTest {
     fun tearDown() = io.mockk.unmockkStatic(com.google.firebase.auth.FirebaseAuth::class)
 
     @Test
+    fun emailCannotBeUsedAsDeviceLabel() {
+        val store = SecurePreferencesStore(ApplicationProvider.getApplicationContext<PayHookApplication>())
+        store.setDeviceName("user@example.test")
+        assertTrue('@' !in store.getDeviceName())
+        store.setDeviceName("Counter 1")
+        assertEquals("Counter 1", store.getDeviceName())
+    }
+
+    @Test
     fun pairingPreservesInstallationId() {
         val store = SecurePreferencesStore(ApplicationProvider.getApplicationContext<PayHookApplication>())
         val original = store.getDeviceId()

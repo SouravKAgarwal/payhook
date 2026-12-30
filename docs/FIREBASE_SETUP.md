@@ -8,7 +8,7 @@ PayHook connects directly to **Firebase Authentication** and **Firebase Realtime
 
 1. **Firebase Console Providers** (configured in [firebase.json](../firebase.json) for local emulators):
    - Enable **Email/Password** for owners and team members. Disable **Anonymous** in the Firebase console. Store rules require `auth.token.firebase.sign_in_provider === 'password'`.
-   - Register once and choose Admin with the same credentials on additional owner phones. Each installation writes its email and device ID to `ecosystems/{uid}/devices/{deviceId}`. Payments share `ecosystems/{uid}/transactions`.
+   - Register once and choose Admin with the same credentials on additional owner phones. Each installation writes its Firebase UID and device ID to `ecosystems/{uid}/devices/{deviceId}`. Payments share `ecosystems/{uid}/transactions`.
    - Use a separate account per restricted team device. Sign in and pair again after upgrading from anonymous access.
 2. **Android Client Config:**
    - Place your Firebase project's `google-services.json` inside `app/` (`app/google-services.json` is excluded in [app/.gitignore](../app/.gitignore)).

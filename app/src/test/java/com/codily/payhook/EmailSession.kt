@@ -13,6 +13,7 @@ internal fun mockEmailSession() {
     every { FirebaseAuth.getInstance() } returns auth
     every { auth.currentUser } returns user
     every { user.uid } returns "test-owner"
+    every { user.displayName } returns "Asha"
     every { user.email } returns "owner@example.test"
     every { user.isAnonymous } returns false
 }

@@ -151,7 +151,7 @@ test('two devices using one email share a feed and keep distinct device records'
   assert.equal((await tablet.ref(`${store}/devices`).get()).numChildren(), 2);
   await assertSucceeds(phone.ref(`${store}/transactions/payment`).set({
     amount: 100, senderName: 'Test', sourceApp: 'Paytm', status: 'SYNCED', createdAt, ownerUid, deviceId: 'phone',
-    capturedByUid: ownerUid, capturedByEmail: email,
+    capturedByUid: ownerUid,
   }));
   assert.equal((await tablet.ref(`${store}/transactions/payment/amount`).get()).val(), 100);
   const other = testEnv.authenticatedContext(STRANGER_UID, PASSWORD_TOKEN).database();
@@ -292,20 +292,21 @@ test('two team emails share immutable payment attribution across reinstall and d
   const login = ({ uid, email }) => testEnv.authenticatedContext(uid, { ...PASSWORD_TOKEN, email }).database();
   const payment = { amount: 120, senderName: 'Payer', sourceApp: 'SMS', status: 'SYNCED', createdAt: Date.now(), ownerUid: OWNER_UID };
   for (const user of users) {
-    const { uid, email, deviceId, tokenHash } = user;
+    const { uid, deviceId, tokenHash } = user;
     await seedPairedMember({ uid, deviceId, deviceName: 'Team', role: 'RELAY', tokenHash });
     const db = login(user);
     await assertSucceeds(db.ref(`team_stores/${uid}`).set(OWNER_UID));
     await assertFails(db.ref(`${feed}/legacy`).set({ ...payment, deviceId }));
-    await assertSucceeds(db.ref(`${feed}/${uid}`).set({ ...payment, deviceId, capturedByUid: uid, capturedByEmail: email }));
+    await assertSucceeds(db.ref(`${feed}/${uid}`).set({ ...payment, deviceId, capturedByUid: uid }));
   }
   const [first, second] = users;
   const db = login(first);
+  await assertFails(db.ref(`${feed}/${first.uid}`).update({ capturedByEmail: first.email }));
   await assertFails(db.ref(`${feed}/spoof`).set({
     ...payment, deviceId: first.deviceId, capturedByUid: first.uid, capturedByEmail: second.email,
   }));
   await assertFails(db.ref(`${feed}/spoof`).set({
-    ...payment, deviceId: first.deviceId, capturedByUid: second.uid, capturedByEmail: first.email,
+    ...payment, deviceId: first.deviceId, capturedByUid: second.uid,
   }));
   const owner = testEnv.authenticatedContext(OWNER_UID, PASSWORD_TOKEN).database();
   await assertFails(owner.ref(`${feed}/${first.uid}`).update({ capturedByUid: OWNER_UID, capturedByEmail: PASSWORD_TOKEN.email }));
@@ -315,8 +316,9 @@ test('two team emails share immutable payment attribution across reinstall and d
   assert.equal((await restored.ref(`${store}/members/${first.uid}/deviceId`).get()).val(), 'replacement');
   for (const client of [restored, login(second)]) {
     const history = (await client.ref(feed).get()).val();
-    assert.equal(history[first.uid].capturedByEmail, first.email);
-    assert.equal(history[second.uid].capturedByEmail, second.email);
+    assert.equal(history[first.uid].capturedByUid, first.uid);
+    assert.equal(history[second.uid].capturedByUid, second.uid);
+    assert.equal(JSON.stringify(history).includes('@'), false);
     assert.equal(history[first.uid].deviceId, 'old-phone');
   }
   await assertSucceeds(owner.ref(`${store}/members/${first.uid}/status`).set('REVOKED'));

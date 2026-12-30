@@ -35,7 +35,7 @@ data class DevicesUiState(
     val myDeviceName: String = "",
     val myDeviceModel: String = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android",
     val isOwner: Boolean = false,
-    val ownerEmail: String? = null,
+    val ownerName: String? = null,
     val isPairedUser: Boolean = false,
     val capabilities: EcosystemCapabilities = EcosystemCapabilities.resolve(
         isOwnerSignedIn = false,
@@ -75,7 +75,7 @@ class DevicesViewModel @Inject constructor(
                 myDeviceName = snap.myDeviceName,
                 myDeviceModel = Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android",
                 isOwner = snap.isOwner,
-                ownerEmail = snap.ownerEmail,
+                ownerName = snap.ownerName,
                 isPairedUser = snap.isPairedUser,
                 capabilities = snap.capabilities,
                 isPublishEnabled = snap.isSharedPublishEnabled,

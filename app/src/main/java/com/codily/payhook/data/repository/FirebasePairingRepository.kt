@@ -75,7 +75,7 @@ class FirebasePairingRepository @Inject constructor(
             return
         }
         val cleanName = deviceName.trim().take(40)
-        if (cleanName.isEmpty()) {
+        if (cleanName.isEmpty() || '@' in deviceName) {
             onResult(Result.failure(IllegalArgumentException("Enter a device name")))
             return
         }
@@ -157,6 +157,10 @@ class FirebasePairingRepository @Inject constructor(
         customDeviceName: String?,
         onResult: (Result<ConnectedDeviceItem>) -> Unit,
     ) {
+        if ('@' in customDeviceName.orEmpty()) {
+            onResult(Result.failure(IllegalArgumentException("Enter a device name without an email address")))
+            return
+        }
         val payload = PairingTokenCodec.parsePairingPayload(rawToken)
         val tokenHash = payload?.token?.let { PairingTokenCodec.hashPairingToken(it) }
         if ((payload == null) || (tokenHash == null)) {
@@ -321,7 +325,8 @@ class FirebasePairingRepository @Inject constructor(
     ) {
         val now = System.currentTimeMillis()
         val effectiveName = customDeviceName?.trim()?.takeIf { it.isNotEmpty() }?.take(40)
-            ?: invitation.deviceName.ifBlank { preferencesRepository.getDeviceName() }.take(40)
+            ?: invitation.deviceName.takeIf { it.isNotBlank() && '@' !in it }?.take(40)
+            ?: preferencesRepository.getDeviceName().take(40)
         val model = (Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android").take(40)
         val ownerUid = invitation.ownerUid
         val deviceId = invitation.deviceId

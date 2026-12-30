@@ -280,7 +280,7 @@ class SecurePreferencesStore @Inject constructor(
 
     fun getDeviceName(): String {
         cachedDeviceName?.let { return it }
-        val saved = prefs.getString(KEY_DEVICE_NAME, null)?.trim()
+        val saved = prefs.getString(KEY_DEVICE_NAME, null)?.trim()?.takeUnless { '@' in it }
         val resolved = if (!saved.isNullOrEmpty()) {
             saved
         } else {
@@ -292,7 +292,7 @@ class SecurePreferencesStore @Inject constructor(
 
     fun setDeviceName(name: String) {
         val trimmed = name.trim().take(40)
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() || '@' in name) {
             cachedDeviceName = null
             prefs.edit { remove(KEY_DEVICE_NAME) }
         } else {

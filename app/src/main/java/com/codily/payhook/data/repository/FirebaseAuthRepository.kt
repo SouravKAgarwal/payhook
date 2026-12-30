@@ -43,10 +43,11 @@ class FirebaseAuthRepository @Inject constructor(
     override fun isOwnerAuthenticated(): Boolean =
         emailUser() != null && !preferencesRepository.isPairedUserDevice()
 
-    override fun currentUserEmail(): String? = emailUser()?.email
-
-    override fun currentOwnerEmail(): String? =
-        emailUser()?.email?.takeUnless { preferencesRepository.isPairedUserDevice() }
+    override fun currentOwnerName(): String? {
+        if (!isOwnerAuthenticated()) return null
+        return emailUser()?.displayName?.trim()?.takeIf { it.isNotEmpty() && '@' !in it }
+            ?: preferencesRepository.getDeviceName().takeIf { it.isNotBlank() && '@' !in it }
+    }
 
     override fun currentUserUid(): String? = emailUser()?.uid
 
@@ -109,7 +110,7 @@ class FirebaseAuthRepository @Inject constructor(
                     signOutOwner()
                     onResult(Result.failure(IllegalStateException("Device sync failed. Sign in again to retry.", error)))
                 } else {
-                    onResult(Result.success(user.email ?: email.trim()))
+                    onResult(Result.success(currentOwnerName() ?: "Admin"))
                 }
             }
         }.addOnFailureListener { e ->

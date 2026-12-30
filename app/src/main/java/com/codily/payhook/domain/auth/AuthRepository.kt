@@ -11,9 +11,7 @@ interface AuthRepository {
 
     fun isOwnerAuthenticated(): Boolean
 
-    fun currentUserEmail(): String?
-
-    fun currentOwnerEmail(): String?
+    fun currentOwnerName(): String?
 
     fun currentUserUid(): String?
 

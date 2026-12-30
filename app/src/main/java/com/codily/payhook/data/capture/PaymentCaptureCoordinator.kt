@@ -153,14 +153,12 @@ class PaymentCaptureCoordinator @Inject constructor(
     private fun persistLocalFromIo(transaction: TransactionData): CaptureOutcome? {
         if (!preferencesRepository.isOnboardingComplete()) return null
         val uid = authRepository.currentUserUid() ?: return null
-        val email = authRepository.currentUserEmail() ?: return null
         val deviceName = transaction.deviceName?.takeIf { it.isNotBlank() }
             ?: preferencesRepository.getDeviceName()
         val deviceId = transaction.deviceId?.takeIf { it.isNotBlank() }
             ?: preferencesRepository.getDeviceId()
         val stamped = transaction.copy(
             capturedByUid = uid,
-            capturedByEmail = email,
             deviceName = deviceName,
             deviceId = deviceId,
         )

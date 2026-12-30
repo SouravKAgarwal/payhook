@@ -669,8 +669,8 @@ fun PairingDrawerBottomSheet(
                                 adminLoading = true
                                 onSignInOwner(adminEmail.trim(), adminPassword, false) { res ->
                                     adminLoading = false
-                                    res.onSuccess { email ->
-                                        onShowToast("Admin connected ($email)")
+                                    res.onSuccess { name ->
+                                        onShowToast("Admin connected ($name)")
                                         onDismiss()
                                     }.onFailure { err ->
                                         onShowToast(err.message ?: "Sign in failed")
@@ -688,8 +688,8 @@ fun PairingDrawerBottomSheet(
                                 adminLoading = true
                                 onSignInOwner(adminEmail.trim(), adminPassword, true) { res ->
                                     adminLoading = false
-                                    res.onSuccess { email ->
-                                        onShowToast("Admin connected ($email)")
+                                    res.onSuccess { name ->
+                                        onShowToast("Admin connected ($name)")
                                         onDismiss()
                                     }.onFailure { err ->
                                         onShowToast(err.message ?: "Registration failed")

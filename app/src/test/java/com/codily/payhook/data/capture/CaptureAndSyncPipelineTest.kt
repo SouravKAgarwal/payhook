@@ -185,12 +185,17 @@ class CaptureAndSyncPipelineTest {
         assertEquals("612345678901", all[0].utr)
         assertEquals("Nisha Kapoor", all[0].senderName)
         assertEquals("owner-1", all.single().capturedByUid)
-        assertEquals("owner@store.test", all.single().capturedByEmail)
+        assertEquals(null, all.single().capturedByEmail)
         val payload = com.codily.payhook.data.remote.FirebaseSchema.buildTransactionPayloadMap(
             all.single(), "owner-1", "replacement-device", "New phone",
         )
         assertEquals("owner-1", payload?.get("capturedByUid"))
-        assertEquals("owner@store.test", payload?.get("capturedByEmail"))
+        assertFalse(payload.orEmpty().containsKey("capturedByEmail"))
+        val previous = all.single().copy(capturedByEmail = "owner@store.test")
+        val retried = com.codily.payhook.data.remote.FirebaseSchema.buildTransactionPayloadMap(
+            previous, "owner-1", "replacement-device", "New phone",
+        )
+        assertFalse(retried.orEmpty().containsKey("capturedByEmail"))
         val csv = TransactionLogExporter.toCsv(all)
         assertFalse(csv.contains("owner@store.test"))
         assertFalse(csv.contains("captured_by_email"))

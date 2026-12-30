@@ -419,7 +419,6 @@ class FakeSharedTransactionRepository : SharedTransactionRepository {
 class FakeAuthRepository(
     ownerAuthenticated: Boolean = false,
     ownerUid: String? = null,
-    private val ownerEmail: String? = "owner@store.test",
 ) : AuthRepository {
 
     private val _activeOwnerUid = MutableStateFlow(ownerUid)
@@ -433,8 +432,7 @@ class FakeAuthRepository(
     override val currentUserUidFlow: StateFlow<String?> = _currentUserUid.asStateFlow()
 
     override fun isOwnerAuthenticated(): Boolean = ownerSignedIn
-    override fun currentUserEmail(): String? = if (ownerSignedIn) ownerEmail else "team@example.test"
-    override fun currentOwnerEmail(): String? = if (ownerSignedIn) ownerEmail else null
+    override fun currentOwnerName(): String? = if (ownerSignedIn) "Admin" else null
     override fun currentUserUid(): String? = if (ownerSignedIn) _activeOwnerUid.value else _currentUserUid.value
     override fun getActiveEcosystemOwnerUid(): String? = _activeOwnerUid.value
     override fun refreshSession() {
@@ -452,7 +450,7 @@ class FakeAuthRepository(
         ownerSignedIn = true
         _activeOwnerUid.value = "owner-uid-1"
         _currentUserUid.value = "owner-uid-1"
-        onResult(Result.success(email))
+        onResult(Result.success("Admin"))
     }
 
     override fun signOutOwner(onComplete: () -> Unit) {

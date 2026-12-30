@@ -136,7 +136,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
         return EcosystemSnapshot(
             isOwner = authRepository.isOwnerAuthenticated(),
             ownerUid = authRepository.getActiveEcosystemOwnerUid(),
-            ownerEmail = authRepository.currentOwnerEmail(),
+            ownerName = authRepository.currentOwnerName(),
             isPairedUser = preferencesRepository.isPairedUserDevice(),
             isViewer = preferencesRepository.isPairedViewerDevice(),
             capabilities = deviceRepository.getCapabilities(),
@@ -326,7 +326,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                     stats = stats,
                     permissions = perms,
                     isOwner = authRepository.isOwnerAuthenticated(),
-                    ownerEmail = authRepository.currentOwnerEmail(),
+                    ownerName = authRepository.currentOwnerName(),
                     isPairedUser = preferencesRepository.isPairedUserDevice(),
                     isViewer = preferencesRepository.isPairedViewerDevice(),
                     capabilities = deviceRepository.getCapabilities(),
@@ -436,7 +436,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
         appScope.launch {
             val perms = readPermissionsSnapshot(currentOnline = NetworkMonitor.isNetworkAvailable(context))
             val isOwner = authRepository.isOwnerAuthenticated()
-            val email = authRepository.currentOwnerEmail()
+            val ownerName = authRepository.currentOwnerName()
             val ownerUid = authRepository.getActiveEcosystemOwnerUid()
             val isPaired = preferencesRepository.isPairedUserDevice()
             val isViewer = preferencesRepository.isPairedViewerDevice()
@@ -452,7 +452,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 val updated = current.copy(
                     permissions = perms,
                     isOwner = isOwner,
-                    ownerEmail = email,
+                    ownerName = ownerName,
                     isPairedUser = isPaired,
                     isViewer = isViewer,
                     capabilities = caps,
@@ -761,7 +761,7 @@ class DefaultEcosystemCoordinator @Inject constructor(
                 connectedDevices = devices,
                 deviceCount = computeDeviceCount(isOwner, devices),
                 isOwner = isOwner,
-                ownerEmail = authRepository.currentOwnerEmail(),
+                ownerName = authRepository.currentOwnerName(),
                 isPairedUser = preferencesRepository.isPairedUserDevice(),
                 isViewer = preferencesRepository.isPairedViewerDevice(),
                 capabilities = deviceRepository.getCapabilities(),

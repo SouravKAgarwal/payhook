@@ -1693,7 +1693,7 @@ class TransactionDao(
             transactionTimestamp = cursor.getLong(9),
             captureStatus = cursor.getString(10),
             syncStatus = cursor.getString(11),
-            deviceName = cursor.getString(12),
+            deviceName = cursor.getString(12)?.takeUnless { '@' in it },
             deviceId = cursor.getString(13),
             firebaseKey = cursor.getString(14),
             createdAt = cursor.getLong(15),

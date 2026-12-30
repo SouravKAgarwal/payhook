@@ -76,7 +76,7 @@ function StudioWorkspace({ session }: { session: DeveloperSessionInfo }) {
   const handleSaveDraft = async () => {
     try {
       setSyncStatus("saving", "Saving draft...");
-      await saveDraftBundle(bundle, session.emailOrLabel);
+      await saveDraftBundle(bundle, session.displayName);
       markSaved();
       setSyncStatus("idle", null);
       pushToast("Saved draft to Firebase RTDB", "success");
@@ -90,7 +90,7 @@ function StudioWorkspace({ session }: { session: DeveloperSessionInfo }) {
   const handlePublish = async (releaseNote: string): Promise<boolean> => {
     try {
       setSyncStatus("publishing", "Validating & publishing...");
-      const next = await publishBundle(bundle, session.emailOrLabel, releaseNote, publishedBundle);
+      const next = await publishBundle(bundle, session.displayName, releaseNote, publishedBundle);
       const workspace = await loadStudioWorkspace();
       markPublished(next, workspace.history);
       setSyncStatus("idle", null);

@@ -99,12 +99,12 @@ export function StudioTopBar({
           )}
           <span
             className="flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-0.5 text-[10.5px] text-zinc-400"
-            title={session.emailOrLabel}
+            title={session.displayName}
           >
             {session.isLiveConnected ? (
               <>
                 <Cloud className="h-3 w-3 text-emerald-400" />
-                <span className="max-w-28 truncate">{session.emailOrLabel}</span>
+                <span className="max-w-28 truncate">{session.displayName}</span>
               </>
             ) : (
               <>

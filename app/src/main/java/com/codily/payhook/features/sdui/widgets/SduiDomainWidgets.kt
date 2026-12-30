@@ -1296,7 +1296,7 @@ private fun DevicesComposite(
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val title = when {
-                            state.isOwner -> state.ownerEmail ?: stringResource(R.string.shared_owner_connected)
+                            state.isOwner -> state.ownerName ?: stringResource(R.string.shared_owner_connected)
                             state.isPairedUser -> stringResource(R.string.shared_team_paired_title)
                             else -> env.resolveText(node.ownerSignedOutTitle)
                         }

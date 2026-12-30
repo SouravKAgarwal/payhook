@@ -18,7 +18,7 @@ data class EcosystemSnapshot(
     val availableUpdate: AppUpdateInfo? = null,
     val isOwner: Boolean = false,
     val ownerUid: String? = null,
-    val ownerEmail: String? = null,
+    val ownerName: String? = null,
     val isPairedUser: Boolean = false,
     val isViewer: Boolean = false,
     val capabilities: EcosystemCapabilities = EcosystemCapabilities.resolve(

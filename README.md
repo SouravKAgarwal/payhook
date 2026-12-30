@@ -50,7 +50,7 @@
 
 Choose Team with a different email for each team member. All active members share the store history and see device names in Activity. After reinstall, choose Team and sign in with the same email to restore the last active pairing. A fresh invitation is needed if no recovery link was saved.
 
-Every new upload requires the signed-in Firebase UID and email. Upgrade all capturing phones. Existing payments without verified account details remain unattributed and cannot be uploaded by the new account. Uninstalling removes unsynced local data.
+Every new upload requires the signed-in Firebase UID. New clients omit email addresses from payments. Older UID-based builds can still send a matching email. Upgrade all capturing phones. Existing payments without verified account details remain unattributed and cannot be uploaded by the new account. Uninstalling removes unsynced local data.
 
 Payments and pending uploads are isolated by store. Older databases do not record the owner of each payment. Export local-only history before upgrading. Unassigned rows stay on the phone and are excluded from the signed-in feed and automatic uploads. Deploy the updated database rules with the admin studio to enforce sequential publishing.
 

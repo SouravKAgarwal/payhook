@@ -129,13 +129,11 @@ class FirebaseSharedTransactionRepository @Inject constructor(
                 callback(Result.failure(IllegalStateException("Store changed during publish")))
                 return@withAuthorizedContext
             }
-            if (record.capturedByUid.isNullOrBlank() || record.capturedByEmail.isNullOrBlank()) {
+            if (record.capturedByUid.isNullOrBlank()) {
                 callback(Result.failure(IllegalArgumentException("Legacy payment has no verified account")))
                 return@withAuthorizedContext
             }
-            if (record.capturedByUid != authRepository.currentUserUid() ||
-                record.capturedByEmail != authRepository.currentUserEmail()
-            ) {
+            if (record.capturedByUid != authRepository.currentUserUid()) {
                 callback(Result.failure(IllegalStateException("Payment belongs to another account")))
                 return@withAuthorizedContext
             }

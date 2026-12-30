@@ -1,5 +1,6 @@
 "use client";
 
+import { developerName } from "@/lib/developerName";
 import React from "react";
 import { RotateCcw, X } from "lucide-react";
 import type { SduiBundleHistoryEntry } from "@/lib/firebase/sduiStore";
@@ -46,7 +47,7 @@ export function VersionHistoryDrawer({
               </div>
               <div className="text-zinc-200">{entry.releaseNote || "No release notes"}</div>
               <div className="flex items-center justify-between pt-1">
-                <span className="text-[10px] text-zinc-500">by {entry.publishedBy}</span>
+                <span className="text-[10px] text-zinc-500">by {developerName(entry.publishedBy)}</span>
                 <button
                   type="button"
                   onClick={() => {

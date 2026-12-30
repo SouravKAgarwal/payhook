@@ -30,6 +30,18 @@ class FirebaseAuthRepositoryTest {
     }
 
     @Test
+    fun ownerLabelUsesNameAndNeverFallsBackToAnEmail() {
+        val repo = FirebaseAuthRepository(clients, preferences, mockk(relaxed = true))
+        every { user.displayName } returns "Asha"
+        assertEquals("Asha", repo.currentOwnerName())
+        every { user.displayName } returns "user@example.test"
+        preferences.setDeviceName("Counter 1")
+        assertEquals("Counter 1", repo.currentOwnerName())
+        preferences.setDeviceName("counter@example.test")
+        assertNull(repo.currentOwnerName())
+    }
+
+    @Test
     fun legacyGuestCannotRestorePairingOrReadStore() {
         every { user.isAnonymous } returns true
         preferences.setPairedOwnerUid("store")
@@ -53,7 +65,7 @@ class FirebaseAuthRepositoryTest {
         assertEquals("account", repo.currentUserUid())
         assertEquals("store", repo.activeOwnerUid.value)
         assertFalse(repo.isOwnerAuthenticated())
-        assertNull(repo.currentOwnerEmail())
+        assertNull(repo.currentOwnerName())
         repo.disconnectPairedStore()
         assertEquals("account", repo.activeOwnerUid.value)
         assertTrue(preferences.isSharedFeedPublishEnabled())

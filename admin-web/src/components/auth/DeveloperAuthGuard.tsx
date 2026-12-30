@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { Loader2, ShieldAlert } from "lucide-react";
+import { developerName } from "@/lib/developerName";
 import { getFirebaseClient, isFirebaseConfigured } from "@/lib/firebase/client";
 import { loadStudioWorkspace, verifyDeveloperAccess } from "@/lib/firebase/sduiStore";
 import { useStudioStore } from "@/lib/state/useStudioStore";
@@ -11,7 +12,7 @@ import { useStudioStore } from "@/lib/state/useStudioStore";
 export interface DeveloperSessionInfo {
   user: User | null;
   isLiveConnected: boolean;
-  emailOrLabel: string;
+  displayName: string;
   signOutDeveloper: () => Promise<void>;
 }
 
@@ -45,7 +46,7 @@ export function DeveloperAuthGuard({
         setSyncStatus("loading", "Verifying developer role & fetching RTDB bundle...");
         const allowed = await verifyDeveloperAccess(currentUser);
         if (!allowed) {
-          setAuthError(`Account ${currentUser.email || currentUser.uid} is not registered under app_config/developer_admins.`);
+          setAuthError(`This account is not registered under app_config/developer_admins.`);
           await signOut(auth);
           return;
         }
@@ -96,7 +97,7 @@ export function DeveloperAuthGuard({
       {children({
         user,
         isLiveConnected: configured && Boolean(user),
-        emailOrLabel: user?.email ?? "Offline Sandbox",
+        displayName: user ? developerName(user.displayName) : "Offline Sandbox",
         signOutDeveloper: async () => {
           if (!configured) {
             router.push("/login");

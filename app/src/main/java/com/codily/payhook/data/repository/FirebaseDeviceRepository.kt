@@ -52,7 +52,6 @@ internal fun registerOwnerDevice(
             "role" to "OWNER",
             "status" to "ONLINE",
             "authUid" to user.uid,
-            "email" to user.email,
             "ownerUid" to user.uid,
             "createdAt" to (snapshot.child("createdAt").getValue(Long::class.java) ?: now),
             "lastSeenAt" to now,
@@ -126,7 +125,8 @@ class FirebaseDeviceRepository @Inject constructor(
                     preferencesRepository.setSharedFeedPublishEnabled(remoteRole == "RELAY")
                 }
 
-                val remoteName = snap.child("deviceName").getValue(String::class.java)?.trim()?.takeIf { it.isNotEmpty() }
+                val remoteName = snap.child("deviceName").getValue(String::class.java)
+                    ?.trim()?.takeIf { it.isNotEmpty() && '@' !in it }
                 if ((remoteName != null) && (remoteName != deviceName)) {
                     preferencesRepository.setDeviceName(remoteName)
                 }
@@ -161,8 +161,8 @@ class FirebaseDeviceRepository @Inject constructor(
         onResult: (Result<Unit>) -> Unit,
     ) {
         val cleanName = newName.trim().take(40)
-        if (cleanName.isEmpty()) {
-            onResult(Result.failure(IllegalArgumentException("Device name cannot be empty")))
+        if (cleanName.isEmpty() || '@' in newName) {
+            onResult(Result.failure(IllegalArgumentException("Enter a device name without an email address")))
             return
         }
 

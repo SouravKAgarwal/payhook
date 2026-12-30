@@ -218,7 +218,7 @@ class OnboardingActivity : FragmentActivity() {
             uiState = uiState.copy(adminError = "Password must be at least 6 characters")
             return
         }
-        if (deviceName.isEmpty()) {
+        if (deviceName.isEmpty() || '@' in deviceName) {
             uiState = uiState.copy(adminError = "Enter a name for this device")
             return
         }
@@ -229,7 +229,7 @@ class OnboardingActivity : FragmentActivity() {
         authRepository.signInOwner(email, password, createAccount) { result ->
             uiState = uiState.copy(isAdminSubmitting = false)
             result.onSuccess {
-                uiState = uiState.copy(adminPassword = "")
+                uiState = uiState.copy(adminPassword = "", adminEmail = "")
                 alertNotifier.resetBaseline()
                 if (joiningTeam) restoreTeamOrPair() else navigateToStep(OnboardingStep.PERMISSIONS)
             }.onFailure { err ->

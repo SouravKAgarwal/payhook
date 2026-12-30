@@ -63,10 +63,7 @@ object FirebaseSchema {
             put("status", TransactionStatus.SYNC_SYNCED)
             put("captureStatus", record.captureStatus)
         }
-        if (record.capturedByUid != null && record.capturedByEmail != null) {
-            map["capturedByUid"] = record.capturedByUid
-            map["capturedByEmail"] = record.capturedByEmail
-        }
+        record.capturedByUid?.let { map["capturedByUid"] = it }
         record.upiReference?.trim()?.takeIf { it.isNotEmpty() }?.let {
             map["upiReference"] = it.take(64)
         }
@@ -86,7 +83,7 @@ object FirebaseSchema {
             return null
         }
         val amount = BigDecimal.valueOf(record.amountMinor, 2).toDouble()
-        val resolvedDeviceName = record.deviceName?.trim()?.takeIf { it.isNotEmpty() }
+        val resolvedDeviceName = record.deviceName?.trim()?.takeIf { it.isNotEmpty() && '@' !in it }
             ?: fallbackDeviceName
         val resolvedDeviceId = record.deviceId?.trim()?.takeIf { it.isNotEmpty() }
             ?: fallbackDeviceId
@@ -113,7 +110,8 @@ object FirebaseSchema {
             val id = child.child("deviceId").getValue(String::class.java)
                 ?: child.key
                 ?: return null
-            val name = child.child("deviceName").getValue(String::class.java) ?: id
+            val name = child.child("deviceName").getValue(String::class.java)
+                ?.takeUnless { '@' in it } ?: "Device"
             val model = child.child("model").getValue(String::class.java) ?: "Android"
             val role = child.child("role").getValue(String::class.java) ?: "VIEWER"
             val status = child.child("status").getValue(String::class.java) ?: "ONLINE"
@@ -168,7 +166,7 @@ object FirebaseSchema {
             val createdAt = child.child("createdAt").getValue(Long::class.java)
                 ?: child.child("timestamp").getValue(Long::class.java)
                 ?: 0L
-            val deviceName = child.child("deviceName").getValue(String::class.java)
+            val deviceName = child.child("deviceName").getValue(String::class.java)?.takeUnless { '@' in it }
             val deviceId = child.child("deviceId").getValue(String::class.java)
 
             SharedTransactionItem(
@@ -182,7 +180,6 @@ object FirebaseSchema {
                 deviceName = deviceName,
                 deviceId = deviceId,
                 capturedByUid = child.child("capturedByUid").getValue(String::class.java),
-                capturedByEmail = child.child("capturedByEmail").getValue(String::class.java),
                 amountMinor = resolvedMinor,
                 captureStatus = captureStatus,
                 syncStatus = TransactionStatus.SYNC_SYNCED,
