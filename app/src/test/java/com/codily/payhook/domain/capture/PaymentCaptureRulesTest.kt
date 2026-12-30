@@ -1,7 +1,6 @@
 package com.codily.payhook.domain.capture
 
 import com.codily.payhook.domain.model.SharedTransactionItem
-import com.codily.payhook.domain.model.TransactionData
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.model.TransactionStatus
 import org.junit.Assert.assertEquals
@@ -135,26 +134,14 @@ class PaymentCaptureRulesTest {
         assertTrue(SmsMatcherRules.areSendersCompatible("Rahul", "RAHUL SHARMA"))
         assertFalse(SmsMatcherRules.areSendersCompatible("Amit Kumar", "Neha Gupta"))
 
-        val notif = TransactionData(
-            sourceApp = "Paytm",
-            amount = 750.0,
-            senderName = "Kiran",
-            upiRefNumber = null,
-            transactionDateIso = "2026-11-15T10:00:00Z",
-            title = "Received ₹750",
-            rawMessage = "Received ₹750 from Kiran",
-            amountMinor = 75_000L,
-            transactionTimestampMillis = 1_765_000_000_000L,
-        )
         val matched = SmsMatcherRules.matchSmsCandidateDetails(
-            txAmount = notif.amount,
-            txSender = notif.senderName,
+            txAmount = 750.0,
+            txSender = "Kiran",
             smsBody = "INR 750.00 credited from Kiran Patel UPI Ref 111222333444",
         )
         assertNotNull(matched)
-        val merged = SmsMatcherRules.mergeNotificationWithSms(notif, matched!!)
-        assertEquals("111222333444", merged.upiRefNumber)
-        assertEquals("Kiran Patel", merged.senderName)
+        assertEquals("111222333444", matched?.utr)
+        assertEquals("Kiran Patel", matched?.senderName)
     }
 
     @Test

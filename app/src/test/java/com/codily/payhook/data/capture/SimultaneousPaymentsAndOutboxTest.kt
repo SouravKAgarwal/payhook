@@ -350,6 +350,95 @@ class SimultaneousPaymentsAndOutboxTest {
     }
 
     @Test
+    fun firstSourceAlertsImmediatelyAndSecondUpdatesTheSamePayment() {
+        val t = System.currentTimeMillis()
+        val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+        fun sms(time: Long, ref: String) = smsCoordinator.processIncomingSmsFromIo(
+            "Rs. 750.00 credited to A/c via UPI from Kiran Patel. $ref", time, "AD-HDFCBK",
+        )
+        fun app(time: Long, sender: String = "Kiran Patel") {
+            val data = TransactionData(
+                "Paytm", 750.0, sender, null, "2026", "Payment Received", "Received from $sender",
+                amountMinor = 75000L, transactionTimestampMillis = time,
+                sourceEventKey = "app:$time", notificationKey = "paytm", notificationWhenMillis = time,
+            )
+            smsCoordinator.onNotificationPayment(data, time)
+        }
+
+        sms(t, "Ref No 611122223333")
+        val first = dao.getAllTransactions(10).single()
+        assertEquals(1L, PipelineMetrics.snapshot().stageCounts[PipelineStage.ALERT_DISPATCHED])
+        assertEquals(1, notifications.allNotifications.size)
+        app(t + 150_000)
+        val merged = dao.getAllTransactions(10).single()
+        assertEquals(first.id, merged.id)
+        assertEquals(first.firebaseKey, merged.firebaseKey)
+        assertEquals("Paytm", merged.sourceApp)
+        assertEquals(1, notifications.allNotifications.size)
+
+        // The same payer pays the same amount again. The first SMS is already consumed.
+        app(t + 151_000)
+        assertEquals(2, notifications.allNotifications.size)
+        val keys = dao.getAllTransactions(10).map { it.firebaseKey }.toSet()
+        assertEquals(2, keys.size)
+        sms(t + 152_000, "Ref No 611122223334")
+        assertEquals(keys, dao.getAllTransactions(10).map { it.firebaseKey }.toSet())
+        assertEquals(setOf("611122223333", "611122223334"), dao.getAllTransactions(10).map { it.utr }.toSet())
+        assertEquals(2, notifications.allNotifications.size)
+        assertEquals(2, dao.getOutboxEntries().size)
+        assertEquals(2L, PipelineMetrics.snapshot().stageCounts[PipelineStage.ALERT_DISPATCHED])
+    }
+
+    @Test
+    fun rejectUnverifiedOrFutureCreditsWithoutBankReferences() {
+        val t = System.currentTimeMillis()
+        val body = "Rs. 750.00 credited to A/c via UPI from Kiran Patel."
+        smsCoordinator.processIncomingSmsFromIo(body, t, "+919876543210")
+        smsCoordinator.processIncomingSmsFromIo(body.replace("credited", "will be credited"), t, "AD-HDFCBK")
+        smsCoordinator.processIncomingSmsFromIo(body.replace("credited", "not credited"), t, "AD-HDFCBK")
+        smsCoordinator.processIncomingSmsFromIo("Rs. 750.00 credited via UPI", t, "AD-HDFCBK")
+        assertTrue(dao.getAllTransactions(10).isEmpty())
+    }
+
+    @Test
+    fun namedUpiCreditsWithoutReferencesReconcileInEitherOrder() {
+        val t = System.currentTimeMillis()
+        val notifications = Shadows.shadowOf(context.getSystemService(NotificationManager::class.java))
+        for (i in 0..1) {
+            val time = t + i * 1_000L
+            fun sms() = smsCoordinator.processIncomingSmsFromIo(
+                "Rs. 750.00 credited to A/c via UPI from Kiran Patel.", time, "AD-HDFCBK",
+            )
+            fun app() = smsCoordinator.onNotificationPayment(
+                TransactionData("Paytm", 750.0, "Kiran Patel", null, "2026", "T", "M",
+                    transactionTimestampMillis = time, sourceEventKey = "app:$time",
+                    notificationKey = "app", notificationWhenMillis = time),
+                time,
+            )
+            if (i == 0) sms() else app()
+            assertEquals(i + 1, notifications.allNotifications.size)
+            if (i == 0) app() else sms()
+            sms()
+            app()
+            assertEquals(i + 1, dao.getAllTransactions(10).size)
+            assertEquals(i + 1, notifications.allNotifications.size)
+        }
+    }
+
+    @Test
+    fun differentFullNamesSharingFirstNameRemainSeparate() {
+        val t = System.currentTimeMillis()
+        smsCoordinator.processIncomingSmsFromIo(
+            "Rs. 750.00 credited via UPI from Kiran Patel. Ref No 611122223333", t, "AD-HDFCBK",
+        )
+        smsCoordinator.onNotificationPayment(
+            TransactionData("Paytm", 750.0, "Kiran Shah", null, "2026", "T", "M", transactionTimestampMillis = t),
+            t,
+        )
+        assertEquals(2, dao.getAllTransactions(10).size)
+    }
+
+    @Test
     fun `6_sms before notification and notification before async sms inbox enrichment both work without second alert`() {
         val t0 = 1_765_100_500_000L
         // Case A: SMS arrives first, then notification arrives.

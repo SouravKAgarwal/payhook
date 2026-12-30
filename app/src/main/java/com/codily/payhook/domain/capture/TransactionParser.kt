@@ -90,6 +90,11 @@ object TransactionParser {
         RegexOption.IGNORE_CASE,
     )
 
+    private val UNCONFIRMED_CREDIT_REGEX = Regex(
+        """\b(?:not|will\s+be|to\s+be|may\s+be|would\s+be|could\s+be)\s+credited\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val CREDIT_KEYWORD_REGEX = Regex(
         """\b(credited|received|deposited)\b""",
         RegexOption.IGNORE_CASE,
@@ -289,14 +294,19 @@ object TransactionParser {
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return ParseOutcome.Rejected("EMPTY_SMS")
         if (!CREDIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("NO_CREDIT_KEYWORD")
+        if (UNCONFIRMED_CREDIT_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("UNCONFIRMED_CREDIT")
         if (DEBIT_KEYWORD_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("DEBIT_KEYWORD")
         if (FAILED_OR_PENDING_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("FAILED_OR_PENDING")
         if (OUTGOING_PAYMENT_REGEX.containsMatchIn(trimmed)) return ParseOutcome.Rejected("OUTGOING_PAYMENT")
 
-        val utr = extractUtr(trimmed) ?: return ParseOutcome.Rejected("SMS_NO_UTR")
+        val utr = extractUtr(trimmed)
         val amountMinor = extractAmountMinor(trimmed) ?: return ParseOutcome.Rejected("NO_VALID_AMOUNT")
         val amount = BigDecimal.valueOf(amountMinor, 2).toDouble()
         val sender = cleanSenderName(extractSender(trimmed)).ifEmpty { null }
+        if (utr == null && (!trimmed.contains("UPI", ignoreCase = true) ||
+                !trimmed.contains("credited", ignoreCase = true) || PROMO_REGEX.containsMatchIn(trimmed) ||
+                SmsMatcherRules.isGenericSender(sender))
+        ) return ParseOutcome.Rejected("SMS_NO_UTR")
         val resolvedTimestamp = if (timestampMillis > 0L) timestampMillis else System.currentTimeMillis()
 
         val isoUtcSeconds = Instant.ofEpochMilli(resolvedTimestamp)

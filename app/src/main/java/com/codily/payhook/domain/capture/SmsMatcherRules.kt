@@ -1,6 +1,5 @@
 package com.codily.payhook.domain.capture
 
-import com.codily.payhook.domain.model.TransactionData
 import kotlin.math.abs
 
 data class SmsMatchDetails(
@@ -79,19 +78,6 @@ object SmsMatcherRules {
         return if (bHasLower && !aHasLower) cleanB else cleanA
     }
 
-    fun mergeNotificationWithSms(
-        notificationTx: TransactionData,
-        smsDetails: SmsMatchDetails,
-    ): TransactionData {
-        val mergedSender = chooseCleanerSenderName(notificationTx.senderName, smsDetails.senderName)
-        val mergedUtr = notificationTx.upiRefNumber?.trim()?.takeIf { it.isNotEmpty() }
-            ?: smsDetails.utr.trim()
-        return notificationTx.copy(
-            senderName = mergedSender,
-            upiRefNumber = mergedUtr,
-        )
-    }
-
     fun matchSmsCandidateDetails(
         txAmount: Double?,
         txSender: String?,
@@ -117,15 +103,11 @@ object SmsMatcherRules {
         if (isGenericSender(cleanedA) || isGenericSender(cleanedB)) return true
         val normA = normalizeForMatch(cleanedA)
         val normB = normalizeForMatch(cleanedB)
-        if (normA.contains(normB) || normB.contains(normA)) return true
-        val tokensA = normA.split(' ').asSequence().filter { it.length >= 2 }.toSet()
-        val tokensB = normB.split(' ').asSequence().filter { it.length >= 2 }.toSet()
-        if (tokensA.isEmpty() || tokensB.isEmpty()) return true
-        if (tokensA.all { it in tokensB } || tokensB.all { it in tokensA }) return true
-
-        val firstA = tokensA.first()
-        val firstB = tokensB.first()
-        return (firstA == firstB) && (firstA.length >= 3)
+        if (normA == normB) return true
+        val tokensA = normA.split(' ').filter { it.length >= 2 }.toSet()
+        val tokensB = normB.split(' ').filter { it.length >= 2 }.toSet()
+        if (tokensA.isEmpty() || tokensB.isEmpty()) return false
+        return tokensA.containsAll(tokensB) || tokensB.containsAll(tokensA)
     }
 
     fun matchesSender(txSender: String?, smsBody: String): Boolean {

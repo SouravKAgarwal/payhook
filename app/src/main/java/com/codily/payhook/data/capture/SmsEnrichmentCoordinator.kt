@@ -39,21 +39,10 @@ class SmsEnrichmentCoordinator @Inject constructor(
     companion object {
         private const val TAG = "SmsEnrichment"
         private const val LOG_CATEGORY_CAPTURE = "CAPTURE"
-        private const val RECENT_SMS_CAPACITY = 64
-        private const val RECENT_SMS_TTL_MS = 5 * 60_000L
         private const val SMS_INBOX_LOOKBACK_MS = 120_000L
         private const val SMS_INBOX_LOOKAHEAD_MS = 60_000L
         private const val MAX_INBOX_ROWS = 25
     }
-
-    private data class RecentSmsEntry(
-        val utr: String,
-        val body: String,
-        val timestampMillis: Long,
-    )
-
-    private val smsLock = Any()
-    private val recentSmsEntries = ArrayDeque<RecentSmsEntry>(RECENT_SMS_CAPACITY)
 
     /**
      * Offloads parsing, durable SQLite commit, and outbox wake-up from `NotificationListenerService`.
@@ -104,22 +93,8 @@ class SmsEnrichmentCoordinator @Inject constructor(
         postTimeMillis: Long,
     ) {
         // Fast path: commit and wake outbox immediately without waiting on SMS inbox I/O.
-        val memoryEnriched = if (transaction.upiRefNumber.isNullOrBlank()) {
-            val inMemoryMatch = findMatchingSmsInMemory(
-                amount = transaction.amount,
-                senderName = transaction.senderName,
-                postTimeMillis = postTimeMillis,
-            )
-            if (inMemoryMatch != null) {
-                SmsMatcherRules.mergeNotificationWithSms(transaction, inMemoryMatch)
-            } else {
-                transaction
-            }
-        } else {
-            transaction
-        }
-
-        val outcome = captureCoordinator.captureFromIo(memoryEnriched) ?: return
+        // SQLite pairs each SMS with at most one app payment, even across restarts.
+        val outcome = captureCoordinator.captureFromIo(transaction) ?: return
         if (outcome.isNewInsert && outcome.record.utr.isNullOrBlank()) {
             appScope.launch(ioDispatcher) {
                 val inboxMatch = queryInboxForMatch(
@@ -182,7 +157,8 @@ class SmsEnrichmentCoordinator @Inject constructor(
         val trimmed = body.trim()
         if (trimmed.isEmpty()) return null
 
-        if (preferencesRepository.isSmsAntiSpoofEnabled() &&
+        val utr = TransactionParser.extractUtr(trimmed)
+        if ((utr == null || preferencesRepository.isSmsAntiSpoofEnabled()) &&
             !SmsMatcherRules.isAllowedSmsSender(senderAddress)
         ) {
             PipelineMetrics.recordStage(PipelineStage.PARSE_REJECTED, "SMS_UNTRUSTED_SENDER")
@@ -192,12 +168,6 @@ class SmsEnrichmentCoordinator @Inject constructor(
                 message = "Rejected SMS from untrusted sender header",
             )
             return null
-        }
-
-        val utr = TransactionParser.extractUtr(trimmed)
-        val amountMinor = TransactionParser.extractAmountMinor(trimmed)
-        if ((amountMinor != null) && (utr != null)) {
-            recordRecentSms(utr = utr, body = trimmed, timestampMillis = timestampMillis)
         }
 
         if (!preferencesRepository.isBankSmsEnabled() ||
@@ -230,52 +200,6 @@ class SmsEnrichmentCoordinator @Inject constructor(
                 outcome.data
             }
         }
-    }
-
-    private fun recordRecentSms(utr: String, body: String, timestampMillis: Long) {
-        val cutoff = System.currentTimeMillis() - RECENT_SMS_TTL_MS
-        synchronized(smsLock) {
-            while (recentSmsEntries.isNotEmpty() && (recentSmsEntries.first().timestampMillis < cutoff)) {
-                recentSmsEntries.removeFirst()
-            }
-            if (recentSmsEntries.any { it.utr.equals(utr, ignoreCase = true) && it.body == body }) {
-                return
-            }
-            if (recentSmsEntries.size >= RECENT_SMS_CAPACITY) {
-                recentSmsEntries.removeFirst()
-            }
-            recentSmsEntries.addLast(RecentSmsEntry(utr = utr, body = body, timestampMillis = timestampMillis))
-        }
-    }
-
-    private fun findMatchingSmsInMemory(
-        amount: Double?,
-        senderName: String?,
-        postTimeMillis: Long,
-    ): SmsMatchDetails? {
-        if ((amount == null) || (amount <= 0.0)) return null
-        val cutoff = postTimeMillis - RECENT_SMS_TTL_MS
-        val snapshot: List<RecentSmsEntry> = synchronized(smsLock) {
-            while (recentSmsEntries.isNotEmpty() && (recentSmsEntries.first().timestampMillis < cutoff)) {
-                recentSmsEntries.removeFirst()
-            }
-            recentSmsEntries.toList()
-        }
-
-        var matched: SmsMatchDetails? = null
-        for (entry in snapshot.asReversed()) {
-            val candidate = SmsMatcherRules.matchSmsCandidateDetails(
-                txAmount = amount,
-                txSender = senderName,
-                smsBody = entry.body,
-            ) ?: continue
-            if (matched != null && !matched.utr.equals(candidate.utr, ignoreCase = true)) {
-                // Multiple ambiguous SMS candidates in memory; let SQLite reconciliation decide safely.
-                return null
-            }
-            matched = candidate
-        }
-        return matched
     }
 
     private fun queryInboxForMatch(

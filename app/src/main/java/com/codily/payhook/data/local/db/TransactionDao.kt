@@ -36,7 +36,6 @@ class TransactionDao(
     internal fun forOwner(uid: String): TransactionDao = TransactionDao(databaseFor(uid))
 
     companion object {
-        const val DEFAULT_SMS_LOOKBACK_MS = 120_000L
         const val DEFAULT_LATE_MERGE_WINDOW_MS = 180_000L
         const val DEFAULT_OUTBOX_LEASE_MS = 30_000L
         private val UNSAFE_KEY_CHARS_REGEX = Regex("""[.#$\[\]/]""")
@@ -171,42 +170,43 @@ class TransactionDao(
 
             // 2. Same Android notification slot & event timestamp (in-place notification update).
             if ((notifKey != null) && (notifWhen != null) && (incomingAmountMinor > 0L)) {
-                findByNotificationSlotLocked(this, notifKey, notifWhen, incomingAmountMinor)?.let { existing ->
-                    val updated = enrichExistingInPlaceLocked(
-                        db = this,
-                        existing = existing,
-                        incoming = transaction,
-                        incomingSender = cleanedSender,
-                        incomingUtr = incomingUtr,
-                        incomingRef = incomingRef,
-                        sourceEventKey = sourceEventKey,
-                        notifKey = notifKey,
-                        notifWhen = notifWhen,
-                        promoteUnmatched = false,
-                        nowMillis = nowMillis,
-                    )
-                    if (updated != null) {
-                        val outbox = if (enqueueOutbox || (updated.syncStatus == TransactionStatus.SYNC_PENDING)) {
-                            upsertOutboxForRecordLocked(
-                                db = this,
+                findByNotificationSlotLocked(this, notifKey, notifWhen, incomingAmountMinor)
+                    ?.takeIf { incomingUtr == null || it.utr == null || it.utr.equals(incomingUtr, ignoreCase = true) }
+                    ?.let { existing ->
+                        val updated = enrichExistingInPlaceLocked(
+                            db = this,
+                            existing = existing,
+                            incoming = transaction,
+                            incomingSender = cleanedSender,
+                            incomingUtr = incomingUtr,
+                            incomingRef = incomingRef,
+                            sourceEventKey = sourceEventKey,
+                            notifKey = notifKey,
+                            notifWhen = notifWhen,
+                            nowMillis = nowMillis,
+                        )
+                        if (updated != null) {
+                            val outbox = if (enqueueOutbox || (updated.syncStatus == TransactionStatus.SYNC_PENDING)) {
+                                upsertOutboxForRecordLocked(
+                                    db = this,
+                                    record = updated,
+                                    nowMillis = nowMillis,
+                                )
+                            } else {
+                                null
+                            }
+                            return@transaction CapturePersistResult(
+                                outcome = EnqueueResult.Enriched(updated.id),
                                 record = updated,
-                                nowMillis = nowMillis,
+                                outboxEvent = outbox,
                             )
-                        } else {
-                            null
                         }
                         return@transaction CapturePersistResult(
-                            outcome = EnqueueResult.Enriched(updated.id),
-                            record = updated,
-                            outboxEvent = outbox,
+                            outcome = EnqueueResult.Deduplicated(existing.id),
+                            record = existing,
+                            outboxEvent = null,
                         )
                     }
-                    return@transaction CapturePersistResult(
-                        outcome = EnqueueResult.Deduplicated(existing.id),
-                        record = existing,
-                        outboxEvent = null,
-                    )
-                }
             }
 
             // 3. Exact UTR / UPI reference match (amount-compatibility guarded).
@@ -226,7 +226,6 @@ class TransactionDao(
                     sourceEventKey = sourceEventKey,
                     notifKey = notifKey,
                     notifWhen = notifWhen,
-                    promoteUnmatched = false,
                     nowMillis = nowMillis,
                 )
                 if (updated != null) {
@@ -252,226 +251,50 @@ class TransactionDao(
                 )
             }
 
-            // 4. Late UTR-bearing observation (e.g. bank SMS arriving after UTR-less notification).
-            if ((incomingUtr != null) && (incomingAmountMinor > 0L)) {
-                val minTs = txTimestamp - DEFAULT_LATE_MERGE_WINDOW_MS
-                val maxTs = txTimestamp + DEFAULT_LATE_MERGE_WINDOW_MS
-                val capturedCandidates = findMissingUtrCandidatesLocked(
+            // 4. Only pair opposite sources. An already paired SMS cannot supply
+            // a reference to a later payment for the same amount.
+            val candidates = findCounterpartsLocked(
+                this, transaction, incomingAmountMinor, txTimestamp, cleanedSender, incomingUtr,
+            )
+            val named = candidates.filter { it.senderName != null && cleanedSender != null }
+            val resolvedTarget = named.singleOrNull() ?: candidates.singleOrNull()?.takeIf {
+                cleanedSender != null || it.senderName != null
+            }
+            val shouldInsertAsUnmatched = candidates.isNotEmpty() && resolvedTarget == null
+            if (resolvedTarget != null) {
+                val updated = enrichExistingInPlaceLocked(
                     db = this,
-                    amountMinor = incomingAmountMinor,
-                    senderName = cleanedSender,
-                    minTs = minTs,
-                    maxTs = maxTs,
-                    captureStatusFilter = TransactionStatus.CAPTURE_CAPTURED,
-                )
-                val resolvedTarget: TransactionRecord?
-                val shouldInsertAsUnmatched: Boolean
-                when (capturedCandidates.size) {
-                    1 -> {
-                        resolvedTarget = capturedCandidates[0]
-                        shouldInsertAsUnmatched = false
-                    }
-                    0 -> {
-                        // Promote an UNMATCHED row ONLY when incoming sender is non-generic and matches explicitly.
-                        val unmatchedMatches = if (!SmsMatcherRules.isGenericSender(cleanedSender)) {
-                            findMissingUtrCandidatesLocked(
-                                db = this,
-                                amountMinor = incomingAmountMinor,
-                                senderName = cleanedSender,
-                                minTs = minTs,
-                                maxTs = maxTs,
-                                captureStatusFilter = TransactionStatus.CAPTURE_UNMATCHED,
-                            ).filter { !SmsMatcherRules.isGenericSender(it.senderName) }
-                        } else {
-                            emptyList()
-                        }
-                        resolvedTarget = if (unmatchedMatches.size == 1) unmatchedMatches[0] else null
-                        shouldInsertAsUnmatched = false
-                    }
-                    else -> {
-                        val strictMatches = if (!SmsMatcherRules.isGenericSender(cleanedSender)) {
-                            capturedCandidates.filter { !SmsMatcherRules.isGenericSender(it.senderName) }
-                        } else {
-                            emptyList()
-                        }
-                        if (strictMatches.size == 1) {
-                            resolvedTarget = strictMatches[0]
-                            shouldInsertAsUnmatched = false
-                        } else {
-                            resolvedTarget = null
-                            shouldInsertAsUnmatched = true
-                        }
-                    }
-                }
-
-                if (resolvedTarget != null) {
-                    val wasUnmatched = resolvedTarget.captureStatus == TransactionStatus.CAPTURE_UNMATCHED
-                    val updated = enrichExistingInPlaceLocked(
-                        db = this,
-                        existing = resolvedTarget,
-                        incoming = transaction,
-                        incomingSender = cleanedSender,
-                        incomingUtr = incomingUtr,
-                        incomingRef = incomingRef,
-                        sourceEventKey = sourceEventKey,
-                        notifKey = notifKey,
-                        notifWhen = notifWhen,
-                        promoteUnmatched = wasUnmatched,
-                        nowMillis = nowMillis,
-                    ) ?: resolvedTarget
-                    val outbox = if (enqueueOutbox || (updated.syncStatus == TransactionStatus.SYNC_PENDING)) {
-                        upsertOutboxForRecordLocked(
-                            db = this,
-                            record = updated,
-                            nowMillis = nowMillis,
-                        )
-                    } else {
-                        null
-                    }
-                    return@transaction CapturePersistResult(
-                        outcome = EnqueueResult.Enriched(updated.id),
-                        record = updated,
-                        outboxEvent = outbox,
-                    )
-                }
-
-                val status = if (shouldInsertAsUnmatched) {
-                    TransactionStatus.CAPTURE_UNMATCHED
-                } else {
-                    TransactionStatus.CAPTURE_CAPTURED
-                }
-                val inserted = insertNewRecordLocked(
-                    db = this,
-                    transaction = transaction,
-                    amountMinor = incomingAmountMinor,
-                    senderName = cleanedSender,
-                    utr = incomingUtr,
-                    upiReference = incomingRef,
-                    txTimestamp = txTimestamp,
-                    captureStatus = status,
-                    syncStatus = initialSyncStatus,
+                    existing = resolvedTarget,
+                    incoming = transaction,
+                    incomingSender = cleanedSender,
+                    incomingUtr = incomingUtr,
+                    incomingRef = incomingRef,
                     sourceEventKey = sourceEventKey,
                     notifKey = notifKey,
                     notifWhen = notifWhen,
                     nowMillis = nowMillis,
-                )
-                val outbox = if (enqueueOutbox && !shouldInsertAsUnmatched && (inserted.amountMinor > 0L)) {
+                ) ?: resolvedTarget
+                val outbox = if (enqueueOutbox || (updated.syncStatus == TransactionStatus.SYNC_PENDING)) {
                     upsertOutboxForRecordLocked(
                         db = this,
-                        record = inserted,
+                        record = updated,
                         nowMillis = nowMillis,
                     )
                 } else {
                     null
                 }
                 return@transaction CapturePersistResult(
-                    outcome = if (shouldInsertAsUnmatched) {
-                        EnqueueResult.UnmatchedInserted(inserted.id)
-                    } else {
-                        EnqueueResult.Inserted(inserted.id)
-                    },
-                    record = inserted,
+                    outcome = EnqueueResult.Enriched(updated.id),
+                    record = updated,
                     outboxEvent = outbox,
                 )
             }
 
-            // 5. UTR-less notification arriving after standalone SMS record.
-            if ((transaction.sourceApp != TransactionParser.SOURCE_SMS) && (incomingAmountMinor > 0L)) {
-                val smsCandidates = findStandaloneSmsCandidatesLocked(
-                    db = this,
-                    amountMinor = incomingAmountMinor,
-                    senderName = cleanedSender,
-                    minTs = txTimestamp - DEFAULT_SMS_LOOKBACK_MS,
-                    maxTs = txTimestamp + DEFAULT_SMS_LOOKBACK_MS,
-                )
-                when (smsCandidates.size) {
-                    1 -> {
-                        val smsRow = smsCandidates[0]
-                        val updated = enrichExistingInPlaceLocked(
-                            db = this,
-                            existing = smsRow,
-                            incoming = transaction,
-                            incomingSender = cleanedSender,
-                            incomingUtr = null,
-                            incomingRef = incomingRef,
-                            sourceEventKey = sourceEventKey,
-                            notifKey = notifKey,
-                            notifWhen = notifWhen,
-                            promoteUnmatched = false,
-                            nowMillis = nowMillis,
-                        ) ?: smsRow
-                        val outbox = if (enqueueOutbox || (updated.syncStatus == TransactionStatus.SYNC_PENDING)) {
-                            upsertOutboxForRecordLocked(
-                                db = this,
-                                record = updated,
-                                nowMillis = nowMillis,
-                            )
-                        } else {
-                            null
-                        }
-                        return@transaction CapturePersistResult(
-                            outcome = EnqueueResult.Enriched(updated.id),
-                            record = updated,
-                            outboxEvent = outbox,
-                        )
-                    }
-                    0 -> {
-                        val inserted = insertNewRecordLocked(
-                            db = this,
-                            transaction = transaction,
-                            amountMinor = incomingAmountMinor,
-                            senderName = cleanedSender,
-                            utr = null,
-                            upiReference = incomingRef,
-                            txTimestamp = txTimestamp,
-                            captureStatus = TransactionStatus.CAPTURE_CAPTURED,
-                            syncStatus = initialSyncStatus,
-                            sourceEventKey = sourceEventKey,
-                            notifKey = notifKey,
-                            notifWhen = notifWhen,
-                            nowMillis = nowMillis,
-                        )
-                        val outbox = if (enqueueOutbox && (inserted.amountMinor > 0L)) {
-                            upsertOutboxForRecordLocked(
-                                db = this,
-                                record = inserted,
-                                nowMillis = nowMillis,
-                            )
-                        } else {
-                            null
-                        }
-                        return@transaction CapturePersistResult(
-                            outcome = EnqueueResult.Inserted(inserted.id),
-                            record = inserted,
-                            outboxEvent = outbox,
-                        )
-                    }
-                    else -> {
-                        val inserted = insertNewRecordLocked(
-                            db = this,
-                            transaction = transaction,
-                            amountMinor = incomingAmountMinor,
-                            senderName = cleanedSender,
-                            utr = null,
-                            upiReference = incomingRef,
-                            txTimestamp = txTimestamp,
-                            captureStatus = TransactionStatus.CAPTURE_UNMATCHED,
-                            syncStatus = initialSyncStatus,
-                            sourceEventKey = sourceEventKey,
-                            notifKey = notifKey,
-                            notifWhen = notifWhen,
-                            nowMillis = nowMillis,
-                        )
-                        return@transaction CapturePersistResult(
-                            outcome = EnqueueResult.UnmatchedInserted(inserted.id),
-                            record = inserted,
-                            outboxEvent = null,
-                        )
-                    }
-                }
+            val status = if (shouldInsertAsUnmatched) {
+                TransactionStatus.CAPTURE_UNMATCHED
+            } else {
+                TransactionStatus.CAPTURE_CAPTURED
             }
-
-            // 6. Fallback direct insert (distinct payment).
             val inserted = insertNewRecordLocked(
                 db = this,
                 transaction = transaction,
@@ -480,14 +303,14 @@ class TransactionDao(
                 utr = incomingUtr,
                 upiReference = incomingRef,
                 txTimestamp = txTimestamp,
-                captureStatus = TransactionStatus.CAPTURE_CAPTURED,
+                captureStatus = status,
                 syncStatus = initialSyncStatus,
                 sourceEventKey = sourceEventKey,
                 notifKey = notifKey,
                 notifWhen = notifWhen,
                 nowMillis = nowMillis,
             )
-            val outbox = if (enqueueOutbox && (inserted.amountMinor > 0L)) {
+            val outbox = if (enqueueOutbox && !shouldInsertAsUnmatched && (inserted.amountMinor > 0L)) {
                 upsertOutboxForRecordLocked(
                     db = this,
                     record = inserted,
@@ -496,8 +319,12 @@ class TransactionDao(
             } else {
                 null
             }
-            CapturePersistResult(
-                outcome = EnqueueResult.Inserted(inserted.id),
+            return@transaction CapturePersistResult(
+                outcome = if (shouldInsertAsUnmatched) {
+                    EnqueueResult.UnmatchedInserted(inserted.id)
+                } else {
+                    EnqueueResult.Inserted(inserted.id)
+                },
                 record = inserted,
                 outboxEvent = outbox,
             )
@@ -1203,7 +1030,6 @@ class TransactionDao(
         sourceEventKey: String?,
         notifKey: String?,
         notifWhen: Long?,
-        promoteUnmatched: Boolean,
         nowMillis: Long,
     ): TransactionRecord? {
         val mergedSource = when {
@@ -1243,30 +1069,33 @@ class TransactionDao(
             ?: incoming.deviceId?.takeIf { it.isNotBlank() }
         val mergedNotifKey = existing.notificationKey ?: notifKey
         val mergedNotifWhen = existing.notificationWhenMillis ?: notifWhen
-        val mergedSourceEventKey = existing.sourceEventKey ?: sourceEventKey
+        // A reference-less SMS needs its event key for replay protection. The app
+        // callback is independently identified by notification key and timestamp.
+        val mergedSourceEventKey = if (incoming.sourceApp == TransactionParser.SOURCE_SMS &&
+            incomingUtr == null && mergedNotifKey != null && mergedNotifWhen != null
+        ) sourceEventKey ?: existing.sourceEventKey else existing.sourceEventKey ?: sourceEventKey
 
-        val changed = (mergedSource != existing.sourceApp) ||
+        val pairedSms = incoming.sourceApp == TransactionParser.SOURCE_SMS &&
+            existing.sourceApp != incoming.sourceApp && existing.captureStatus == TransactionStatus.CAPTURE_CAPTURED
+        val changed = pairedSms ||
+            (mergedSource != existing.sourceApp) ||
             (mergedSender != existing.senderName) ||
             (mergedUtr != existing.utr) ||
             (mergedRef != existing.upiReference) ||
             (mergedTitle != existing.notificationTitle) ||
             (mergedText != existing.notificationText) ||
             (mergedDeviceName != existing.deviceName) ||
-            (mergedDeviceId != existing.deviceId) ||
-            promoteUnmatched
+            (mergedDeviceId != existing.deviceId)
 
         if (!changed) return null
 
-        val nextSyncStatus = if ((existing.syncStatus == TransactionStatus.SYNC_SYNCED) ||
-            (promoteUnmatched && (existing.syncStatus == TransactionStatus.SYNC_LOCAL_ONLY))
-        ) {
+        val nextSyncStatus = if (existing.syncStatus == TransactionStatus.SYNC_SYNCED) {
             TransactionStatus.SYNC_PENDING
         } else {
             existing.syncStatus
         }
         val nextCaptureStatus = if ((existing.captureStatus == TransactionStatus.CAPTURE_CAPTURED) ||
-            (existing.captureStatus == TransactionStatus.CAPTURE_ENRICHED) ||
-            promoteUnmatched
+            (existing.captureStatus == TransactionStatus.CAPTURE_ENRICHED)
         ) {
             TransactionStatus.CAPTURE_ENRICHED
         } else {
@@ -1285,7 +1114,7 @@ class TransactionDao(
             if (mergedDeviceId != null) put("device_id", mergedDeviceId) else putNull("device_id")
             if (mergedNotifKey != null) put("notification_key", mergedNotifKey) else putNull("notification_key")
             if (mergedNotifWhen != null) put("notification_when", mergedNotifWhen) else putNull("notification_when")
-            if ((mergedSourceEventKey != null) && (existing.sourceEventKey == null)) {
+            if ((mergedSourceEventKey != null) && (existing.sourceEventKey != mergedSourceEventKey)) {
                 // Only set if not already occupied by another row.
                 val conflict = findBySourceEventKeyLocked(db, mergedSourceEventKey)
                 if ((conflict == null) || (conflict.id == existing.id)) {
@@ -1623,64 +1452,40 @@ class TransactionDao(
         return null
     }
 
-    private fun findMissingUtrCandidatesLocked(
+    private fun findCounterpartsLocked(
         db: SQLiteDatabase,
+        incoming: TransactionData,
         amountMinor: Long,
-        senderName: String?,
-        minTs: Long,
-        maxTs: Long,
-        captureStatusFilter: String,
+        timestamp: Long,
+        sender: String?,
+        utr: String?,
     ): List<TransactionRecord> {
+        if (amountMinor <= 0L) return emptyList()
+        val sms = incoming.sourceApp == TransactionParser.SOURCE_SMS
+        val sourceFilter = if (sms) "source_app != ?" else "source_app = ?"
         val matches = mutableListOf<TransactionRecord>()
         db.query(
             PayHookDatabaseHelper.TABLE_TRANSACTIONS,
             TX_COLUMNS,
-            "transaction_timestamp BETWEEN ? AND ? AND amount_minor = ? AND (utr IS NULL OR TRIM(utr) = '') AND capture_status = ?",
-            arrayOf(minTs.toString(), maxTs.toString(), amountMinor.toString(), captureStatusFilter),
-            null,
-            null,
-            "transaction_timestamp DESC",
-            "20",
-        ).use { cursor ->
-            while (cursor.moveToNext()) {
-                val rec = readRecord(cursor)
-                if (SmsMatcherRules.areSendersCompatible(rec.senderName, senderName)) {
-                    matches.add(rec)
-                }
-            }
-        }
-        return matches
-    }
-
-    private fun findStandaloneSmsCandidatesLocked(
-        db: SQLiteDatabase,
-        amountMinor: Long,
-        senderName: String?,
-        minTs: Long,
-        maxTs: Long,
-    ): List<TransactionRecord> {
-        val matches = mutableListOf<TransactionRecord>()
-        db.query(
-            PayHookDatabaseHelper.TABLE_TRANSACTIONS,
-            TX_COLUMNS,
-            "transaction_timestamp BETWEEN ? AND ? AND amount_minor = ? AND source_app = ? AND capture_status = ? AND utr IS NOT NULL AND TRIM(utr) != ''",
+            "transaction_timestamp BETWEEN ? AND ? AND amount_minor = ? AND $sourceFilter AND capture_status = ?",
             arrayOf(
-                minTs.toString(),
-                maxTs.toString(),
+                (timestamp - DEFAULT_LATE_MERGE_WINDOW_MS).toString(),
+                (timestamp + DEFAULT_LATE_MERGE_WINDOW_MS).toString(),
                 amountMinor.toString(),
                 TransactionParser.SOURCE_SMS,
                 TransactionStatus.CAPTURE_CAPTURED,
             ),
-            null,
-            null,
-            "transaction_timestamp DESC",
-            "20",
+            null, null, null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                val rec = readRecord(cursor)
-                if (SmsMatcherRules.areSendersCompatible(rec.senderName, senderName)) {
-                    matches.add(rec)
-                }
+                val row = readRecord(cursor)
+                if (row.capturedByUid != incoming.capturedByUid) continue
+                // Equal references were handled above. Never combine conflicting ones.
+                if (utr != null && row.utr != null) continue
+                val smsHasReference = if (sms) utr != null else row.utr != null
+                if (!smsHasReference && (sender == null || !sender.equals(row.senderName, ignoreCase = true))) continue
+                if (!SmsMatcherRules.areSendersCompatible(row.senderName, sender)) continue
+                matches.add(row)
             }
         }
         return matches
