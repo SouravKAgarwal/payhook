@@ -2,11 +2,69 @@
 
 All notable changes to **PayHook** are documented in this file.
 
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Version headings `v2.2.751`–`v2.3.006` correspond to Git release tags on `main`; `v1.1.000` documents the untagged initial repository baseline (`15c96c7`).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conventions. Version headings `v2.2.751`–`v2.3.009` correspond to Git release tags on `main`; `v1.1.000` documents the untagged initial repository baseline (`15c96c7`).
 
 ---
 
 ## [Unreleased]
+
+---
+
+## [v2.3.009] — 2026-12-30
+
+### Changed
+- **UID-Only Sync & Privacy Hardening (`FirebaseSchema`, `AuthRepository`, `admin-web`):**
+  - Removed `capturedByEmail` from outgoing RTDB transaction writes (`FirebaseSchema.buildTransactionPayloadMap`), removed `capturedByEmail` from `SharedTransactionItem` and `email` from `registerOwnerDevice`, and kept `capturedByUid === auth.uid` as the sole required upload attribution in `database.rules.json` (still validating `capturedByEmail` only if sent by older builds).
+  - Replaced `currentUserEmail()` / `currentOwnerEmail()` and `ownerEmail` state with `currentOwnerName()` / `ownerName`, rejected `@` in device names (`OnboardingActivity`, `SecurePreferencesStore`, `FirebaseDeviceRepository`, `FirebasePairingRepository`, `FirebaseSchema`), and added `developerName()` in `admin-web` (`DeveloperAuthGuard`, `StudioTopBar`, `VersionHistoryDrawer`) so account emails are never exposed in app or studio UI.
+- **Role Separation, Store Owner Protection & Account-Isolated Outbox (`FirebaseAuthRepository`, `FirebasePairingRepository`, `OutboxSyncManager`, `TransactionDao`):**
+  - Replaced `signInOwner` with `AuthRepository.signIn(..., joiningTeam, ...)`, persisted `admin_uid` in `SecurePreferencesStore`, and gated `isOwnerAuthenticated()` / `getActiveEcosystemOwnerUid()` on `admin_uid` for owners and `pairedOwnerUid` for paired devices (so Team sign-in never registers an Admin store until membership is restored or an invitation is claimed).
+  - Blocked accounts linked in `team_stores/{uid}` from registering as Admin or writing under `ecosystems/{uid}` (and blocked deleting `team_stores/{uid}`), blocked existing store owners (`ecosystems/{uid}`) from claiming another store's invitation in both `FirebasePairingRepository.claimPairingToken` and `database.rules.json`, and updated `disconnectPairedStore` to delegate directly to `signOutOwner`.
+  - Isolated `TransactionDao` outbox queries (`claimOutboxBatch`, `resetTransientBackoffForOnlineRetry`, `enqueueAllSyncableToOutbox`, `hasPendingOrRetryableOutboxWork`, `nextScheduledOutboxAttemptAt`) and `OutboxSyncManager` drains by `captured_by_uid = ?` so one account never claims, retries, or marks failed another account's or unattributed legacy rows.
+- **Redesigned Role Onboarding & Synchronized Loading States (`OnboardingScreen`, `SduiDomainWidgets`, `SduiPrimitiveWidgets`, `DefaultEcosystemCoordinator`):**
+  - Redesigned role onboarding with `illustration_store.xml` / `admin-web/public/onboarding-store.svg`, centered role selection without step bars or `"Primary"` / `"QR Pair"` / standalone options, `"Sign in"` selected by default, dynamic Admin/Team subtitles, validated clipboard paste via `PairingTokenCodec.parsePairingCode`, and submit-in-flight guards.
+  - Added `isSharedLoaded` and 12-second `isSharedLoadDelayed` tracking (`EcosystemSnapshot`, `waitingForSharedPayments`, `isLoadingTransactions`), rendering `—` / `"Loading payments"` / `"Sync delayed"` on Home and width-aware `drawBehind` `SduiShimmerRow` skeletons (`recent`, `date`, `transaction`) or `"Waiting for store payments"` until local and shared feeds reconcile.
+  - Guarded today-page backfill in `DefaultEcosystemCoordinator` behind a single `CoroutineStart.LAZY` `todayJob` (`requestTodayRemote`, cancelled cleanly on store switch/sign-out) while keeping live `RemoteFeedEvent.Added` alerts unblocked.
+- **SQLite-Only Bidirectional SMS/UPI Reconciliation (`TransactionDao`, `SmsEnrichmentCoordinator`, `TransactionParser`, `SmsMatcherRules`):**
+  - Removed the 64-entry / 5-minute in-memory `recentSmsEntries` cache (`findMatchingSmsInMemory`, `recordRecentSms`, `mergeNotificationWithSms`) and replaced split late-UTR / standalone-SMS merge paths with unified `findCounterpartsLocked` (`±180 s`, opposite source `SMS` vs non-`SMS`, matching `amount_minor` and `captured_by_uid`, never combining conflicting non-null UTRs).
+  - Alerts immediately on the first arriving source (UPI notification or bank SMS) and reconciles the second source 1-to-1 in SQLite (`Enriched`) without triggering a duplicate alert; same-slot notification updates (`notification_key`, `notification_when`, `amount_minor`) also refuse to merge differing non-null UTRs.
+  - Tightened `TransactionParser` (`UNCONFIRMED_CREDIT` rejection; UTR-less SMS accepted only for non-promotional `UPI` + `credited` messages with a non-generic sender), enforced `SmsMatcherRules.isAllowedSmsSender` unconditionally when `utr == null`, and removed substring / first-token-only matches in `SmsMatcherRules.areSendersCompatible`.
+
+### Tests & Documentation
+- Expanded Android unit tests to `112` tests across `17` suites (adding account-isolation, store-protection, live-backfill, immediate-alert/1-to-1 SMS reconciliation, onboarding UI, and skeleton loading tests), `admin-web` Vitest suite to `16` tests across `6` files (`developerName.test.ts`), and `rtdb.rules.test.mjs` assertions across `9` emulator suites.
+- Updated `README.md`, `CHANGELOG.md`, and `docs/` (`ARCHITECTURE.md`, `DATABASE.md`, `FIREBASE_SETUP.md`, `PAIRING.md`, `PERMISSIONS.md`, `QR_PAYMENTS.md`, `TESTING.md`) to match the Compose/SDUI UI, `v2.3.003`–`v2.3.008` releases, and current codebase.
+
+---
+
+## [v2.3.008] — 2026-12-29
+
+### Added
+- **Per-Store SQLite Isolation & Attribution (`DatabaseModule`, `PayHookDatabaseHelper`, `LegacyDatabaseMigrator`):**
+  - Isolated authenticated owner and paired store transactions/outbox entries into `p-<store key>.db` (first 16 bytes of SHA-256 of `ownerUid` in hex), keeping merchant profile and pre-isolation payments in `payhook.db`.
+  - Upgraded `DB_VERSION` to `12`, persisting `captured_by_uid` and `captured_by_email` in SQLite and RTDB payloads/rules while keeping device names (and omitting capturing emails) across UI and CSV/JSON exports.
+  - Added `team_stores/{uid}` lookup in RTDB and `FirebasePairingRepository.restoreTeamMembership` to restore active team memberships after reinstall, and preserved recorded `device_id` values during legacy migration.
+- **Email/Password-Only Auth & Multi-Device Owner Sync (`FirebaseAuthRepository`, `FirebaseDeviceRepository`, `database.rules.json`):**
+  - Required Email/Password authentication across all client paths and RTDB rules (`auth.token.firebase.sign_in_provider === 'password'`), disabling Anonymous auth and removing standalone onboarding.
+  - Synced owner payments across multiple devices signed into the same Admin email/password while keeping distinct per-device records (`registerOwnerDevice`).
+- **Paged Totals, Owner Exports & SDUI Publish Guards (`DefaultEcosystemCoordinator`, `FirebaseSduiRepository`, `admin-web`):**
+  - Automatically loaded remaining today pages (`loadTodayRemote`) for accurate daily totals without scrolling, and restricted shared+local deduplicated all-page exports to owners (non-owners export local history only).
+  - Enforced sequential `bundleVersion === data.bundleVersion + 1` writes in `app_config/sdui/published` and `sduiStore.ts` with stale-version rejection in `FirebaseSduiRepository`.
+
+### Tests
+- Expanded `rtdb.rules.test.mjs` to `9` security suites (adding anonymous rejection, multi-device same-email owner sync, and immutable team attribution across reinstall), Android unit tests to `98` across `17` suites, and `admin-web` tests to `15`.
+
+---
+
+## [v2.3.007] — 2026-12-27
+
+### Fixed
+- **Reactivity, Search & UI Fixes (`SettingsViewModel`, `ActivityViewModel`, `QrViewModel`, `SduiDomainWidgets`):**
+  - Made Settings toggles and System/Light/Dark appearance changes update immediately via `preferencesChangedFlow` and live preference reads.
+  - Decoupled synchronous `ActivityViewModel.searchQuery` input state from `250 ms` debounced list filtering.
+  - Fixed standalone/non-owner local transaction deletion, `MonogramAvatar` `Int.MIN_VALUE` and dark-mode cache bugs, `SecurePreferencesStore.getDeviceId` race, shared `projectListFromEvents` map (`FirebaseSharedTransactionRepository`), and `QrViewModel` cancellation sync state.
+  - Cleared Kotlin deprecation, Compose `ModifierParameter`, unused `strings.xml`, native debug-symbol (`libandroidx.graphics.path.so`), and Android Lint warnings (`app/lint.xml`; updated `zxingCore` to `3.6.0` and `activity` to `1.13.1`).
+
+### Tests
+- Added `FirebaseSharedTransactionRepositoryTest` and expanded `KeepAliveServiceTest`, `ActivityAndHomeUiTest`, `FeatureViewModelsTest`, and `SduiComposeUiTest` (`87` Android unit tests across `17` suites).
 
 ---
 
@@ -15,6 +73,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conv
 ### Added
 - **Infinite Scrolling Pagination (`DefaultEcosystemCoordinator`, `ActivityViewModel`, `SduiDomainWidgets`):** Kept initial query limits (`200` local SQLite, `100` Firebase RTDB) and added keyset pagination via `TransactionDao.getTransactionsPage` and `FirebaseSharedTransactionRepository.fetchOlderTransactions` (`orderByChild("createdAt").endBefore(beforeCreatedAt, beforeKey).limitToLast(limit + 1)`), preserving loaded older items across live `ChildEventListener` window evictions and triggering `loadMoreTransactions()` with a bottom loading indicator in `TransactionFeedComposite`.
 - **Instrumentation (`PipelineMetrics`):** Added lightweight, PII-free monotonic stage counters, rejection/failure rates, p50/p95/p99 latency percentiles, and `.info/serverTimeOffset` cross-device skew tracking.
+- **Release Helper Validation (`.github/scripts/firebase_rtdb.py`):** Added APK filename and 64-char SHA-256 checksum validation (`dist/` fallback) in `build_update_payload` with `test_firebase_rtdb.py` (`5` Python `unittest` tests).
 - **Tests:** Added `SimultaneousPaymentsAndOutboxTest` (`16` tests covering simultaneous/burst/outbox/crash/reconciliation/v11-migration scenarios) and `fetchOlderTransactions` / coordinator pagination unit tests, bringing `:app:testDebugUnitTest` to `79` passing tests across `15` suites alongside `6` Firebase Emulator RTDB rules tests in `firebase-tests/rtdb.rules.test.mjs`.
 
 ### Changed
@@ -35,6 +94,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) conv
 
 ### Documentation
 - Updated [README.md](README.md), `CHANGELOG.md`, and technical guides under [docs/](docs/ARCHITECTURE.md) (`ARCHITECTURE.md`, `DATABASE.md`, `FIREBASE_SETUP.md`, `PAIRING.md`, `PERMISSIONS.md`, `QR_PAYMENTS.md`, `TESTING.md`) to reflect `payhook.db` v11, `OutboxSyncManager`, incremental RTDB sync & keyset pagination, `live_alerts` removal, `PipelineMetrics`, and the `79`-test / `6`-rule-suite verification inventory.
+
+---
+
+## [v2.3.005] — 2026-12-24
+
+### Fixed
+- Fixed an Android ICU regex crash on startup inside `SduiTemplateResolver` when resolving template placeholders (`SduiSchemaAndEvaluatorTest`).
+
+---
+
+## [v2.3.004] — 2026-12-24
+
+### Added
+- **Jetpack Compose & Server-Driven UI (SDUI):** Replaced XML layouts and ViewBinding tab/modal controllers across `MainActivity`, `OnboardingActivity`, `PayHookAppShell`, `PayHookModals`, `BiometricLockHelper`, `OnboardingScreen`, `SduiRenderer`, `SduiDomainWidgets`, and `SduiPrimitiveWidgets`, backed by `FirebaseSduiRepository`, `SduiDiskCache`, `BundledSduiLoader`, and `assets/sdui/default_bundle.json`.
+- **Next.js SDUI Studio (`admin-web/`):** Added the web studio workbench for editing screens, theme tokens, navigation, and vector icons and publishing validated bundles to `app_config/sdui/*` (`app_config/developer_admins/{uid}` gated in `database.rules.json`), along with `admin-web` Vitest/typecheck/lint/build CI checks.
+
+---
+
+## [v2.3.003] — 2026-12-18
+
+### Fixed & Changed
+- **Foreground Service & Predictive Back:** Ensured `KeepAliveService` calls `startForeground` before stopping when listener access is disabled/paused, kept `KeepAliveService` running for `VIEWER` devices, started `DefaultEcosystemCoordinator` from `PayHookApplication`, `KeepAliveService`, and `BootReceiver`, and enabled `android:enableOnBackInvokedCallback="true"` in `AndroidManifest.xml`.
+- **Immediate Sync & Performance:** Added bounded `WAKE_LOCK` await windows in `PaymentCaptureCoordinator` / `SmsEnrichmentCoordinator` / `SmsReceiver`, expedited `FirebaseSyncWorker` backoff (`10 s` min), flushed pending syncs on `NetworkMonitor` reconnect, indexed `TransactionMerger` to `O(N + M)`, and warmed up Soundbox TTS.
 
 ---
 

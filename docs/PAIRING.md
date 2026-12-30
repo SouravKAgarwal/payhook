@@ -45,17 +45,19 @@ sequenceDiagram
 ### Flow Breakdown
 
 1. **Owner Creates Invitation (`FirebasePairingRepository.createPairingToken`):**
-   - Validates email/password Owner authentication and non-empty device name (`<= 40` chars).
+   - Validates email/password Owner authentication (`isOwnerAuthenticated()`, requiring `currentUserUid() == admin_uid`) and a non-empty device name (`<= 40` chars, rejecting `@`).
    - Generates a fresh `130`-bit token, hashes it (`tokenHash`), allocates `DEV-<12 hex chars>`, and writes `ecosystems/{ownerUid}/invitations/{tokenHash}`, `invitation_lookup/{tokenHash}`, and `ecosystems/{ownerUid}/devices/{deviceId}` (`status = "PENDING"`) in one multi-path `updateChildren`.
-2. **Joining Device Authenticates & Resolves Owner:**
-   - Triggered either from `OnboardingActivity` (*Team* setup) or `ConnectedDevicesController` bottom-sheet pairing drawer (`Join a store` tab via ML Kit Code Scanner or manual entry).
-   - Checks for an existing email session via `AuthRepository.ensureViewerSignedIn`. If the payload lacks `owner`, resolves `ownerUid` from `invitation_lookup/{tokenHash}` and verifies it has not expired.
+2. **Joining Device Authenticates, Checks Existing Store & Resolves Owner:**
+   - Triggered either from `OnboardingActivity` (*Team* setup via `AuthRepository.signIn(..., joiningTeam = true)`) or `Devices` tab (`PairingDrawerBottomSheet` in `PayHookModals.kt` via ML Kit Code Scanner or manual entry).
+   - Signing in with `joiningTeam = true` never creates an `ecosystems/{uid}` owner store or sets `admin_uid`. `OnboardingActivity` first calls `FirebasePairingRepository.restoreTeamMembership` to check `team_stores/{uid}` and cross-verify `members/{uid}` (`status = "ONLINE"`, valid `ownerUid`/`uid`/`role`) and `devices/{deviceId}` (not `REVOKED`), restoring active membership after reinstall without a new invitation.
+   - Conversely, signing in as Admin (`joiningTeam = false`) rejects accounts already linked under `team_stores/{uid}`, and `claimPairingToken` rejects accounts that already own devices under `ecosystems/{uid}/devices` (enforced client-side and in `database.rules.json`).
+   - When claiming an invitation, checks for an existing email session via `AuthRepository.ensureViewerSignedIn`. If the payload lacks `owner`, resolves `ownerUid` from `invitation_lookup/{tokenHash}` and verifies it has not expired.
 3. **Step A — Atomic Claim (`runTransaction`):**
    - Transitions `invitations/{tokenHash}` from `ACTIVE` to `CLAIMED`, setting `claimedBy = auth.uid` and `claimedAt = ServerValue.TIMESTAMP`.
    - `PairingInvitationRules.evaluateClaim` rejects self-claims (`ownerUid == claimerUid`), invalid roles, `REVOKED` invites, expired invites, or invites claimed by another UID.
    - If the invitation is already `CLAIMED` with `claimedBy == claimerUid` (`AlreadyClaimedByCaller`), Step A succeeds so the caller can safely resume Step B after a transient network interruption.
 4. **Step B — Member & Device Registration:**
-   - Writes `members/{auth.uid}` (`status = "ONLINE"`, `role`, `deviceId`, `invitationTokenHash`, `joinedAt`) and updates `devices/{deviceId}` (`status = "ONLINE"`, `authUid = auth.uid`, `model`, `lastSeenAt`).
+   - Writes `members/{auth.uid}` (`status = "ONLINE"`, `role`, `deviceId`, `invitationTokenHash`, `joinedAt`), updates `devices/{deviceId}` (`status = "ONLINE"`, `authUid = auth.uid`, `model`, `lastSeenAt`), and links `team_stores/{auth.uid} = ownerUid`.
    - RTDB security rules verify that every attribute matches the `CLAIMED` invitation before committing, then `SecurePreferencesRepository` persists `deviceId`, `deviceName`, `pairedDeviceRole`, `pairedOwnerUid`, and `sharedFeedPublishEnabled = (role == "RELAY")`.
 
 ---
@@ -63,9 +65,9 @@ sequenceDiagram
 ## Role Management, Revocation & Security Trade-Offs
 
 ### Owner Management & Immediate Revocation
-- Owners can rename devices (`FirebaseDeviceRepository.renameDevice`), toggle roles between `RELAY` and `VIEWER` (`updateDeviceRole`), or revoke devices (`revokeDevice`) from the **Devices** tab.
-- `revokeDevice` atomically sets `devices/{deviceId}/status = "REVOKED"`, `members/{authUid}/status = "REVOKED"`, `invitations/{tokenHash}/status = "REVOKED"`, and deletes `invitation_lookup/{tokenHash}`.
-- On active clients, `DefaultEcosystemCoordinator` detects `REVOKED` status (or device removal) via RTDB listeners, executes `onDeviceRevoked()`, clears local pairing preferences, stops remote feeds, and keeps historical local SQLite records intact. Simultaneously, RTDB rules reject all further remote reads/writes from the revoked `auth.uid` / `deviceId`.
+- Owners can rename devices (`FirebaseDeviceRepository.renameDevice`, rejecting `@`), toggle roles between `RELAY` and `VIEWER` (`updateDeviceRole`), or revoke devices (`revokeDevice`) from the **Devices** tab.
+- `revokeDevice` atomically sets `devices/{deviceId}/status = "REVOKED"`, `members/{authUid}/status = "REVOKED"`, and `invitations/{tokenHash}/status = "REVOKED"`, and deletes `invitation_lookup/{tokenHash}`.
+- On active clients, `DefaultEcosystemCoordinator` detects `REVOKED` status (or device removal) via RTDB listeners, executes `onDeviceRevoked()`, calls `disconnectPairedStore()` (which delegates to `signOutOwner()`, clearing `admin_uid` and local pairing preferences while signing out), stops remote feeds, and keeps historical local SQLite records intact. Simultaneously, RTDB rules reject all further remote reads/writes from the revoked `auth.uid` / `deviceId`.
 
 ### Serverless Trade-Off
 Because PayHook avoids Cloud Functions, RTDB cannot execute Step A (`invitations`) and Step B (`members` + `devices`) inside one server-side atomic function. If connectivity drops strictly between Step A and Step B, no other client can hijack the invitation (since `claimedBy === auth.uid`), and retrying the same code/QR from that device completes Step B idempotently.

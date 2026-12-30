@@ -1,6 +1,6 @@
 # UPI QR Collection Module
 
-PayHook's **Collect** tab (`tab_collect.xml`, also accessible from any screen via the top header **Open My UPI QR** icon button) lets store Owners configure, import, customize, display, and share a UPI payment QR code—while automatically synchronizing the **amount-free merchant QR** to all paired team devices.
+PayHook's **Collect** tab (`nav_collect` / `tab_collect`, also accessible from any screen via the `SduiTopHeader` **Open My UPI QR** icon button) lets store Owners configure, import, customize, display, and share a UPI payment QR code—while automatically synchronizing the **amount-free merchant QR** to all paired team devices.
 
 ---
 
@@ -12,9 +12,9 @@ PayHook's **Collect** tab (`tab_collect.xml`, also accessible from any screen vi
 | **UPI URI Engine** | [UpiUriBuilder.kt](../app/src/main/java/com/codily/payhook/domain/qr/UpiUriBuilder.kt) | Parses `upi://pay?...` links, sanitizes invisible characters, validates VPA/payee/note/amount via `BigDecimal`, and constructs NPCI-compliant URIs |
 | **Image QR Decoder** | [UpiQrImageDecoder.kt](../app/src/main/java/com/codily/payhook/data/qr/UpiQrImageDecoder.kt) | Decodes gallery images/posters (scaled to `<= 1280 px`) across `HybridBinarizer`, `GlobalHistogramBinarizer`, inverted dark-mode luminance, and a 72% center crop |
 | **QR Bitmap Renderer** | [ZxingQrGenerator.kt](../app/src/main/java/com/codily/payhook/data/qr/ZxingQrGenerator.kt) | Renders `720×720` black-on-white ZXing QR bitmaps (`ErrorCorrectionLevel.M`, quiet-zone `margin = 4`) off the main thread |
-| **Local & Shared Stores** | `MerchantProfileRepository`, `FirebaseSharedQrRepository` | Persists `merchant_profile` in `payhook.db` (v10) and syncs amount-free `shared_qr` payloads to `ecosystems/{ownerUid}/shared_qr` |
+| **Local & Shared Stores** | `MerchantProfileRepository`, `FirebaseSharedQrRepository` | Persists `merchant_profile` in `payhook.db` (`DB_VERSION = 12`) and syncs amount-free `shared_qr` payloads to `ecosystems/{ownerUid}/shared_qr` |
 | **Share Card Exporter** | [QrShareManager.kt](../app/src/main/java/com/codily/payhook/core/sharing/QrShareManager.kt) | Composites a `960×1220` PNG card (`payeeName`, `upiId`, optional `₹amount` badge, QR bitmap) into `cacheDir/qr_shares/` for Android Sharesheet via `FileProvider` |
-| **UI & State** | `QrViewModel`, `QrScreenController`, `QrUiState` | Drives setup/edit modal (`dialog_merchant_profile.xml`), Set Amount modal (`dialog_set_amount.xml`), fullscreen QR viewer (`dialog_qr_preview.xml`), bitmap caching, and role-based read-only team state |
+| **UI & State** | `QrViewModel`, `QrUiState`, `SduiDomainWidgets`, `PayHookModals` | Drives setup/edit modal (`MerchantProfileDialog`), Set Amount modal (`SetAmountDialog`), fullscreen QR viewer (`FullscreenQrDialog`), bitmap caching, and role-based read-only team state |
 
 ---
 
@@ -47,11 +47,11 @@ PayHook's **Collect** tab (`tab_collect.xml`, also accessible from any screen vi
 ## Collect Workflows & Multi-Device Sync
 
 1. **Merchant Setup & Import (Owner / Standalone):**
-   - Users enter business UPI details manually via `dialog_merchant_profile.xml`, scan a live QR with ML Kit (`Scan QR`), or pick a screenshot/poster with `PickVisualMedia` (`Upload QR`).
+   - Users enter business UPI details manually via `MerchantProfileDialog`, scan a live QR with ML Kit (`Scan QR`), or pick a screenshot/poster with `PickVisualMedia` (`Upload QR`).
    - `QrViewModel` caches the most recent generated `Bitmap` for identical URIs (`cachedQrUri` / `cachedQrBitmap`) and debounces Owner `shared_qr` RTDB publication by `300 ms`.
 2. **Amount Customization, Fullscreen Preview & Sharing:**
-   - **Set Amount (`dialog_set_amount.xml`):** Supports custom amounts, quick presets (`₹100`, `₹200`, `₹500`, `₹1,000`), and **Clear** to revert to open amount.
-   - **Fullscreen Preview (`dialog_qr_preview.xml`):** Tapping the QR bitmap expands it into a high-contrast fullscreen dialog for customer scanning.
+   - **Set Amount (`SetAmountDialog`):** Supports custom amounts, quick presets (`₹100`, `₹200`, `₹500`, `₹1,000`), and **Clear** to revert to open amount.
+   - **Fullscreen Preview (`FullscreenQrDialog`):** Tapping the QR bitmap expands it into a high-contrast fullscreen dialog for customer scanning.
    - **Share QR (`QrShareManager.buildShareIntent`):** Writes a PNG share card to `cacheDir/qr_shares/` (pruning files `> 1 hour` old) and launches `Intent.ACTION_SEND` via `FileProvider` with formatted payment text (`Pay ₹500.00 to ...` or `Pay ...`). The `₹amount` pill renders **only** when a fixed amount is set.
 3. **Owner-to-Team Synchronization (`FirebaseSharedQrRepository`):**
    - Whenever an authenticated Owner saves/updates a merchant profile, `QrViewModel` publishes an **amount-free** `SharedQrRecord` to `ecosystems/{ownerUid}/shared_qr` using an RTDB `runTransaction` guarded by `hasSameQrContent` (preventing redundant writes).

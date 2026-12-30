@@ -108,7 +108,7 @@ PayHook separates **capture/enrichment**, **transaction backup display**, and **
 | `transactions.sync_status` | `SYNC_FAILED` | Outbox write failed transiently or permanently (`last_error_category` tracked on `sync_outbox`) | `Sync failed` |
 | `sync_outbox.sync_status` | `PENDING` / `IN_FLIGHT` / `SYNCED` / `FAILED_TRANSIENT` / `FAILED_PERMANENT` | Governs atomic worker leases (`DEFAULT_OUTBOX_LEASE_MS = 30_000 ms`), exponential backoff with jitter, crash recovery, permanent error isolation (`PERMISSION_DENIED` / `VALIDATION` / exhausted non-network retries), and `payload_version` fencing | — |
 
-`TransactionDao.getStatsForToday` aggregates `amount_minor` (integer paise) in SQL for records whose `capture_status` is `CAPTURED` or `ENRICHED`. In the UI layer, `HomeTabController` and `ActivityViewModel` sum `amountMinor` while excluding `CAPTURE_UNMATCHED`, and `TransactionListGrouper` computes per-day section header totals (`tx.amount ?: 0.0`) excluding `CAPTURE_UNMATCHED`.
+`TransactionDao.getStatsForToday` aggregates `amount_minor` (integer paise) in SQL for records whose `capture_status` is `CAPTURED` or `ENRICHED`. In the UI layer, `PayHookAppShell`, `HomeViewModel`, and `ActivityViewModel` sum `amountMinor` while excluding `CAPTURE_UNMATCHED`, and `TransactionListGrouper` computes per-day section header totals (`tx.amount ?: 0.0`) excluding `CAPTURE_UNMATCHED`.
 
 ---
 
@@ -119,21 +119,24 @@ PayHook separates **capture/enrichment**, **transaction backup display**, and **
 1. **Exact OS / Source Event Deduplication (`idx_transactions_source_event_key`):**
    - If `source_event_key` matches an existing row, returns `EnqueueResult.Deduplicated` immediately.
 2. **In-Place Notification Slot Update (`idx_transactions_notif_slot`):**
-   - Matches `(notification_key, notification_when, amount_minor)` so notification updates adding a UTR enrich in-place (`EnqueueResult.Enriched`), while slot reuse for a new payment (different `notification_when` or amount) creates a distinct transaction.
+   - Matches `(notification_key, notification_when, amount_minor)` unless both existing and incoming have differing non-null UTRs, so notification updates adding a UTR enrich in-place (`EnqueueResult.Enriched`), while slot reuse for a new payment (different `notification_when`, amount, or UTR) creates a distinct transaction.
 3. **Exact Reference / UTR Match (`findByUtrOrRefLocked`):**
-   - Checks `utr` and `upi_reference` (`COLLATE NOCASE`, guarded for amount compatibility). Enriches metadata in-place without changing `id` or `transaction_timestamp`, bumping `payload_version` and re-enqueueing `sync_outbox` if remote fields changed. Payments with **distinct UTRs** never merge.
-4. **Late UTR Enrichment (`DEFAULT_LATE_MERGE_WINDOW_MS = 180_000 ms`):**
-   - When a UTR-bearing event (e.g., delayed bank SMS) has no exact UTR match, searches `±180 s` for UTR-less non-`IGNORED` records matching `amount_minor` and sender compatibility:
-     - `1` candidate in `CAPTURED` (or `1` strict non-generic sender candidate in `UNMATCHED`) → enriches in-place (`Enriched`, promoting `UNMATCHED` when unambiguous).
-     - `0` candidates → inserts new `CAPTURED` record and outbox entry (`Inserted`).
-     - `> 1` ambiguous candidates → inserts separately as `UNMATCHED` (`UnmatchedInserted`) rather than dropping or falsely merging.
-5. **New Payment Preservation (Zero Similarity Drops):**
-   - Identical amounts, senders, templates, or millisecond timestamps without matching `source_event_key`, notification slot/when, or UTR are **always preserved** as independent transactions with distinct UUIDs and `sync_outbox` entries.
-   - When a UTR-less UPI notification is committed first, `TransactionDao.applyAsyncEnrichment` later enriches it asynchronously by stable `record.id`, increments `payload_version`, and schedules a quiet update publish (`include_live_alert` suppressed).
+   - Checks `utr` and `upi_reference` (`COLLATE NOCASE`, guarded for amount compatibility). Enriches metadata in-place without changing `id` or `transaction_timestamp`, bumping `payload_version` and re-enqueueing `sync_outbox` if remote fields changed (or when a UPI app notification upgrades an existing `SMS` row). Payments with **distinct UTRs** never merge.
+4. **Bidirectional Opposite-Source Reconciliation (`findCounterpartsLocked`, `±180_000 ms`):**
+   - Searches `±DEFAULT_LATE_MERGE_WINDOW_MS` (`±180 s`) for `CAPTURE_CAPTURED` counterparts from the **opposite source** (`SMS` vs non-`SMS`) sharing `amount_minor` and `captured_by_uid`, never combining conflicting non-null UTRs, requiring exact sender equality when neither side carries a UTR, and validating `SmsMatcherRules.areSendersCompatible` (strict token-set containment / exact normalized match — distinct full names like `"Kiran Patel"` vs `"Kiran Shah"` stay separate):
+     - Single resolved match (unique named match or unique counterpart when one side has a sender) → enriches in-place (`EnqueueResult.Enriched`, marking `CAPTURE_ENRICHED` so that counterpart is consumed and cannot pair with a subsequent payment).
+     - Ambiguous candidates (`> 1` unresolved) → inserts separately as `CAPTURE_UNMATCHED` (`EnqueueResult.UnmatchedInserted`, not queued to `sync_outbox`).
+     - Zero candidates → inserts a new `CAPTURE_CAPTURED` record and outbox entry (`EnqueueResult.Inserted`).
+5. **New Payment Preservation & Async Inbox Enrichment (`applyAsyncEnrichment`):**
+   - Identical amounts, senders, templates, or millisecond timestamps without matching `source_event_key`, notification slot/when, UTR, or an unconsumed opposite-source counterpart are **always preserved** as independent transactions with distinct IDs and `sync_outbox` entries.
+   - When a UTR-less UPI notification is committed first, `TransactionDao.applyAsyncEnrichment` can later enrich it asynchronously by stable `record.id`, setting `CAPTURE_ENRICHED` (preserving `CAPTURE_UNMATCHED` if unmatched), incrementing `payload_version`, and upserting `sync_outbox` without triggering a second local alert.
+
+### Account-Isolated Outbox Work
+`TransactionDao` scopes `claimOutboxBatch`, `resetTransientBackoffForOnlineRetry`, `enqueueAllSyncableToOutbox`, `hasPendingOrRetryableOutboxWork`, and `nextScheduledOutboxAttemptAt` by `captured_by_uid = ?` (`ACCOUNT_OUTBOX`). Each signed-in account only claims, retries, or schedules uploads for rows it captured; rows captured by another account or unattributed legacy rows (`captured_by_uid IS NULL`) are left untouched.
 
 ---
 
-## Retention & Schema Migrations (`v5`–`v10` → `v11`)
+## Retention & Schema Migrations (`v5`–`v11` → `v12`)
 
 ### Automated Retention Pruning
 `TransactionDao.pruneOldTransactions(retentionDays = TransactionRetentionPolicy.DEFAULT_DAYS)` deletes completed records and their orphaned outbox entries older than **30 days** (`TransactionRetentionPolicy.DEFAULT_DAYS = 30`) matching:
@@ -144,9 +147,11 @@ PayHook separates **capture/enrichment**, **transaction backup display**, and **
 ```
 Unsynced (`SYNC_PENDING`, `SYNC_FAILED`) and `UNMATCHED` rows are never pruned. Pruning runs on `DefaultEcosystemCoordinator` startup and every `12 hours` inside `KeepAliveService`.
 
-### Safe Upgrade from `v8`–`v10` and Legacy `paytm_webhook_queue.db`
-- **In-place `v8`–`v10` → `v11` upgrade (`PayHookDatabaseHelper.onUpgrade` → `LegacyDatabaseMigrator.migrateSchemaToCurrent`):**
-  - Ensures `transactions` columns/indexes and rebuilds `sync_outbox` without legacy `include_live_alert`.
+### Safe Upgrade from `v8`–`v11` and Legacy `paytm_webhook_queue.db`
+- **In-place `v11 → v12` upgrade (`PayHookDatabaseHelper.onUpgrade`):**
+  - Calls `ensureTransactionsColumns` to append `captured_by_uid` and `captured_by_email` without rewriting existing rows.
+- **In-place `v8`–`v10` → `v12` upgrade (`PayHookDatabaseHelper.onUpgrade` → `LegacyDatabaseMigrator.migrateSchemaToCurrent`):**
+  - Ensures `transactions` columns/indexes (including `captured_by_uid` and `captured_by_email`) and rebuilds `sync_outbox` without legacy `include_live_alert`.
   - Normalizes legacy transaction `id` values to `tx_<16hex>` (`sha256(oldKey)[:16]`), preserves recorded device IDs and normalizes `firebase_key` (`tx_<timestamp>_<deviceId>_<id>`), converts legacy `SENT` status to `SYNCED`, and keeps `sync_outbox` (`event_id`, `transaction_id`, `firebase_key`) aligned.
   - Executes `backfillPendingOutboxRows` to enqueue existing `SYNC_PENDING` / `SYNC_FAILED` syncable transactions into `sync_outbox`.
 - **Legacy `paytm_webhook_queue.db` (v5–v7) migration:**
