@@ -16,6 +16,25 @@ describe("SDUI Schema & Runtime Logic", () => {
     expect(Object.keys(DEFAULT_BUNDLE.icons).length).toBeGreaterThanOrEqual(40);
   });
 
+  it("round-trips the editable payment layers and navigation through the publish schema", () => {
+    const parsed = SduiBundleSchema.parse(JSON.parse(JSON.stringify(DEFAULT_BUNDLE)));
+    const welcome = parsed.screens.onboarding_role.root;
+    if (welcome.type !== "column") throw new Error("Missing welcome layers");
+    expect(welcome.children.map((node) => "choice" in node ? node.choice : node.type)).toEqual(["card", "admin", "team"]);
+    expect(parsed.navigation.topBar.homeOnly).toBe(true);
+    expect(parsed.navigation.bottomNav.tabs.filter((tab) => tab.raised).map((tab) => tab.id)).toEqual(["nav_collect"]);
+    for (const [screen, parts] of Object.entries({
+      tab_activity: ["header", "list"],
+      tab_collect: ["header", "qr", "actions"],
+      tab_devices: ["header", "current", "team", "store"],
+    })) {
+      const root = parsed.screens[screen].root;
+      if (root.type !== "column") throw new Error(screen);
+      expect(root.children.map((child) => "part" in child && child.part)).toEqual(parts);
+      expect(new Set(root.children.map((child) => child.id)).size).toBe(parts.length);
+    }
+  });
+
   it("rejects unsafe open_url actions", () => {
     expect(SduiActionSchema.safeParse({ type: "open_url", url: "javascript:alert(1)" }).success).toBe(false);
     expect(SduiActionSchema.safeParse({ type: "open_url", url: "http://example.com" }).success).toBe(false);

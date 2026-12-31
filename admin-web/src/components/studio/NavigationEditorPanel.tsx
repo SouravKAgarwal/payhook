@@ -67,6 +67,11 @@ export function NavigationEditorPanel() {
           </div>
         </div>
 
+        <StudioSwitch
+          label="Show brand header on Home only"
+          checked={topBar.homeOnly === true}
+          onChange={(homeOnly) => updateNavigation((nav) => ({ ...nav, topBar: { ...nav.topBar, homeOnly } }))}
+        />
         <div className="grid grid-cols-3 gap-1.5">
           <StudioSwitch
             label="Logo"
@@ -312,6 +317,11 @@ export function NavigationEditorPanel() {
                   </button>
                 );
               })}
+              <StudioSwitch
+                label="Raised"
+                checked={tab.raised === true}
+                onChange={(raised) => updateTabAt(idx, (t) => ({ ...t, raised }))}
+              />
               <button
                 type="button"
                 onClick={() => updateTabAt(idx, (t) => ({ ...t, showBadgeDot: !t.showBadgeDot }))}

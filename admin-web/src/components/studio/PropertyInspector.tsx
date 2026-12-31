@@ -514,7 +514,7 @@ function NodeSpecificInspector({
           <ColorRefPicker label="Value Color" value={node.valueColor} palette={palette} onChange={(valueColor) => patchNode({ valueColor })} />
           <IconRefEditor label="Leading Icon" value={node.leadingIcon} iconsMap={iconsMap} palette={palette} mode={mode} onChange={(leadingIcon) => patchNode({ leadingIcon })} />
           <IconRefEditor label="Trailing Icon" value={node.trailingIcon} iconsMap={iconsMap} palette={palette} mode={mode} onChange={(trailingIcon) => patchNode({ trailingIcon })} />
-          <ActionEditor label="Trailing Click Action" value={node.onTrailingClick} allowNull onChange={(onTrailingClick) => patchNode({ onTrailingClick })} />
+          <ActionEditor label={node.trailingIcon ? "Trailing Click Action" : "Value Tap Action"} value={node.onTrailingClick} allowNull onChange={(onTrailingClick) => patchNode({ onTrailingClick })} />
         </div>
       );
 
@@ -827,6 +827,13 @@ function NodeSpecificInspector({
     case "transaction_feed_composite":
       return (
         <div className="space-y-2.5">
+          <StudioSection title="Layer content" defaultOpen>
+            <StudioSelect
+              value={node.part ?? "all"}
+              options={["all", "header", "list"].map((value) => ({ value, label: value.toUpperCase() }))}
+              onChange={(part) => patchNode({ part: part as typeof node.part })}
+            />
+          </StudioSection>
           <StudioSection title="Feed Configuration" defaultOpen>
             <TextField label="Header Title" value={node.title ?? ""} onChange={(title) => patchNode({ title })} />
             <TextField label="Search Placeholder" value={node.searchPlaceholder ?? ""} onChange={(searchPlaceholder) => patchNode({ searchPlaceholder })} />
@@ -847,6 +854,13 @@ function NodeSpecificInspector({
     case "qr_collector_composite":
       return (
         <div className="space-y-2.5">
+          <StudioSection title="Layer content" defaultOpen>
+            <StudioSelect
+              value={node.part ?? "all"}
+              options={["all", "header", "qr", "actions"].map((value) => ({ value, label: value.toUpperCase() }))}
+              onChange={(part) => patchNode({ part: part as typeof node.part })}
+            />
+          </StudioSection>
           <StudioSection title="QR Collector Labels" defaultOpen>
             <TextField label="Header Title" value={node.headerTitle ?? ""} onChange={(headerTitle) => patchNode({ headerTitle })} />
             <BindingTextArea label="Header Subtitle" value={node.headerSubtitle ?? ""} bundleStrings={bundleStrings} simulator={simulator} onChange={(headerSubtitle) => patchNode({ headerSubtitle })} />
@@ -866,8 +880,20 @@ function NodeSpecificInspector({
     case "devices_composite":
       return (
         <div className="space-y-2.5">
+          <StudioSection title="Layer content" defaultOpen>
+            <StudioSelect
+              value={node.part ?? "all"}
+              options={["all", "header", "current", "team", "store"].map((value) => ({ value, label: value.toUpperCase() }))}
+              onChange={(part) => patchNode({ part: part as typeof node.part })}
+            />
+          </StudioSection>
           <StudioSection title="Devices & Store Labels" defaultOpen>
             <TextField label="Header Title" value={node.headerTitle ?? ""} onChange={(headerTitle) => patchNode({ headerTitle })} />
+            <TextField label="Manage store" value={node.manageStoreLabel ?? ""} onChange={(manageStoreLabel) => patchNode({ manageStoreLabel })} />
+            <TextField label="Manage connection" value={node.manageConnectionLabel ?? ""} onChange={(manageConnectionLabel) => patchNode({ manageConnectionLabel })} />
+            <TextField label="Sharing title" value={node.autoPublishLabel ?? ""} onChange={(autoPublishLabel) => patchNode({ autoPublishLabel })} />
+            <TextField label="Sharing description" value={node.autoPublishDesc ?? ""} onChange={(autoPublishDesc) => patchNode({ autoPublishDesc })} />
+            <TextField label="Disconnect label" value={node.disconnectStoreLabel ?? ""} onChange={(disconnectStoreLabel) => patchNode({ disconnectStoreLabel })} />
             <TextField label="Pair Button" value={node.pairButtonLabel ?? ""} onChange={(pairButtonLabel) => patchNode({ pairButtonLabel })} />
             <TextField label="Authorized Devices Title" value={node.authorizedDevicesTitle ?? ""} onChange={(authorizedDevicesTitle) => patchNode({ authorizedDevicesTitle })} />
             <BindingTextArea label="Empty Devices Text" value={node.emptyDevicesText ?? ""} bundleStrings={bundleStrings} simulator={simulator} onChange={(emptyDevicesText) => patchNode({ emptyDevicesText })} />
@@ -939,6 +965,13 @@ function NodeSpecificInspector({
           </StudioSection>
           {node.stepType === "role" && (
             <>
+              <StudioSelect
+                value={node.choice ?? "both"}
+                options={[{ value: "both", label: "Both roles" }, { value: "admin", label: "Admin only" }, { value: "team", label: "Team only" }]}
+                onChange={(choice) => patchNode({ choice: choice === "both" ? undefined : choice as "admin" | "team" })}
+              />
+              <TextField label="Admin description" value={node.adminCardDesc ?? ""} onChange={(adminCardDesc) => patchNode({ adminCardDesc })} />
+              <TextField label="Team description" value={node.teamCardDesc ?? ""} onChange={(teamCardDesc) => patchNode({ teamCardDesc })} />
               <TextField label="Admin Card Title" value={node.adminCardTitle ?? ""} onChange={(adminCardTitle) => patchNode({ adminCardTitle })} />
               <TextField label="Team Card Title" value={node.teamCardTitle ?? ""} onChange={(teamCardTitle) => patchNode({ teamCardTitle })} />
               <IconRefEditor label="Admin Card Icon" value={node.adminCardIcon} iconsMap={iconsMap} palette={palette} mode={mode} onChange={(adminCardIcon) => patchNode({ adminCardIcon })} />

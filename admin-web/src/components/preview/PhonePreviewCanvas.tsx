@@ -109,8 +109,11 @@ export function PhonePreviewCanvas() {
         pushToast("Returned to Home tab", "info");
         break;
       case "toggle_pref":
-        toggleSimulatorFlag(`settings.${action.prefKey}`);
-        pushToast(`Toggled settings.${action.prefKey}`, "info");
+        toggleSimulatorFlag(action.prefKey.startsWith("settings.") ? action.prefKey : `settings.${action.prefKey}`);
+        pushToast(`Toggled ${action.prefKey}`, "info");
+        break;
+      case "copy_text":
+        if (simulator.strings[action.bindingKey]) pushToast(action.toastMessage ?? "Copied", "info");
         break;
       case "set_theme_mode":
         setSimulatorString("settings.themeMode", action.mode);
@@ -175,7 +178,7 @@ export function PhonePreviewCanvas() {
                 </div>
 
                 {/* SDUI TopBar (only for main tabs, matching SduiTopHeader) */}
-                {isMainTab && topBar.visible !== false && (
+                {isMainTab && topBar.visible !== false && (!topBar.homeOnly || selectedScreenId === "tab_home") && (
                   <div
                     className={`shrink-0 ${canvasInteractionMode === "select" ? "cursor-pointer" : ""}`}
                     onClick={() => {
@@ -396,9 +399,12 @@ export function PhonePreviewCanvas() {
                             <div
                               className="flex h-[30px] items-center justify-center transition"
                               style={{
-                                width: isActive && bottomNav.indicatorStyle === "pill" ? "52px" : "36px",
-                                borderRadius: bottomNav.indicatorStyle === "pill" ? "999px" : "0px",
-                                backgroundColor: isActive && bottomNav.indicatorStyle === "pill" ? indCol : "transparent",
+                                height: tab.raised ? 52 : 30,
+                                marginTop: tab.raised ? -22 : 0,
+                                boxShadow: tab.raised ? "0 5px 12px #002b3333" : undefined,
+                                width: tab.raised ? 52 : isActive && bottomNav.indicatorStyle === "pill" ? "52px" : "36px",
+                                borderRadius: tab.raised || bottomNav.indicatorStyle === "pill" ? "999px" : "0px",
+                                backgroundColor: tab.raised ? palette.primary : isActive && bottomNav.indicatorStyle === "pill" ? indCol : "transparent",
                                 borderBottom:
                                   isActive && bottomNav.indicatorStyle === "underline"
                                     ? `2px solid ${activeCol}`
@@ -410,7 +416,7 @@ export function PhonePreviewCanvas() {
                                 iconsMap={bundle.icons}
                                 palette={palette}
                                 mode={previewThemeMode}
-                                fallbackTintHex={tint}
+                                fallbackTintHex={tab.raised ? palette.onPrimary : tint}
                               />
                             </div>
                             {tab.showBadgeDot && (

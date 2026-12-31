@@ -14,6 +14,22 @@ describe("useStudioStore mutations, wrap/unwrap, ancestors, and undo/redo", () =
     useStudioStore.getState().selectScreen("tab_home");
   });
 
+  it("changes the Collect header and moves its actions independently of the QR", () => {
+    const store = useStudioStore.getState;
+    store().selectScreen("tab_collect");
+    store().updateNode("collect_header", (node) => ({ ...node, headerTitle: "Receive payment" }));
+    store().moveNode("collect_actions", "up");
+    const root = store().bundle.screens.tab_collect.root;
+    if (!isContainerNode(root)) throw new Error("Expected Collect layers");
+    expect(root.children.map((node) => node.id)).toEqual(["collect_header", "collect_actions", "collect_qr"]);
+    expect(root.children[0]).toMatchObject({ headerTitle: "Receive payment", part: "header" });
+    expect(root.children[2]).toMatchObject({ part: "qr" });
+    store().undo();
+    expect(store().bundle.screens.tab_collect.root).toMatchObject({
+      children: [{ id: "collect_header" }, { id: "collect_qr" }, { id: "collect_actions" }],
+    });
+  });
+
   it("adds, duplicates, moves, deletes nodes and supports undo/redo", () => {
     const rootId = useStudioStore.getState().bundle.screens["tab_home"].root.id;
     const customText = createDefaultNode("text", "test1");

@@ -145,6 +145,7 @@ export function SduiPreviewRenderer({
   inheritedContentColor?: string;
   isRoot?: boolean;
 }) {
+  const [expanded, setExpanded] = React.useState<boolean | null>(null);
   if (!isNodeVisible(node.roleVisibility, node.visibleIf, simulator)) {
     return null;
   }
@@ -190,6 +191,8 @@ export function SduiPreviewRenderer({
         return node.onAction ?? node.onClick ?? null;
       case "empty_state":
         return node.onAction ?? null;
+      case "key_value_row":
+        return node.onTrailingClick ?? null;
       case "qr_image":
         return node.onClick ?? null;
       case "button":
@@ -198,7 +201,7 @@ export function SduiPreviewRenderer({
       case "clickable_row":
         return node.onClick;
       case "switch_row":
-        return { type: "toggle_pref", prefKey: node.prefKey };
+        return { type: "toggle_pref", prefKey: node.checkedBinding };
       default:
         return null;
     }
@@ -346,7 +349,10 @@ export function SduiPreviewRenderer({
       break;
     }
 
-    case "collapsible_section":
+    case "collapsible_section": {
+      const open = interactionMode === "interact"
+        ? expanded ?? node.initiallyExpanded !== false
+        : node.initiallyExpanded !== false || isSelected || node.children.some((child) => child.id === selectedNodeId);
       inner = (
         <div
           className="w-full overflow-hidden"
@@ -358,7 +364,12 @@ export function SduiPreviewRenderer({
             ...innerStyle,
           }}
         >
-          <div className="flex items-center justify-between">
+          <button
+            type="button"
+            className="flex min-h-12 w-full items-center justify-between"
+            aria-expanded={open}
+            onClick={() => { if (interactionMode === "interact") setExpanded(!open); }}
+          >
             <span style={{ ...typeStyle("titleMd"), color: palette.onSurface }}>{t(node.title)}</span>
             <SduiIconPreview
               iconRef={node.expandIcon ?? { iconId: "ic_chevron_right", sizeDp: 18 }}
@@ -367,13 +378,14 @@ export function SduiPreviewRenderer({
               mode={mode}
               fallbackTintHex={palette.onSurfaceVariant}
             />
-          </div>
-          {node.initiallyExpanded !== false && (
+          </button>
+          {open && (
             <div className="mt-2.5 space-y-2">{node.children.map((c) => renderChild(c))}</div>
           )}
         </div>
       );
       break;
+    }
 
     case "spacer":
       inner = <div style={{ height: `${node.sizeDp ?? 12}px`, width: `${node.sizeDp ?? 12}px` }} />;
@@ -499,7 +511,7 @@ export function SduiPreviewRenderer({
           </span>
           <span
             className="min-w-0 flex-1 text-right"
-            style={{ ...typeStyle(node.valueToken || "labelLg"), color: resolveColorRefHex(node.valueColor, palette, mode) ?? palette.onSurface }}
+            style={{ textDecoration: node.onTrailingClick && !node.trailingIcon && resolvedValue !== "—" ? "underline" : undefined, ...typeStyle(node.valueToken || "labelLg"), color: resolveColorRefHex(node.valueColor, palette, mode) ?? palette.onSurface }}
           >
             {resolvedValue}
           </span>

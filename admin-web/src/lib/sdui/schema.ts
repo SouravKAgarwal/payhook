@@ -768,6 +768,7 @@ export type SduiNode =
     })
   | (SduiNodeBase & {
       type: "transaction_feed_composite";
+      part?: "all" | "header" | "list";
       title?: string;
       searchPlaceholder?: string;
       searchIcon?: SduiIconRef | null;
@@ -788,6 +789,7 @@ export type SduiNode =
     })
   | (SduiNodeBase & {
       type: "qr_collector_composite";
+      part?: "all" | "header" | "qr" | "actions";
       headerTitle?: string;
       headerSubtitle?: string;
       editButtonLabel?: string;
@@ -810,6 +812,7 @@ export type SduiNode =
     })
   | (SduiNodeBase & {
       type: "devices_composite";
+      part?: "all" | "header" | "current" | "team" | "store";
       headerTitle?: string;
       pairButtonLabel?: string;
       pairIcon?: SduiIconRef | null;
@@ -818,6 +821,8 @@ export type SduiNode =
       emptyDevicesText?: string;
       ownerSignedOutTitle?: string;
       ownerSignedOutDesc?: string;
+      manageStoreLabel?: string;
+      manageConnectionLabel?: string;
       ownerActionConnectLabel?: string;
       ownerActionSignOutLabel?: string;
       disconnectStoreLabel?: string;
@@ -857,6 +862,7 @@ export type SduiNode =
     })
   | (SduiNodeBase & {
       type: "onboarding_step_composite";
+      choice?: "admin" | "team";
       stepType: string;
       title: string;
       subtitle: string;
@@ -1064,6 +1070,7 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
     z.object({
       ...nodeBaseFields,
       type: z.literal("transaction_feed_composite"),
+      part: z.enum(["all", "header", "list"]).optional(),
       title: z.string().optional().default("Activity"),
       searchPlaceholder: z.string().optional().default("Search name, UTR, amount…"),
       searchIcon: SduiIconRefSchema.nullable().optional(),
@@ -1085,6 +1092,7 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
     z.object({
       ...nodeBaseFields,
       type: z.literal("qr_collector_composite"),
+      part: z.enum(["all", "header", "qr", "actions"]).optional(),
       headerTitle: z.string().optional().default("Collect payment"),
       headerSubtitle: z.string().optional().default("Show this QR code for any UPI app to scan and pay"),
       editButtonLabel: z.string().optional().default("Edit"),
@@ -1108,6 +1116,7 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
     z.object({
       ...nodeBaseFields,
       type: z.literal("devices_composite"),
+      part: z.enum(["all", "header", "current", "team", "store"]).optional(),
       headerTitle: z.string().optional().default("Devices"),
       pairButtonLabel: z.string().optional().default("Pair"),
       pairIcon: SduiIconRefSchema.nullable().optional(),
@@ -1116,6 +1125,8 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
       emptyDevicesText: z.string().optional().default("No other devices connected yet. Tap Pair to add a store counter."),
       ownerSignedOutTitle: z.string().optional().default("Admin cloud sync"),
       ownerSignedOutDesc: z.string().optional().default("Sign in as Admin to sync payments across counter phones."),
+      manageStoreLabel: z.string().optional().default("Manage store"),
+      manageConnectionLabel: z.string().optional().default("Manage connection"),
       ownerActionConnectLabel: z.string().optional().default("Sign in"),
       ownerActionSignOutLabel: z.string().optional().default("Sign out"),
       disconnectStoreLabel: z.string().optional().default("Disconnect"),
@@ -1158,6 +1169,7 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
     z.object({
       ...nodeBaseFields,
       type: z.literal("onboarding_step_composite"),
+      choice: z.enum(["admin", "team"]).optional(),
       stepType: z.string(),
       title: z.string(),
       subtitle: z.string(),
@@ -1183,6 +1195,7 @@ export interface SduiTopBarConfig {
   logoIcon: SduiIconRef;
   title?: string;
   titleStyle?: string;
+  homeOnly?: boolean;
   showQrShortcut?: boolean;
   qrShortcutIcon: SduiIconRef;
   backgroundColor?: SduiColorRef | null;
@@ -1196,6 +1209,7 @@ export const SduiTopBarConfigSchema: z.ZodType<SduiTopBarConfig> = z.object({
   logoIcon: SduiIconRefSchema,
   title: z.string().optional().default("PayHook"),
   titleStyle: z.string().optional().default("headerBrand"),
+  homeOnly: z.boolean().optional(),
   showQrShortcut: z.boolean().optional().default(true),
   qrShortcutIcon: SduiIconRefSchema,
   backgroundColor: SduiColorRefSchema.nullable().optional(),
@@ -1211,6 +1225,7 @@ export interface SduiNavTabItem {
   unselectedIcon: SduiIconRef;
   visibleIf?: SduiCondition | null;
   roleVisibility?: string[] | null;
+  raised?: boolean;
   showBadgeDot?: boolean;
 }
 
@@ -1222,6 +1237,7 @@ export const SduiNavTabItemSchema: z.ZodType<SduiNavTabItem> = z.object({
   unselectedIcon: SduiIconRefSchema,
   visibleIf: SduiConditionSchema.nullable().optional(),
   roleVisibility: z.array(z.string()).nullable().optional(),
+  raised: z.boolean().optional(),
   showBadgeDot: z.boolean().optional().default(false),
 });
 

@@ -21,6 +21,7 @@ const SAMPLE_PAYMENTS: PreviewPayment[] = [
   { id: "p2", sender: "Rohan Mehta", amount: "+₹1,250.00", time: "Today · 6:15 PM", utr: "535718881102", device: "Billing Desk 2" },
   { id: "p3", sender: "Priya Nair", amount: "+₹240.00", time: "Today · 5:48 PM", utr: "535718412290", device: "Main Counter" },
   { id: "p4", sender: "Vikram Singh", amount: "+₹3,800.00", time: "Yesterday · 8:10 PM", utr: "535611904321", device: "Main Counter" },
+  { id: "p5", sender: "Sara Roy", amount: "+₹690.00", time: "Yesterday · 4:18 PM", utr: "535611904322", device: "Main Counter" },
 ];
 
 function PreviewMonogramAvatar({ name, mode }: { name: string; mode: "light" | "dark" }) {
@@ -180,15 +181,16 @@ export function renderDomainCompositePreview({
     case "transaction_feed_composite": {
       const items = simulator.hasTransactions ? SAMPLE_PAYMENTS : [];
       return (
-        <div className="flex h-full w-full flex-col">
+        <div className={node.part === "header" ? "w-full" : "flex h-full w-full flex-col"}>
           {/* Header matching Android Activity tab */}
+          {node.part !== "list" && (<>
           <div
             className="space-y-2 pb-2 pt-3.5"
             style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
           >
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[23px] font-bold leading-tight" style={{ color: palette.onSurface }}>
+                <div className="text-[27px] font-bold leading-tight" style={{ color: palette.onSurface }}>
                   {t(node.title, "Activity")}
                 </div>
                 <div className="studio-mono text-[14px]" style={{ color: palette.onSurfaceVariant }}>
@@ -236,7 +238,9 @@ export function renderDomainCompositePreview({
               </div>
             )}
           </div>
+          </>)}
 
+          {node.part !== "header" && (<>
           <div
             className="flex-1 space-y-2 pb-6 pt-1"
             style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
@@ -296,6 +300,7 @@ export function renderDomainCompositePreview({
               </>
             )}
           </div>
+          </>)}
         </div>
       );
     }
@@ -303,12 +308,13 @@ export function renderDomainCompositePreview({
     case "qr_collector_composite":
       return (
         <div
-          className="w-full space-y-4 py-4"
+          className="w-full space-y-4 py-2"
           style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
         >
+          {(!node.part || node.part === "all" || node.part === "header") && (<>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
-              <div className="text-[23px] font-bold" style={{ color: palette.onSurface }}>{t(node.headerTitle, "Collect payment")}</div>
+              <div className="text-[27px] font-bold" style={{ color: palette.onSurface }}>{t(node.headerTitle, "Collect payment")}</div>
               <div className="mt-1 text-[14px]" style={{ color: palette.onSurfaceVariant }}>{t(node.headerSubtitle)}</div>
             </div>
             {simulator.hasQrProfile && (
@@ -344,17 +350,19 @@ export function renderDomainCompositePreview({
               </div>
             </div>
           )}
+          </>)}
 
           {/* Unified Android QR Standee Card */}
+          {(!node.part || node.part === "all" || node.part === "qr") && (<>
           <div
             className="flex flex-col items-center gap-3 p-5 text-center"
             style={{
-              backgroundColor: palette.surfaceContainerLowest,
+              backgroundColor: node.part === "qr" ? palette.inverseSurface : palette.surfaceContainerLowest,
               borderRadius: `${cardRadius}px`,
               boxShadow: "0 2px 10px rgba(0,0,0,0.08)",
             }}
           >
-            <div className="text-[18px] font-bold" style={{ color: palette.onSurface }}>
+            <div className="text-[18px] font-bold" style={{ color: node.part === "qr" ? palette.inverseOnSurface : palette.onSurface }}>
               {simulator.hasQrProfile
                 ? (simulator.strings["qr.payeeName"] || "Sharma General Store")
                 : "Configure your UPI QR"}
@@ -408,20 +416,22 @@ export function renderDomainCompositePreview({
                 </div>
               )}
             </div>
-
+          </div>
+          </>)}
+          {(!node.part || node.part === "all" || node.part === "actions") && (<>
             <div className="flex w-full items-center gap-2.5">
               <div
-                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-[12px] font-semibold"
-                style={{ borderColor: palette.outlineVariant, color: palette.primary }}
+                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl border px-4 py-2 text-[12px] font-semibold"
+                style={{ backgroundColor: palette.primary, color: palette.onPrimary }}
               >
-                {node.amountIcon && <SduiIconPreview iconRef={node.amountIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />}
+                {node.amountIcon && <SduiIconPreview iconRef={node.amountIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.onPrimary} />}
                 {t(node.setAmountLabel, "Set amount")}
               </div>
               <div
-                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-[12px] font-semibold"
-                style={{ backgroundColor: palette.primary, color: palette.onPrimary }}
+                className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl border px-4 py-2 text-[12px] font-semibold"
+                style={{ borderColor: palette.outlineVariant, color: palette.primary }}
               >
-                {node.shareIcon && <SduiIconPreview iconRef={node.shareIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.onPrimary} />}
+                {node.shareIcon && <SduiIconPreview iconRef={node.shareIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />}
                 {t(node.shareQrLabel, "Share QR")}
               </div>
             </div>
@@ -431,19 +441,20 @@ export function renderDomainCompositePreview({
                 {t(node.disclaimerText)}
               </div>
             )}
-          </div>
+          </>)}
         </div>
       );
 
     case "devices_composite":
       return (
         <div
-          className="w-full space-y-3.5 py-4"
+          className="w-full space-y-3.5 py-2"
           style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
         >
+          {(!node.part || node.part === "all" || node.part === "header") && (<>
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[23px] font-bold" style={{ color: palette.onSurface }}>{t(node.headerTitle, "Devices")}</div>
+              <div className="text-[27px] font-bold" style={{ color: palette.onSurface }}>{t(node.headerTitle, "Devices")}</div>
               <div className="text-[11px]" style={{ color: palette.onSurfaceVariant }}>
                 {simulator.role === "ADMIN" ? "2 devices added" : "Paired with store"}
               </div>
@@ -455,7 +466,9 @@ export function renderDomainCompositePreview({
               </span>
             )}
           </div>
+          </>)}
 
+          {(!node.part || node.part === "all" || node.part === "current") && (<>
           <div className="text-[16px] font-semibold" style={{ color: palette.onSurface }}>
             {t(node.authorizedDevicesTitle, "Connected devices")}
           </div>
@@ -463,7 +476,7 @@ export function renderDomainCompositePreview({
           <div
             className="p-4"
             style={{
-              backgroundColor: palette.surfaceContainerLowest,
+              backgroundColor: palette.inverseSurface,
               borderRadius: `${cardRadius}px`,
               border: `${cardStrokeWidth}px solid ${palette.outlineVariant}`,
             }}
@@ -471,21 +484,23 @@ export function renderDomainCompositePreview({
             <div className="flex items-center gap-3">
               <SduiIconPreview iconRef={node.deviceIcon ?? { iconId: "ic_smartphone", sizeDp: 20 }} iconsMap={iconsMap} palette={palette} mode={mode} fallbackTintHex={palette.primary} />
               <div className="min-w-0 flex-1">
-                <div className="text-[16px] font-semibold" style={{ color: palette.onSurface }}>This Device ({simulator.role})</div>
+                <div className="text-[16px] font-semibold" style={{ color: palette.inverseOnSurface }}>This Device ({simulator.role})</div>
                 {node.showModelCode && (
-                  <div className="studio-mono text-[11px]" style={{ color: palette.onSurfaceVariant }}>Pixel 9 Pro · Android 16</div>
+                  <div className="studio-mono text-[11px]" style={{ color: palette.inverseOnSurface }}>Pixel 9 Pro · Android 16</div>
                 )}
               </div>
-              {node.moreIcon && <SduiIconPreview iconRef={node.moreIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={20} fallbackTintHex={palette.onSurfaceVariant} />}
+              {node.moreIcon && <SduiIconPreview iconRef={node.moreIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={20} fallbackTintHex={palette.inverseOnSurface} />}
             </div>
             {node.showLastActive && (
               <>
                 <div className="my-2.5 h-px w-full" style={{ backgroundColor: palette.outlineVariant }} />
-                <div className="text-[11px]" style={{ color: palette.onSurfaceVariant }}>Active just now</div>
+                <div className="text-[11px]" style={{ color: palette.inverseOnSurface }}>Active just now</div>
               </>
             )}
           </div>
+          </>)}
 
+          {simulator.role === "ADMIN" && (!node.part || node.part === "all" || node.part === "team") && (<>
           <div
             className="flex items-center justify-between p-4"
             style={{
@@ -505,6 +520,18 @@ export function renderDomainCompositePreview({
             </div>
             {node.moreIcon && <SduiIconPreview iconRef={node.moreIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={20} fallbackTintHex={palette.onSurfaceVariant} />}
           </div>
+          </>)}
+          {(!node.part || node.part === "all" || node.part === "store") && (
+            <div className="rounded-2xl p-4" style={{ backgroundColor: palette.surfaceContainerLowest, color: palette.onSurface }}>
+              <strong>{simulator.role === "ADMIN" ? "Store account" : "Connected store"}</strong>
+              {(simulator.role === "ADMIN" || simulator.role === "RELAY") && (
+                <div className="mt-2 text-sm">{t(node.autoPublishLabel, "Share payment alerts")}</div>
+              )}
+              <div className="mt-3 text-center text-sm" style={{ color: palette.primary }}>
+                {simulator.role === "ADMIN" ? t(node.manageStoreLabel, "Manage store") : t(node.manageConnectionLabel, "Manage connection")}
+              </div>
+            </div>
+          )}
         </div>
       );
 
@@ -610,16 +637,16 @@ export function renderDomainCompositePreview({
     case "onboarding_step_composite":
       return (
         <div
-          className="w-full space-y-3 py-6"
+          className={node.choice ? "w-full py-1" : "w-full space-y-3 py-6"}
           style={{ paddingLeft: `${screenHorizontalPadding}px`, paddingRight: `${screenHorizontalPadding}px` }}
         >
-          {node.stepType === "role" && (
+          {node.stepType === "role" && !node.choice && (
             <div aria-hidden className="h-36 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: "url(/onboarding-store.svg)" }} />
           )}
-          <div className={`space-y-1.5 pb-1.5 ${node.stepType === "role" ? "text-center" : ""}`}>
+          {!node.choice && <div className={`space-y-1.5 pb-1.5 ${node.stepType === "role" ? "text-center" : ""}`}>
             <div className="text-[28px] font-bold leading-tight" style={{ color: palette.onSurface }}>{t(node.title)}</div>
             <div className="text-[16px] leading-snug" style={{ color: palette.onSurfaceVariant }}>{t(node.subtitle)}</div>
-          </div>
+          </div>}
 
           {node.stepType === "role" ? (
             <div className="space-y-3">
@@ -636,7 +663,7 @@ export function renderDomainCompositePreview({
                   desc: node.teamCardDesc || "Join an existing store with an invitation or reconnect your account.",
                   icon: node.teamCardIcon,
                 },
-              ].map((card, i) => (
+              ].filter((card) => !node.choice || card.highlighted === (node.choice === "admin")).map((card, i) => (
                 <div
                   key={i}
                   className="flex items-center justify-between gap-3 p-4"
