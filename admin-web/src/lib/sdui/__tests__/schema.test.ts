@@ -21,8 +21,28 @@ describe("SDUI Schema & Runtime Logic", () => {
     const welcome = parsed.screens.onboarding_role.root;
     if (welcome.type !== "column") throw new Error("Missing welcome layers");
     expect(welcome.children.map((node) => "choice" in node ? node.choice : node.type)).toEqual(["card", "admin", "team"]);
-    expect(parsed.navigation.topBar.homeOnly).toBe(true);
+    expect(parsed.navigation.topBar.homeOnly).toBe(false);
     expect(parsed.navigation.bottomNav.tabs.filter((tab) => tab.raised).map((tab) => tab.id)).toEqual(["nav_collect"]);
+
+    const home = parsed.screens.tab_home.root;
+    if (home.type !== "column") throw new Error("Missing home root");
+    expect(home.children.map((child) => child.id)).toContain("home_greeting");
+    expect(home.children.map((child) => child.id)).toContain("home_quick_actions");
+
+    const collectRoot = parsed.screens.tab_collect.root;
+    expect(collectRoot.style?.heightMode).toBe("fill");
+    expect(collectRoot.style?.verticalAlignment).toBe("space_between");
+
+    const activityRoot = parsed.screens.tab_activity.root;
+    if (activityRoot.type !== "column") throw new Error("Missing activity root");
+    const activityList = activityRoot.children.find((child) => child.id === "activity_list");
+    expect(activityList && activityList.type === "transaction_feed_composite" && activityList.showDeviceInRow).toBe(false);
+    expect(activityList && activityList.type === "transaction_feed_composite" && activityList.showUtrInRow).toBe(true);
+
+    const settingsText = JSON.stringify(parsed.screens.tab_settings);
+    expect(settingsText).not.toContain("row_capture_permissions");
+    expect(JSON.stringify(parsed.screens.sheet_transaction_detail)).toContain("Received on");
+
     for (const [screen, parts] of Object.entries({
       tab_activity: ["header", "list"],
       tab_collect: ["header", "qr", "actions"],

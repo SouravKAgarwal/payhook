@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,25 +91,38 @@ fun SduiScreenView(
     val colors = PayHookTheme.colors
     val dims = PayHookTheme.dimensions
     val bgColor = colors.resolve(screen.backgroundColor, colors.surface)
-    val scrollModifier = if (screen.scrollable) {
-        Modifier.verticalScroll(rememberScrollState())
-    } else {
-        Modifier.fillMaxHeight()
-    }
+    val fillViewport = screen.root.style.heightMode.equals("fill", ignoreCase = true)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(bgColor)
-            .then(scrollModifier),
-        contentAlignment = Alignment.TopCenter,
+            .background(bgColor),
     ) {
-        Column(
+        val scrollModifier = if (screen.scrollable) {
+            Modifier.verticalScroll(rememberScrollState())
+        } else {
+            Modifier.fillMaxHeight()
+        }
+        val contentModifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = dims.contentMaxWidthDp.dp)
+            .let { mod ->
+                when {
+                    !screen.scrollable && fillViewport -> mod.fillMaxHeight()
+                    screen.scrollable && fillViewport -> mod.heightIn(min = maxHeight)
+                    else -> mod
+                }
+            }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = dims.contentMaxWidthDp.dp),
+                .fillMaxSize()
+                .then(scrollModifier),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            RenderSduiNode(node = screen.root, env = env)
+            Column(modifier = contentModifier) {
+                RenderSduiNode(node = screen.root, env = env)
+            }
         }
     }
 }

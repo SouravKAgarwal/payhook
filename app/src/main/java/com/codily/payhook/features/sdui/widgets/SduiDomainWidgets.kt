@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -955,7 +956,7 @@ private fun QrCollectorComposite(
         if (node.part == "all" || node.part == "qr") Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
-            colors = CardDefaults.cardColors(containerColor = if (node.part == "qr") colors.inverseSurface else colors.surfaceContainerLowest),
+            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
             elevation = CardDefaults.cardElevation(defaultElevation = (node.style.elevationDp ?: 2f).dp),
         ) {
             Column(
@@ -971,7 +972,7 @@ private fun QrCollectorComposite(
                 Text(
                     text = payeeText,
                     style = PayHookTheme.typography.titleLg,
-                    color = if (node.part == "qr") colors.inverseOnSurface else colors.onSurface,
+                    color = colors.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1195,12 +1196,14 @@ private fun DevicesComposite(
 
         var thisDeviceMenuOpen by remember(state.myDeviceId) { mutableStateOf(false) }
         if (thisDeviceMenuOpen) {
-            ModalBottomSheet(
-                onDismissRequest = { thisDeviceMenuOpen = false },
-                containerColor = colors.surfaceContainerLowest,
+            DeviceActionSheet(
+                title = state.myDeviceName.ifBlank { state.myDeviceModel },
+                onDismiss = { thisDeviceMenuOpen = false },
             ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.btn_rename_device)) },
+                DeviceActionSheetItem(
+                    label = stringResource(R.string.btn_rename_device),
+                    iconRef = SduiIconRef(iconId = "ic_edit", sizeDp = 20f),
+                    env = env,
                     onClick = {
                         thisDeviceMenuOpen = false
                         bindings.onRenameDevice(state.myDeviceId, state.myDeviceName)
@@ -1215,50 +1218,51 @@ private fun DevicesComposite(
             colors = CardDefaults.cardColors(containerColor = colors.inverseSurface),
             elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SduiIcon(
-                        iconRef = node.deviceIcon ?: SduiIconRef(iconId = "ic_smartphone", sizeDp = 20f),
-                        bundleIcons = env.bundle.icons,
-                        fallbackTint = colors.primary,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = state.myDeviceName.ifBlank { state.myDeviceModel },
-                            style = PayHookTheme.typography.titleMd,
-                            color = colors.inverseOnSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (node.showModelCode) {
-                            Text(
-                                text = state.myDeviceId.ifBlank { state.myDeviceModel },
-                                style = PayHookTheme.typography.monoSm,
-                                color = colors.inverseOnSurface.copy(alpha = 0.8f),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    SduiIcon(
-                        iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_chevron_right", sizeDp = 20f),
-                        bundleIcons = env.bundle.icons,
-                        contentDescription = stringResource(R.string.device_options),
-                        fallbackTint = colors.inverseOnSurface,
-                    )
-                }
-                if (node.showLastActive) {
-                    val context = LocalContext.current
-                    val thisDevice = activeDevices.firstOrNull { it.deviceId == state.myDeviceId }
-                    val lastActiveAt = thisDevice?.lastSeenAt?.takeIf { it > 0L }
-                        ?: System.currentTimeMillis().takeIf { state.myDeviceId.isNotBlank() }
-                        ?: 0L
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.heroDivider)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SduiIcon(
+                    iconRef = node.deviceIcon ?: SduiIconRef(iconId = "ic_smartphone", sizeDp = 20f),
+                    bundleIcons = env.bundle.icons,
+                    fallbackTint = colors.primary,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = DeviceDisplayRules.formatLastActive(lastActiveAt, context),
-                        style = PayHookTheme.typography.labelSm,
-                        color = colors.inverseOnSurface.copy(alpha = 0.8f),
+                        text = state.myDeviceName.ifBlank { state.myDeviceModel },
+                        style = PayHookTheme.typography.titleMd,
+                        color = colors.inverseOnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
+                    if (node.showModelCode) {
+                        Text(
+                            text = state.myDeviceId.ifBlank { state.myDeviceModel },
+                            style = PayHookTheme.typography.monoSm,
+                            color = colors.inverseOnSurface.copy(alpha = 0.8f),
+                            maxLines = 1,
+                        )
+                    }
+                    if (node.showLastActive) {
+                        val context = LocalContext.current
+                        val thisDevice = activeDevices.firstOrNull { it.deviceId == state.myDeviceId }
+                        val lastActiveAt = thisDevice?.lastSeenAt?.takeIf { it > 0L }
+                            ?: System.currentTimeMillis().takeIf { state.myDeviceId.isNotBlank() }
+                            ?: 0L
+                        Text(
+                            text = DeviceDisplayRules.formatLastActive(lastActiveAt, context),
+                            style = PayHookTheme.typography.labelSm,
+                            color = colors.inverseOnSurface.copy(alpha = 0.8f),
+                        )
+                    }
                 }
+                SduiIcon(
+                    iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_chevron_right", sizeDp = 20f),
+                    bundleIcons = env.bundle.icons,
+                    contentDescription = stringResource(R.string.device_options),
+                    fallbackTint = colors.inverseOnSurface,
+                )
             }
         }
 
@@ -1354,29 +1358,31 @@ private fun DevicesComposite(
                     Text(if (state.isOwner || state.isPairedUser) manageLabel else env.resolveText(node.ownerActionConnectLabel))
                 }
                 if (manage) {
-                    ModalBottomSheet(
-                        onDismissRequest = { manage = false },
-                        containerColor = colors.surfaceContainerLowest,
+                    DeviceActionSheet(
+                        title = manageLabel,
+                        onDismiss = { manage = false },
                     ) {
-                        Text(manageLabel, Modifier.padding(16.dp), style = PayHookTheme.typography.titleLg)
                         if (state.isOwner) {
-                            DropdownMenuItem(
-                                text = { Text(env.resolveText(node.ownerActionSignOutLabel)) },
+                            DeviceActionSheetItem(
+                                label = env.resolveText(node.ownerActionSignOutLabel),
+                                iconRef = SduiIconRef(iconId = "ic_arrow_back", sizeDp = 20f),
+                                env = env,
                                 onClick = { manage = false; bindings.onSignOutOwner() },
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Column {
-                                        Text(env.resolveText(node.clearFeedLabel), color = colors.error)
-                                        Text(env.resolveText(node.clearFeedDesc), style = PayHookTheme.typography.labelSm)
-                                    }
-                                },
-                                leadingIcon = { SduiIcon(node.deleteIcon, env.bundle.icons, fallbackTint = colors.error) },
+                            DeviceActionSheetItem(
+                                label = env.resolveText(node.clearFeedLabel),
+                                subtitle = env.resolveText(node.clearFeedDesc),
+                                iconRef = node.deleteIcon ?: SduiIconRef(iconId = "ic_delete", sizeDp = 20f),
+                                env = env,
+                                destructive = true,
                                 onClick = { manage = false; bindings.onClearSharedFeed() },
                             )
                         } else {
-                            DropdownMenuItem(
-                                text = { Text(env.resolveText(node.disconnectStoreLabel), color = colors.error) },
+                            DeviceActionSheetItem(
+                                label = env.resolveText(node.disconnectStoreLabel),
+                                iconRef = SduiIconRef(iconId = "ic_close", sizeDp = 20f),
+                                env = env,
+                                destructive = true,
                                 onClick = { manage = false; bindings.onDisconnectStore() },
                             )
                         }
@@ -1462,33 +1468,101 @@ private fun ConnectedDeviceCard(
         }
     }
     if (menuExpanded) {
-        ModalBottomSheet(
-            onDismissRequest = { menuExpanded = false },
-            containerColor = colors.surfaceContainerLowest,
+        DeviceActionSheet(
+            title = dev.deviceName.ifBlank { dev.deviceId },
+            onDismiss = { menuExpanded = false },
         ) {
-            Text(
-                text = dev.deviceName.ifBlank { dev.deviceId },
-                style = PayHookTheme.typography.titleLg,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-            )
             if (!isPending) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.device_change_access)) },
+                DeviceActionSheetItem(
+                    label = stringResource(R.string.device_change_access),
+                    iconRef = SduiIconRef(iconId = "ic_shield_check", sizeDp = 20f),
+                    env = env,
                     onClick = { menuExpanded = false; onChangeRole() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.btn_rename_device)) },
+            DeviceActionSheetItem(
+                label = stringResource(R.string.btn_rename_device),
+                iconRef = SduiIconRef(iconId = "ic_edit", sizeDp = 20f),
+                env = env,
                 onClick = { menuExpanded = false; onRename() },
             )
             if (dev.role != "OWNER") {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.btn_remove_device), color = colors.error) },
+                DeviceActionSheetItem(
+                    label = stringResource(R.string.btn_remove_device),
+                    iconRef = node.deleteIcon ?: SduiIconRef(iconId = "ic_delete", sizeDp = 20f),
+                    env = env,
+                    destructive = true,
                     onClick = { menuExpanded = false; onRevoke() },
                 )
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DeviceActionSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val colors = PayHookTheme.colors
+    val dims = PayHookTheme.dimensions
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceContainerLowest,
+        shape = RoundedCornerShape(topStart = dims.sheetTopCornerRadiusDp.dp, topEnd = dims.sheetTopCornerRadiusDp.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = title,
+                style = PayHookTheme.typography.titleLg,
+                color = colors.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun DeviceActionSheetItem(
+    label: String,
+    iconRef: SduiIconRef,
+    env: SduiRenderEnvironment,
+    subtitle: String? = null,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val colors = PayHookTheme.colors
+    val tint = if (destructive) colors.error else colors.onSurfaceVariant
+    val textColor = if (destructive) colors.error else colors.onSurface
+    DropdownMenuItem(
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(text = label, style = PayHookTheme.typography.bodyMd, color = textColor)
+                if (!subtitle.isNullOrBlank()) {
+                    Text(text = subtitle, style = PayHookTheme.typography.labelSm, color = colors.onSurfaceVariant)
+                }
+            }
+        },
+        leadingIcon = {
+            SduiIcon(
+                iconRef = iconRef,
+                bundleIcons = env.bundle.icons,
+                defaultSizeDp = 20f,
+                fallbackTint = tint,
+            )
+        },
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        onClick = onClick,
+    )
 }
 
 @Composable

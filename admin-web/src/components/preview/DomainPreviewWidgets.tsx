@@ -357,12 +357,12 @@ export function renderDomainCompositePreview({
           <div
             className="flex flex-col items-center gap-3 p-5 text-center"
             style={{
-              backgroundColor: node.part === "qr" ? palette.inverseSurface : palette.surfaceContainerLowest,
+              backgroundColor: palette.surfaceContainerLowest,
               borderRadius: `${cardRadius}px`,
               boxShadow: "0 2px 10px rgba(0,0,0,0.08)",
             }}
           >
-            <div className="text-[18px] font-bold" style={{ color: node.part === "qr" ? palette.inverseOnSurface : palette.onSurface }}>
+            <div className="text-[18px] font-bold" style={{ color: palette.onSurface }}>
               {simulator.hasQrProfile
                 ? (simulator.strings["qr.payeeName"] || "Sharma General Store")
                 : "Configure your UPI QR"}
@@ -483,20 +483,17 @@ export function renderDomainCompositePreview({
           >
             <div className="flex items-center gap-3">
               <SduiIconPreview iconRef={node.deviceIcon ?? { iconId: "ic_smartphone", sizeDp: 20 }} iconsMap={iconsMap} palette={palette} mode={mode} fallbackTintHex={palette.primary} />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 space-y-0.5">
                 <div className="text-[16px] font-semibold" style={{ color: palette.inverseOnSurface }}>This Device ({simulator.role})</div>
                 {node.showModelCode && (
                   <div className="studio-mono text-[11px]" style={{ color: palette.inverseOnSurface }}>Pixel 9 Pro · Android 16</div>
                 )}
+                {node.showLastActive && (
+                  <div className="text-[11px]" style={{ color: palette.inverseOnSurface, opacity: 0.8 }}>Active just now</div>
+                )}
               </div>
               {node.moreIcon && <SduiIconPreview iconRef={node.moreIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={20} fallbackTintHex={palette.inverseOnSurface} />}
             </div>
-            {node.showLastActive && (
-              <>
-                <div className="my-2.5 h-px w-full" style={{ backgroundColor: palette.outlineVariant }} />
-                <div className="text-[11px]" style={{ color: palette.inverseOnSurface }}>Active just now</div>
-              </>
-            )}
           </div>
           </>)}
 

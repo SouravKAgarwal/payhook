@@ -261,6 +261,7 @@ export function PropertyInspector() {
                       { value: "top", label: "T" },
                       { value: "center", label: "M" },
                       { value: "bottom", label: "B" },
+                      { value: "space_between", label: "Split" },
                     ]}
                     onChange={(v) => patchStyle({ verticalAlignment: v === "auto" ? null : v })}
                   />

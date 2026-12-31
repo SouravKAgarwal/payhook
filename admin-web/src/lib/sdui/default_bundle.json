@@ -1647,7 +1647,7 @@
         }
       },
       "showDivider": false,
-      "homeOnly": true
+      "homeOnly": false
     },
     "bottomNav": {
       "visible": true,
@@ -1807,6 +1807,16 @@
             }
           },
           {
+            "type": "text",
+            "id": "home_greeting",
+            "text": "{{home.greeting}}",
+            "textToken": "headlineMd",
+            "color": {
+              "token": "onSurface"
+            },
+            "maxLines": 1
+          },
+          {
             "type": "card",
             "id": "home_hero_card",
             "variant": "hero",
@@ -1877,6 +1887,122 @@
                   "alpha": 0.9
                 },
                 "tabularNums": true
+              }
+            ]
+          },
+          {
+            "type": "quick_action_grid",
+            "id": "home_quick_actions",
+            "title": "@str:home_quick_access",
+            "columns": 4,
+            "tiles": [
+              {
+                "id": "qa_collect",
+                "label": "My QR",
+                "icon": {
+                  "iconId": "ic_qr_code",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_collect"
+                }
+              },
+              {
+                "id": "qa_activity",
+                "label": "Activity",
+                "icon": {
+                  "iconId": "ic_nav_activity",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_transactions"
+                }
+              },
+              {
+                "id": "qa_devices",
+                "label": "Devices",
+                "icon": {
+                  "iconId": "ic_devices",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_devices"
+                }
+              },
+              {
+                "id": "qa_export",
+                "label": "Export",
+                "icon": {
+                  "iconId": "ic_download",
+                  "sizeDp": 24,
+                  "tint": {
+                    "token": "qaTileIcon"
+                  },
+                  "badge": {
+                    "shape": "rounded",
+                    "containerSizeDp": 48,
+                    "cornerRadiusDp": 14,
+                    "backgroundColor": {
+                      "token": "qaTileBg"
+                    },
+                    "borderColor": {
+                      "token": "qaTileStroke"
+                    },
+                    "borderWidthDp": 1
+                  }
+                },
+                "onClick": {
+                  "type": "export_transactions",
+                  "format": "prompt"
+                }
               }
             ]
           },
@@ -1977,8 +2103,8 @@
                 }
               }
             },
-            "showDeviceInRow": true,
-            "showUtrInRow": false,
+            "showDeviceInRow": false,
+            "showUtrInRow": true,
             "part": "list",
             "style": {
               "weight": 1
@@ -1995,7 +2121,9 @@
         "type": "column",
         "id": "collect_layers",
         "style": {
-          "widthMode": "fill"
+          "widthMode": "fill",
+          "heightMode": "fill",
+          "verticalAlignment": "space_between"
         },
         "children": [
           {
@@ -2412,44 +2540,6 @@
                     "subtitle": "Accept bank SMS only from verified DLT sender headers",
                     "checkedBinding": "settings.smsAntiSpoof",
                     "prefKey": "sms_anti_spoof",
-                    "visibleIf": {
-                      "type": "eq",
-                      "key": "capabilities.canListen",
-                      "value": "true"
-                    }
-                  },
-                  {
-                    "type": "divider",
-                    "id": "div_spoof_alerts",
-                    "visibleIf": {
-                      "type": "eq",
-                      "key": "capabilities.canListen",
-                      "value": "true"
-                    }
-                  },
-                  {
-                    "type": "clickable_row",
-                    "id": "row_capture_permissions",
-                    "title": "Capture permissions",
-                    "subtitle": "Check notification, SMS, and battery access",
-                    "leadingIcon": {
-                      "iconId": "ic_phonelink_ring",
-                      "sizeDp": 20,
-                      "tint": {
-                        "token": "onSurfaceVariant"
-                      }
-                    },
-                    "trailingIcon": {
-                      "iconId": "ic_chevron_right",
-                      "sizeDp": 20,
-                      "tint": {
-                        "token": "onSurfaceVariant"
-                      }
-                    },
-                    "onClick": {
-                      "type": "open_dialog",
-                      "dialogId": "dialog_capture_permissions"
-                    },
                     "visibleIf": {
                       "type": "eq",
                       "key": "capabilities.canListen",
@@ -2921,7 +3011,7 @@
               {
                 "type": "key_value_row",
                 "id": "kv_device",
-                "label": "Receiving phone",
+                "label": "Received on",
                 "value": "{{tx.deviceName}}"
               },
               {

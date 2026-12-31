@@ -124,20 +124,45 @@ class ActivityAndHomeUiTest {
     @Test
     fun `studio layers render one header per tab and open the selected device sheet`() {
         val bundle = loadBundled()
+        assertFalse(bundle.navigation.topBar.homeOnly)
+        val todayStart = Formatters.startOfTodayMillis()
+        val tx = DisplayTransaction(
+            stableId = "tx_layer_1",
+            amount = 450.0,
+            senderName = "Neha Kapoor",
+            sourceApp = "Paytm",
+            upiRefNumber = "535719002499",
+            status = TransactionStatus.CAPTURE_CAPTURED,
+            createdAt = todayStart + 60_000L,
+            deviceName = "Counter Alpha",
+            deviceId = "main",
+            isLocal = true,
+            amountMinor = 45_000L,
+        )
         val screen = androidx.compose.runtime.mutableStateOf("tab_home")
         val bindings = SduiDomainBindings(
-            homeState = HomeUiState(isLoading = false),
-            activityState = ActivityUiState(isLoading = false),
+            homeState = HomeUiState(isLoading = false, mergedTransactions = listOf(tx)),
+            activityState = ActivityUiState(
+                isLoading = false,
+                mergedTransactions = listOf(tx),
+                filteredTransactions = listOf(tx),
+                groupedListItems = TransactionListGrouper.groupByDate(listOf(tx)),
+            ),
             devicesState = DevicesUiState(
                 isOwner = true,
                 isLoading = false,
                 myDeviceId = "main",
+                myDeviceName = "Main Counter",
                 devices = listOf(ConnectedDeviceItem("counter", "Counter 1", "Pixel", "VIEWER", "ONLINE")),
             ),
         )
         val env = SduiRenderEnvironment(
             bundle = bundle,
-            bindingContext = SduiBindingContext(role = "OWNER"),
+            bindingContext = SduiBindingContext(
+                role = "OWNER",
+                flags = mapOf("capabilities.canListen" to true),
+                strings = mapOf("home.greeting" to "Good evening, Main Counter"),
+            ),
             onCompositeRender = { node, renderEnv, mod -> RenderDomainCompositeNode(node, renderEnv, bindings, mod) },
         )
         composeRule.setContent {
@@ -145,13 +170,24 @@ class ActivityAndHomeUiTest {
                 SduiScreenView(bundle.screens.getValue(screen.value), env)
             }
         }
+        composeRule.onNodeWithText("Good evening, Main Counter").assertIsDisplayed()
+        composeRule.onNodeWithText("Quick actions").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Recent Transactions").performScrollTo().assertIsDisplayed()
-        for ((id, title) in listOf("tab_activity" to "Activity", "tab_collect" to "Collect", "tab_devices" to "Devices")) {
-            composeRule.runOnIdle { screen.value = id }
-            composeRule.onNodeWithText(title).assertIsDisplayed()
-        }
-        composeRule.onNodeWithText("Counter 1").performScrollTo().performClick()
+
+        composeRule.runOnIdle { screen.value = "tab_activity" }
+        composeRule.onNodeWithText("Activity").assertIsDisplayed()
+        composeRule.onNodeWithText("UTR 535719002499").assertIsDisplayed()
+        composeRule.onNodeWithText("Counter Alpha", substring = true).assertDoesNotExist()
+
+        composeRule.runOnIdle { screen.value = "tab_collect" }
+        composeRule.onNodeWithText("Collect").assertIsDisplayed()
+
+        composeRule.runOnIdle { screen.value = "tab_devices" }
+        composeRule.onNodeWithText("Devices").assertIsDisplayed()
+        composeRule.onNodeWithText("Main Counter").performScrollTo().performClick()
         val ctx = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.onNodeWithText(ctx.getString(R.string.btn_rename_device)).performClick()
+        composeRule.onNodeWithText("Counter 1").performScrollTo().performClick()
         composeRule.onNodeWithText(ctx.getString(R.string.device_change_access)).assertIsDisplayed()
     }
 
@@ -396,7 +432,8 @@ class ActivityAndHomeUiTest {
 
         composeRule.onNodeWithText("Ananya Verma").assertIsDisplayed()
         composeRule.onNodeWithText("Main Counter").assertIsDisplayed()
-        composeRule.onNodeWithText("Receiving phone").assertIsDisplayed()
+        composeRule.onNodeWithText("Received on").assertIsDisplayed()
+        composeRule.onNodeWithText("Receiving phone").assertDoesNotExist()
         composeRule.onNodeWithText("cashier@store.test", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("535719002418").performScrollTo().performClick()
         assertEquals("535719002418", copied)
@@ -519,6 +556,7 @@ class ActivityAndHomeUiTest {
 
         composeRule.onNodeWithText("UPI payment listener").assertDoesNotExist()
         composeRule.onNodeWithText("Payment capture").performScrollTo().performClick()
+        composeRule.onNodeWithText("Capture permissions").assertDoesNotExist()
         val listener = composeRule.onNodeWithText("UPI payment listener")
         listener.assertIsOn().performScrollTo().performClick()
         composeRule.waitForIdle()

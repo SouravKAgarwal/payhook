@@ -120,9 +120,15 @@ fun RenderPrimitiveSduiNode(
                 "end" -> Alignment.End
                 else -> Alignment.Start
             }
+            val vArrangement = when (node.style.verticalAlignment?.lowercase()) {
+                "center" -> Arrangement.Center
+                "bottom" -> Arrangement.Bottom
+                "space_between" -> Arrangement.SpaceBetween
+                else -> Arrangement.spacedBy(node.spacingDp.dp)
+            }
             Column(
                 modifier = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier),
-                verticalArrangement = Arrangement.spacedBy(node.spacingDp.dp),
+                verticalArrangement = vArrangement,
                 horizontalAlignment = hAlign,
             ) {
                 for (child in node.children) {

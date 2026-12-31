@@ -67,7 +67,9 @@ function buildOuterStyle(node: SduiNode, isRoot: boolean): React.CSSProperties {
   }
 
   if (style?.heightMode === "fill") {
-    out.height = "100%";
+    out.minHeight = "100%";
+    out.display = "flex";
+    out.flexDirection = "column";
     if (!out.flex) out.flex = 1;
   } else if (style?.heightMode === "fixed" && style.heightDp) {
     out.height = `${style.heightDp}px`;
@@ -222,7 +224,7 @@ export function SduiPreviewRenderer({
     };
   };
 
-  const fullHeightClass = node.style?.heightMode === "fill" ? "flex-1 h-full" : "";
+  const fullHeightClass = node.style?.heightMode === "fill" ? "flex-1 min-h-full" : "";
 
   let inner: React.ReactNode = null;
 
@@ -244,7 +246,9 @@ export function SduiPreviewRenderer({
                 ? "center"
                 : node.style?.verticalAlignment === "bottom"
                   ? "flex-end"
-                  : "flex-start",
+                  : node.style?.verticalAlignment === "space_between"
+                    ? "space-between"
+                    : "flex-start",
             ...innerStyle,
           }}
         >
