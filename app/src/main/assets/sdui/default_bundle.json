@@ -7,10 +7,10 @@
   "releaseNote": "Initial PayHook Jetpack Compose SDUI baseline bundle",
   "theme": {
     "lightColors": {
-      "primary": "#059669",
+      "primary": "#006E60",
       "onPrimary": "#FFFFFF",
-      "primaryContainer": "#D1FAE5",
-      "onPrimaryContainer": "#064E3B",
+      "primaryContainer": "#D7F5EE",
+      "onPrimaryContainer": "#064D49",
       "secondary": "#1E293B",
       "onSecondary": "#FFFFFF",
       "secondaryContainer": "#E4E7EC",
@@ -19,18 +19,18 @@
       "onTertiary": "#FFFFFF",
       "tertiaryContainer": "#CCFBF1",
       "onTertiaryContainer": "#134E4A",
-      "surface": "#F6F7F9",
+      "surface": "#F1F5F6",
       "surfaceContainerLowest": "#FFFFFF",
       "surfaceContainerLow": "#F0F2F5",
       "surfaceContainer": "#E5E7EB",
       "surfaceContainerHigh": "#DDE1E6",
       "surfaceContainerHighest": "#E5E7EB",
       "surfaceVariant": "#EAECEF",
-      "onSurface": "#09090B",
-      "onSurfaceVariant": "#52525B",
+      "onSurface": "#152331",
+      "onSurfaceVariant": "#526471",
       "outline": "#D4D4D8",
-      "outlineVariant": "#E4E7EC",
-      "inverseSurface": "#0B1F18",
+      "outlineVariant": "#DFE8EA",
+      "inverseSurface": "#0C2634",
       "inverseOnSurface": "#F8FAFC",
       "inversePrimary": "#34D399",
       "error": "#DC2626",
@@ -40,7 +40,7 @@
       "heroDivider": "#1E4D39",
       "qaTileBg": "#ECFDF5",
       "qaTileStroke": "#A7F3D0",
-      "qaTileIcon": "#059669",
+      "qaTileIcon": "#006E60",
       "statusSentBg": "#D1FAE5",
       "statusSentText": "#065F46",
       "statusPendingBg": "#FEF3C7",
@@ -50,16 +50,16 @@
       "statusErrorText": "#B91C1C",
       "statusOk": "#059669",
       "statusWarn": "#B45309",
-      "creditAmount": "#059669",
+      "creditAmount": "#006E60",
       "shimmerPlaceholder": "#E4E7EC",
       "qrDialogBackground": "#F6F7F9",
       "qrDialogText": "#09090B",
       "qrDialogCardText": "#464B4F"
     },
     "darkColors": {
-      "primary": "#10B981",
-      "onPrimary": "#022C22",
-      "primaryContainer": "#064E3B",
+      "primary": "#62EBC9",
+      "onPrimary": "#003C35",
+      "primaryContainer": "#114C47",
       "onPrimaryContainer": "#A7F3D0",
       "secondary": "#CBD5E1",
       "onSecondary": "#09090B",
@@ -69,9 +69,9 @@
       "onTertiary": "#042F2E",
       "tertiaryContainer": "#134E4A",
       "onTertiaryContainer": "#CCFBF1",
-      "surface": "#09090B",
-      "surfaceContainerLowest": "#121216",
-      "surfaceContainerLow": "#18181D",
+      "surface": "#0C141B",
+      "surfaceContainerLowest": "#17232C",
+      "surfaceContainerLow": "#1D2B34",
       "surfaceContainer": "#1C1C22",
       "surfaceContainerHigh": "#24242C",
       "surfaceContainerHighest": "#2C2C36",
@@ -79,7 +79,7 @@
       "onSurface": "#F4F4F5",
       "onSurfaceVariant": "#A1A1AA",
       "outline": "#3F3F46",
-      "outlineVariant": "#27272E",
+      "outlineVariant": "#30404A",
       "inverseSurface": "#0D241C",
       "inverseOnSurface": "#F8FAFC",
       "inversePrimary": "#34D399",
@@ -100,7 +100,7 @@
       "statusErrorText": "#FCA5A5",
       "statusOk": "#34D399",
       "statusWarn": "#FBBF24",
-      "creditAmount": "#34D399",
+      "creditAmount": "#62EBC9",
       "shimmerPlaceholder": "#24242C",
       "qrDialogBackground": "#09090B",
       "qrDialogText": "#F4F4F5",
@@ -109,9 +109,9 @@
     "typography": {
       "displayLgMobile": {
         "fontFamily": "instrument_sans",
-        "fontSizeSp": 34,
+        "fontSizeSp": 39,
         "fontWeight": 700,
-        "lineHeightSp": 40,
+        "lineHeightSp": 48,
         "letterSpacingEm": -0.015,
         "tabularNums": true
       },
@@ -125,17 +125,17 @@
       },
       "headlineMd": {
         "fontFamily": "instrument_sans",
-        "fontSizeSp": 23,
+        "fontSizeSp": 27,
         "fontWeight": 700,
-        "lineHeightSp": 29,
+        "lineHeightSp": 34,
         "letterSpacingEm": -0.008,
         "tabularNums": false
       },
       "headerBrand": {
         "fontFamily": "instrument_sans",
-        "fontSizeSp": 20,
+        "fontSizeSp": 23,
         "fontWeight": 700,
-        "lineHeightSp": 26,
+        "lineHeightSp": 30,
         "letterSpacingEm": -0.005,
         "tabularNums": false
       },
@@ -149,9 +149,9 @@
       },
       "titleMd": {
         "fontFamily": "instrument_sans",
-        "fontSizeSp": 16,
+        "fontSizeSp": 17,
         "fontWeight": 600,
-        "lineHeightSp": 22,
+        "lineHeightSp": 23,
         "letterSpacingEm": 0,
         "tabularNums": false
       },
@@ -223,15 +223,15 @@
     "dimensions": {
       "contentMaxWidthDp": 640,
       "lockContentMaxWidthDp": 440,
-      "screenHorizontalPaddingDp": 16,
+      "screenHorizontalPaddingDp": 18,
       "headerHorizontalPaddingDp": 16,
       "sectionSpacingDp": 14,
-      "cardCornerRadiusDp": 18,
-      "buttonCornerRadiusDp": 999,
+      "cardCornerRadiusDp": 20,
+      "buttonCornerRadiusDp": 16,
       "chipCornerRadiusDp": 10,
-      "inputCornerRadiusDp": 12,
+      "inputCornerRadiusDp": 16,
       "sheetTopCornerRadiusDp": 28,
-      "cardElevationDp": 0,
+      "cardElevationDp": 2,
       "cardStrokeWidthDp": 1
     }
   },
@@ -1596,10 +1596,10 @@
   },
   "strings": {
     "app_name": "PayHook",
-    "home_collection_label": "Today's payments",
+    "home_collection_label": "Collected today",
     "home_view_all": "View all",
     "home_quick_access": "Quick actions",
-    "home_recent_payments": "Recent payments",
+    "home_recent_payments": "Recent Transactions",
     "home_see_all": "See all",
     "setup_banner_title": "Enable notification access to capture payments",
     "setup_banner_action": "Allow",
@@ -1627,7 +1627,7 @@
       },
       "title": "@str:app_name",
       "titleStyle": "headerBrand",
-      "showQrShortcut": true,
+      "showQrShortcut": false,
       "qrShortcutIcon": {
         "iconId": "ic_qr_code",
         "sizeDp": 20,
@@ -1646,13 +1646,14 @@
           "borderWidthDp": 1
         }
       },
-      "showDivider": true
+      "showDivider": false,
+      "homeOnly": true
     },
     "bottomNav": {
       "visible": true,
       "indicatorStyle": "pill",
       "labelVisibility": "labeled",
-      "showDivider": true,
+      "showDivider": false,
       "tabs": [
         {
           "id": "nav_home",
@@ -1691,7 +1692,8 @@
           "unselectedIcon": {
             "iconId": "ic_qr_code",
             "sizeDp": 22
-          }
+          },
+          "raised": true
         },
         {
           "id": "nav_devices",
@@ -1805,16 +1807,6 @@
             }
           },
           {
-            "type": "text",
-            "id": "home_greeting",
-            "text": "{{home.greeting}}",
-            "textToken": "headlineMd",
-            "color": {
-              "token": "onSurface"
-            },
-            "maxLines": 1
-          },
-          {
             "type": "card",
             "id": "home_hero_card",
             "variant": "hero",
@@ -1829,29 +1821,30 @@
               },
               "gradient": {
                 "type": "linear",
-                "angleDeg": 135,
+                "angleDeg": 28,
                 "colors": [
                   {
-                    "lightHex": "#0B2219",
-                    "darkHex": "#0E2920"
+                    "lightHex": "#0C2634",
+                    "darkHex": "#0C2634"
                   },
                   {
-                    "lightHex": "#064E3B",
-                    "darkHex": "#064E3B"
+                    "lightHex": "#06544E",
+                    "darkHex": "#06544E"
                   }
                 ]
               },
-              "borderWidthDp": 1,
+              "borderWidthDp": 0,
               "borderColor": {
                 "lightHex": "#10B981",
                 "darkHex": "#10B981",
                 "alpha": 0.24
               },
-              "cornerRadiusDp": 20,
+              "cornerRadiusDp": 24,
               "paddingStartDp": 20,
               "paddingTopDp": 18,
               "paddingEndDp": 20,
-              "paddingBottomDp": 18
+              "paddingBottomDp": 18,
+              "elevationDp": 6
             },
             "children": [
               {
@@ -1865,208 +1858,25 @@
                 }
               },
               {
-                "type": "row",
-                "id": "home_hero_amount_row",
-                "spacingDp": 10,
-                "style": {
-                  "widthMode": "fill",
-                  "verticalAlignment": "bottom"
-                },
-                "children": [
-                  {
-                    "type": "text",
-                    "id": "home_hero_amount",
-                    "text": "{{home.todayTotalFormatted}}",
-                    "textToken": "displayLgMobile",
-                    "color": {
-                      "token": "inverseOnSurface"
-                    },
-                    "tabularNums": true,
-                    "maxLines": 1,
-                    "style": {
-                      "weight": 1
-                    }
-                  },
-                  {
-                    "type": "text",
-                    "id": "home_hero_count",
-                    "text": "{{home.todayCountLabel}}",
-                    "textToken": "labelMd",
-                    "color": {
-                      "token": "inverseOnSurface",
-                      "alpha": 0.9
-                    },
-                    "tabularNums": true
-                  }
-                ]
-              },
-              {
-                "type": "divider",
-                "id": "home_hero_divider",
+                "type": "text",
+                "id": "home_hero_amount",
+                "text": "{{home.todayTotalFormatted}}",
+                "textToken": "displayLgMobile",
                 "color": {
-                  "token": "heroDivider"
+                  "token": "inverseOnSurface"
                 },
-                "thicknessDp": 1
+                "tabularNums": true
               },
               {
-                "type": "row",
-                "id": "home_hero_footer_row",
-                "spacingDp": 10,
-                "style": {
-                  "widthMode": "fill",
-                  "verticalAlignment": "center"
+                "type": "text",
+                "id": "home_hero_count",
+                "text": "{{home.todayCountLabel}}",
+                "textToken": "labelMd",
+                "color": {
+                  "token": "inverseOnSurface",
+                  "alpha": 0.9
                 },
-                "children": [
-                  {
-                    "type": "text",
-                    "id": "home_hero_last_payment",
-                    "text": "{{home.lastPaymentLabel}}",
-                    "textToken": "labelSm",
-                    "color": {
-                      "token": "inverseOnSurface",
-                      "alpha": 0.9
-                    },
-                    "tabularNums": true,
-                    "maxLines": 1,
-                    "style": {
-                      "weight": 1
-                    }
-                  },
-                  {
-                    "type": "button",
-                    "id": "home_hero_view_all_btn",
-                    "text": "@str:home_view_all",
-                    "variant": "inverse",
-                    "fullWidth": false,
-                    "trailingIcon": {
-                      "iconId": "ic_arrow_forward",
-                      "sizeDp": 18,
-                      "tint": {
-                        "token": "inverseSurface"
-                      }
-                    },
-                    "onClick": {
-                      "type": "navigate_tab",
-                      "tabId": "nav_transactions"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "type": "quick_action_grid",
-            "id": "home_quick_actions",
-            "title": "@str:home_quick_access",
-            "columns": 4,
-            "tiles": [
-              {
-                "id": "qa_collect",
-                "label": "My QR",
-                "icon": {
-                  "iconId": "ic_qr_code",
-                  "sizeDp": 24,
-                  "tint": {
-                    "token": "qaTileIcon"
-                  },
-                  "badge": {
-                    "shape": "rounded",
-                    "containerSizeDp": 48,
-                    "cornerRadiusDp": 14,
-                    "backgroundColor": {
-                      "token": "qaTileBg"
-                    },
-                    "borderColor": {
-                      "token": "qaTileStroke"
-                    },
-                    "borderWidthDp": 1
-                  }
-                },
-                "onClick": {
-                  "type": "navigate_tab",
-                  "tabId": "nav_collect"
-                }
-              },
-              {
-                "id": "qa_activity",
-                "label": "Activity",
-                "icon": {
-                  "iconId": "ic_nav_activity",
-                  "sizeDp": 24,
-                  "tint": {
-                    "token": "qaTileIcon"
-                  },
-                  "badge": {
-                    "shape": "rounded",
-                    "containerSizeDp": 48,
-                    "cornerRadiusDp": 14,
-                    "backgroundColor": {
-                      "token": "qaTileBg"
-                    },
-                    "borderColor": {
-                      "token": "qaTileStroke"
-                    },
-                    "borderWidthDp": 1
-                  }
-                },
-                "onClick": {
-                  "type": "navigate_tab",
-                  "tabId": "nav_transactions"
-                }
-              },
-              {
-                "id": "qa_devices",
-                "label": "Devices",
-                "icon": {
-                  "iconId": "ic_devices",
-                  "sizeDp": 24,
-                  "tint": {
-                    "token": "qaTileIcon"
-                  },
-                  "badge": {
-                    "shape": "rounded",
-                    "containerSizeDp": 48,
-                    "cornerRadiusDp": 14,
-                    "backgroundColor": {
-                      "token": "qaTileBg"
-                    },
-                    "borderColor": {
-                      "token": "qaTileStroke"
-                    },
-                    "borderWidthDp": 1
-                  }
-                },
-                "onClick": {
-                  "type": "navigate_tab",
-                  "tabId": "nav_devices"
-                }
-              },
-              {
-                "id": "qa_export",
-                "label": "Export",
-                "icon": {
-                  "iconId": "ic_download",
-                  "sizeDp": 24,
-                  "tint": {
-                    "token": "qaTileIcon"
-                  },
-                  "badge": {
-                    "shape": "rounded",
-                    "containerSizeDp": 48,
-                    "cornerRadiusDp": 14,
-                    "backgroundColor": {
-                      "token": "qaTileBg"
-                    },
-                    "borderColor": {
-                      "token": "qaTileStroke"
-                    },
-                    "borderWidthDp": 1
-                  }
-                },
-                "onClick": {
-                  "type": "export_transactions",
-                  "format": "prompt"
-                }
+                "tabularNums": true
               }
             ]
           },
@@ -2110,51 +1920,71 @@
       "title": "Activity",
       "scrollable": false,
       "root": {
-        "type": "transaction_feed_composite",
-        "id": "activity_feed_main",
-        "title": "Activity",
-        "showStatusInRow": false,
-        "searchPlaceholder": "Search name, UTR, amount…",
-        "searchIcon": {
-          "iconId": "ic_search",
-          "sizeDp": 20
+        "type": "column",
+        "id": "activity_layers",
+        "style": {
+          "widthMode": "fill"
         },
-        "filterIcon": {
-          "iconId": "ic_filter_list",
-          "sizeDp": 20
-        },
-        "clearIcon": {
-          "iconId": "ic_delete",
-          "sizeDp": 18
-        },
-        "emptyIcon": {
-          "iconId": "ic_nav_activity",
-          "sizeDp": 32,
-          "tint": {
-            "token": "onSurfaceVariant"
+        "children": [
+          {
+            "type": "transaction_feed_composite",
+            "id": "activity_header",
+            "title": "Activity",
+            "searchPlaceholder": "Search name, UTR, amount…",
+            "searchIcon": {
+              "iconId": "ic_search",
+              "sizeDp": 20
+            },
+            "filterIcon": {
+              "iconId": "ic_filter_list",
+              "sizeDp": 20
+            },
+            "clearIcon": {
+              "iconId": "ic_delete",
+              "sizeDp": 18
+            },
+            "part": "header"
           },
-          "badge": {
-            "shape": "circle",
-            "containerSizeDp": 64,
-            "backgroundColor": {
-              "token": "surfaceVariant"
+          {
+            "type": "transaction_feed_composite",
+            "id": "activity_list",
+            "showStatusInRow": false,
+            "emptyIcon": {
+              "iconId": "ic_nav_activity",
+              "sizeDp": 32,
+              "tint": {
+                "token": "onSurfaceVariant"
+              },
+              "badge": {
+                "shape": "circle",
+                "containerSizeDp": 64,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "rowIcon": {
+              "iconId": "ic_south_west",
+              "sizeDp": 18,
+              "tint": {
+                "token": "qaTileIcon"
+              },
+              "badge": {
+                "shape": "circle",
+                "containerSizeDp": 36,
+                "backgroundColor": {
+                  "token": "qaTileBg"
+                }
+              }
+            },
+            "showDeviceInRow": true,
+            "showUtrInRow": false,
+            "part": "list",
+            "style": {
+              "weight": 1
             }
           }
-        },
-        "rowIcon": {
-          "iconId": "ic_south_west",
-          "sizeDp": 18,
-          "tint": {
-            "token": "qaTileIcon"
-          },
-          "badge": {
-            "shape": "circle",
-            "containerSizeDp": 36,
-            "backgroundColor": {
-              "token": "qaTileBg"
-            }
-          }
-        }
+        ]
       }
     },
     "tab_collect": {
@@ -2162,38 +1992,62 @@
       "title": "Collect",
       "scrollable": true,
       "root": {
-        "type": "qr_collector_composite",
-        "id": "collect_qr_main",
-        "editIcon": {
-          "iconId": "ic_edit",
-          "sizeDp": 16
+        "type": "column",
+        "id": "collect_layers",
+        "style": {
+          "widthMode": "fill"
         },
-        "scanIcon": {
-          "iconId": "ic_qr_code_scanner",
-          "sizeDp": 16
-        },
-        "uploadIcon": {
-          "iconId": "ic_qr_code",
-          "sizeDp": 16
-        },
-        "amountIcon": {
-          "iconId": "ic_rupee",
-          "sizeDp": 16,
-          "tint": {
-            "token": "primary"
+        "children": [
+          {
+            "type": "qr_collector_composite",
+            "id": "collect_header",
+            "editIcon": {
+              "iconId": "ic_edit",
+              "sizeDp": 16
+            },
+            "scanIcon": {
+              "iconId": "ic_qr_code_scanner",
+              "sizeDp": 16
+            },
+            "uploadIcon": {
+              "iconId": "ic_qr_code",
+              "sizeDp": 16
+            },
+            "headerTitle": "Collect",
+            "headerSubtitle": "Scan to pay with any UPI app",
+            "part": "header"
+          },
+          {
+            "type": "qr_collector_composite",
+            "id": "collect_qr",
+            "emptyQrIcon": {
+              "iconId": "ic_qr_code_empty",
+              "sizeDp": 40,
+              "tint": {
+                "token": "qrDialogCardText"
+              }
+            },
+            "part": "qr"
+          },
+          {
+            "type": "qr_collector_composite",
+            "id": "collect_actions",
+            "amountIcon": {
+              "iconId": "ic_rupee",
+              "sizeDp": 16,
+              "tint": {
+                "token": "onPrimary"
+              }
+            },
+            "shareIcon": {
+              "iconId": "ic_share",
+              "sizeDp": 16
+            },
+            "setAmountLabel": "Set amount",
+            "shareQrLabel": "Share QR",
+            "part": "actions"
           }
-        },
-        "shareIcon": {
-          "iconId": "ic_share",
-          "sizeDp": 16
-        },
-        "emptyQrIcon": {
-          "iconId": "ic_qr_code_empty",
-          "sizeDp": 40,
-          "tint": {
-            "token": "qrDialogCardText"
-          }
-        }
+        ]
       }
     },
     "tab_devices": {
@@ -2201,56 +2055,108 @@
       "title": "Devices",
       "scrollable": true,
       "root": {
-        "type": "devices_composite",
-        "id": "devices_main",
-        "pairIcon": {
-          "iconId": "ic_add",
-          "sizeDp": 18
+        "type": "column",
+        "id": "devices_layers",
+        "style": {
+          "widthMode": "fill"
         },
-        "deviceIcon": {
-          "iconId": "ic_smartphone",
-          "sizeDp": 20,
-          "tint": {
-            "token": "primary"
+        "children": [
+          {
+            "type": "devices_composite",
+            "id": "devices_header",
+            "pairIcon": {
+              "iconId": "ic_add",
+              "sizeDp": 18
+            },
+            "pairButtonLabel": "Pair device",
+            "part": "header",
+            "headerTitle": "Devices"
           },
-          "badge": {
-            "shape": "squircle",
-            "containerSizeDp": 40,
-            "cornerRadiusDp": 12,
-            "backgroundColor": {
-              "token": "surfaceVariant"
-            }
-          }
-        },
-        "cloudIcon": {
-          "iconId": "ic_cloud_done",
-          "sizeDp": 22,
-          "tint": {
-            "token": "secondary"
+          {
+            "type": "devices_composite",
+            "id": "devices_current",
+            "deviceIcon": {
+              "iconId": "ic_smartphone",
+              "sizeDp": 20,
+              "tint": {
+                "token": "primary"
+              },
+              "badge": {
+                "shape": "squircle",
+                "containerSizeDp": 40,
+                "cornerRadiusDp": 12,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "moreIcon": {
+              "iconId": "ic_chevron_right",
+              "sizeDp": 20
+            },
+            "authorizedDevicesTitle": "This device",
+            "showLastActive": true,
+            "showModelCode": false,
+            "part": "current"
           },
-          "badge": {
-            "shape": "squircle",
-            "containerSizeDp": 40,
-            "cornerRadiusDp": 12,
-            "backgroundColor": {
-              "token": "surfaceVariant"
-            }
+          {
+            "type": "devices_composite",
+            "id": "devices_team",
+            "deviceIcon": {
+              "iconId": "ic_smartphone",
+              "sizeDp": 20,
+              "tint": {
+                "token": "primary"
+              },
+              "badge": {
+                "shape": "squircle",
+                "containerSizeDp": 40,
+                "cornerRadiusDp": 12,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "moreIcon": {
+              "iconId": "ic_chevron_right",
+              "sizeDp": 20
+            },
+            "showLastActive": true,
+            "part": "team",
+            "roleVisibility": [
+              "ADMIN"
+            ]
+          },
+          {
+            "type": "devices_composite",
+            "id": "devices_store",
+            "cloudIcon": {
+              "iconId": "ic_cloud_done",
+              "sizeDp": 22,
+              "tint": {
+                "token": "secondary"
+              },
+              "badge": {
+                "shape": "squircle",
+                "containerSizeDp": 40,
+                "cornerRadiusDp": 12,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "deleteIcon": {
+              "iconId": "ic_delete",
+              "sizeDp": 20,
+              "tint": {
+                "token": "error"
+              }
+            },
+            "part": "store",
+            "autoPublishLabel": "Share payment alerts",
+            "autoPublishDesc": "Send new alerts to the shared feed."
           }
-        },
-        "deleteIcon": {
-          "iconId": "ic_delete",
-          "sizeDp": 20,
-          "tint": {
-            "token": "error"
-          }
-        },
-        "moreIcon": {
-          "iconId": "ic_more_vert",
-          "sizeDp": 20,
-          "tint": {
-            "token": "onSurfaceVariant"
-          }
-        }
+        ]
       }
     },
     "tab_settings": {
@@ -2282,22 +2188,13 @@
                 "color": {
                   "token": "onSurface"
                 }
-              },
-              {
-                "type": "text",
-                "id": "settings_subtitle",
-                "text": "Alerts, capture security, theme, and data",
-                "textToken": "bodyMd",
-                "color": {
-                  "token": "onSurfaceVariant"
-                }
               }
             ]
           },
           {
             "type": "text",
             "id": "settings_alerts_header",
-            "text": "Alerts & security",
+            "text": "Payment alerts",
             "textToken": "titleMd",
             "color": {
               "token": "onSurface"
@@ -2313,72 +2210,6 @@
             "children": [
               {
                 "type": "switch_row",
-                "id": "switch_listener",
-                "title": "UPI payment listener",
-                "subtitle": "Read incoming payment notifications automatically",
-                "checkedBinding": "settings.listenerEnabled",
-                "prefKey": "listener_enabled",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "divider",
-                "id": "div_listener_sms",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "switch_row",
-                "id": "switch_bank_sms",
-                "title": "Bank SMS UTR enrichment",
-                "subtitle": "Match bank SMS messages to attach 12-digit UTRs",
-                "checkedBinding": "settings.bankSmsEnabled",
-                "prefKey": "bank_sms_enabled",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "divider",
-                "id": "div_sms_spoof",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "switch_row",
-                "id": "switch_anti_spoof",
-                "title": "DLT sender anti-spoof",
-                "subtitle": "Accept bank SMS only from verified DLT sender headers",
-                "checkedBinding": "settings.smsAntiSpoof",
-                "prefKey": "sms_anti_spoof",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "divider",
-                "id": "div_spoof_alerts",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
-                }
-              },
-              {
-                "type": "switch_row",
                 "id": "switch_payment_alerts",
                 "title": "Payment notifications",
                 "subtitle": "Show notification banner when new payment arrives",
@@ -2392,68 +2223,10 @@
               {
                 "type": "switch_row",
                 "id": "switch_soundbox",
-                "title": "Voice Soundbox alerts",
+                "title": "Voice alerts",
                 "subtitle": "Speak received rupee amounts out loud",
                 "checkedBinding": "settings.soundboxEnabled",
                 "prefKey": "soundbox_enabled"
-              },
-              {
-                "type": "divider",
-                "id": "div_soundbox_bio"
-              },
-              {
-                "type": "switch_row",
-                "id": "switch_biometric",
-                "title": "App lock",
-                "subtitle": "Require biometric or device PIN when opening PayHook",
-                "checkedBinding": "settings.biometricLock",
-                "prefKey": "biometric_lock"
-              }
-            ]
-          },
-          {
-            "type": "card",
-            "id": "settings_devices_entry_card",
-            "variant": "outlined",
-            "onClick": {
-              "type": "navigate_tab",
-              "tabId": "nav_devices"
-            },
-            "style": {
-              "widthMode": "fill"
-            },
-            "children": [
-              {
-                "type": "clickable_row",
-                "id": "row_connected_devices_shortcut",
-                "title": "Connected devices",
-                "subtitle": "{{settings.devicesSummary}}",
-                "leadingIcon": {
-                  "iconId": "ic_devices",
-                  "sizeDp": 22,
-                  "tint": {
-                    "token": "secondary"
-                  },
-                  "badge": {
-                    "shape": "squircle",
-                    "containerSizeDp": 40,
-                    "cornerRadiusDp": 12,
-                    "backgroundColor": {
-                      "token": "surfaceVariant"
-                    }
-                  }
-                },
-                "trailingIcon": {
-                  "iconId": "ic_chevron_right",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "onSurfaceVariant"
-                  }
-                },
-                "onClick": {
-                  "type": "navigate_tab",
-                  "tabId": "nav_devices"
-                }
               }
             ]
           },
@@ -2500,8 +2273,75 @@
           },
           {
             "type": "text",
+            "id": "settings_security",
+            "text": "Security & devices",
+            "textToken": "titleMd",
+            "color": {
+              "token": "onSurface"
+            }
+          },
+          {
+            "type": "card",
+            "id": "settings_devices_entry_card",
+            "variant": "outlined",
+            "onClick": {
+              "type": "navigate_tab",
+              "tabId": "nav_devices"
+            },
+            "style": {
+              "widthMode": "fill"
+            },
+            "children": [
+              {
+                "type": "switch_row",
+                "id": "switch_biometric",
+                "title": "App lock",
+                "subtitle": "Require biometric or device PIN when opening PayHook",
+                "checkedBinding": "settings.biometricLock",
+                "prefKey": "biometric_lock"
+              },
+              {
+                "type": "divider",
+                "id": "div_soundbox_bio"
+              },
+              {
+                "type": "clickable_row",
+                "id": "row_connected_devices_shortcut",
+                "title": "Connected devices",
+                "subtitle": "{{settings.devicesSummary}}",
+                "leadingIcon": {
+                  "iconId": "ic_devices",
+                  "sizeDp": 22,
+                  "tint": {
+                    "token": "secondary"
+                  },
+                  "badge": {
+                    "shape": "squircle",
+                    "containerSizeDp": 40,
+                    "cornerRadiusDp": 12,
+                    "backgroundColor": {
+                      "token": "surfaceVariant"
+                    }
+                  }
+                },
+                "trailingIcon": {
+                  "iconId": "ic_chevron_right",
+                  "sizeDp": 20,
+                  "tint": {
+                    "token": "onSurfaceVariant"
+                  }
+                },
+                "onClick": {
+                  "type": "navigate_tab",
+                  "tabId": "nav_devices"
+                }
+              }
+            ]
+          },
+          {
+            "type": "text",
             "id": "settings_data_header",
-            "text": "Data & setup",
+            "text": "Payment capture & data",
             "textToken": "titleMd",
             "color": {
               "token": "onSurface"
@@ -2516,41 +2356,176 @@
             },
             "children": [
               {
-                "type": "clickable_row",
-                "id": "row_capture_permissions",
-                "title": "Capture permissions",
-                "subtitle": "Check notification, SMS, and battery access",
-                "leadingIcon": {
-                  "iconId": "ic_phonelink_ring",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "onSurfaceVariant"
+                "type": "collapsible_section",
+                "id": "settings_capture",
+                "title": "Payment capture",
+                "initiallyExpanded": false,
+                "children": [
+                  {
+                    "type": "switch_row",
+                    "id": "switch_listener",
+                    "title": "UPI payment listener",
+                    "subtitle": "Read incoming payment notifications automatically",
+                    "checkedBinding": "settings.listenerEnabled",
+                    "prefKey": "listener_enabled",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "divider",
+                    "id": "div_listener_sms",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "switch_row",
+                    "id": "switch_bank_sms",
+                    "title": "Match bank SMS",
+                    "subtitle": "Match bank SMS messages to attach 12-digit UTRs",
+                    "checkedBinding": "settings.bankSmsEnabled",
+                    "prefKey": "bank_sms_enabled",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "divider",
+                    "id": "div_sms_spoof",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "switch_row",
+                    "id": "switch_anti_spoof",
+                    "title": "Verify SMS senders",
+                    "subtitle": "Accept bank SMS only from verified DLT sender headers",
+                    "checkedBinding": "settings.smsAntiSpoof",
+                    "prefKey": "sms_anti_spoof",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "divider",
+                    "id": "div_spoof_alerts",
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
+                  },
+                  {
+                    "type": "clickable_row",
+                    "id": "row_capture_permissions",
+                    "title": "Capture permissions",
+                    "subtitle": "Check notification, SMS, and battery access",
+                    "leadingIcon": {
+                      "iconId": "ic_phonelink_ring",
+                      "sizeDp": 20,
+                      "tint": {
+                        "token": "onSurfaceVariant"
+                      }
+                    },
+                    "trailingIcon": {
+                      "iconId": "ic_chevron_right",
+                      "sizeDp": 20,
+                      "tint": {
+                        "token": "onSurfaceVariant"
+                      }
+                    },
+                    "onClick": {
+                      "type": "open_dialog",
+                      "dialogId": "dialog_capture_permissions"
+                    },
+                    "visibleIf": {
+                      "type": "eq",
+                      "key": "capabilities.canListen",
+                      "value": "true"
+                    }
                   }
-                },
-                "trailingIcon": {
-                  "iconId": "ic_chevron_right",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "onSurfaceVariant"
-                  }
-                },
-                "onClick": {
-                  "type": "open_dialog",
-                  "dialogId": "dialog_capture_permissions"
-                },
+                ],
                 "visibleIf": {
                   "type": "eq",
                   "key": "capabilities.canListen",
                   "value": "true"
+                },
+                "style": {
+                  "paddingStartDp": 16,
+                  "paddingEndDp": 16,
+                  "paddingTopDp": 4,
+                  "paddingBottomDp": 4
                 }
               },
               {
-                "type": "divider",
-                "id": "div_perm_wizard",
-                "visibleIf": {
-                  "type": "eq",
-                  "key": "capabilities.canListen",
-                  "value": "true"
+                "type": "collapsible_section",
+                "id": "settings_history",
+                "title": "Transaction history",
+                "initiallyExpanded": false,
+                "children": [
+                  {
+                    "type": "clickable_row",
+                    "id": "row_export_logs",
+                    "title": "Export history",
+                    "subtitle": "Save transactions as CSV or JSON",
+                    "leadingIcon": {
+                      "iconId": "ic_download",
+                      "sizeDp": 20,
+                      "tint": {
+                        "token": "onSurfaceVariant"
+                      }
+                    },
+                    "trailingIcon": {
+                      "iconId": "ic_chevron_right",
+                      "sizeDp": 20,
+                      "tint": {
+                        "token": "onSurfaceVariant"
+                      }
+                    },
+                    "onClick": {
+                      "type": "export_transactions",
+                      "format": "prompt"
+                    }
+                  },
+                  {
+                    "type": "divider",
+                    "id": "div_export_clear"
+                  },
+                  {
+                    "type": "clickable_row",
+                    "id": "row_clear_logs",
+                    "title": "Clear local history",
+                    "subtitle": "Delete cached payment records from this phone",
+                    "leadingIcon": {
+                      "iconId": "ic_delete",
+                      "sizeDp": 20,
+                      "tint": {
+                        "token": "error"
+                      }
+                    },
+                    "destructive": true,
+                    "onClick": {
+                      "type": "clear_local_logs"
+                    }
+                  }
+                ],
+                "style": {
+                  "paddingStartDp": 16,
+                  "paddingEndDp": 16,
+                  "paddingTopDp": 4,
+                  "paddingBottomDp": 4
                 }
               },
               {
@@ -2574,55 +2549,6 @@
                 },
                 "onClick": {
                   "type": "open_onboarding"
-                }
-              },
-              {
-                "type": "divider",
-                "id": "div_wizard_export"
-              },
-              {
-                "type": "clickable_row",
-                "id": "row_export_logs",
-                "title": "Export history",
-                "subtitle": "Save transactions as CSV or JSON",
-                "leadingIcon": {
-                  "iconId": "ic_download",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "onSurfaceVariant"
-                  }
-                },
-                "trailingIcon": {
-                  "iconId": "ic_chevron_right",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "onSurfaceVariant"
-                  }
-                },
-                "onClick": {
-                  "type": "export_transactions",
-                  "format": "prompt"
-                }
-              },
-              {
-                "type": "divider",
-                "id": "div_export_clear"
-              },
-              {
-                "type": "clickable_row",
-                "id": "row_clear_logs",
-                "title": "Clear local history",
-                "subtitle": "Delete cached payment records from this phone",
-                "leadingIcon": {
-                  "iconId": "ic_delete",
-                  "sizeDp": 20,
-                  "tint": {
-                    "token": "error"
-                  }
-                },
-                "destructive": true,
-                "onClick": {
-                  "type": "clear_local_logs"
                 }
               }
             ]
@@ -2648,52 +2574,183 @@
       "title": "Welcome to PayHook",
       "scrollable": true,
       "root": {
-        "type": "onboarding_step_composite",
-        "id": "ob_role_comp",
-        "stepType": "role",
-        "title": "Welcome to PayHook",
-        "subtitle": "Choose your role to get started.",
-        "adminCardIcon": {
-          "iconId": "ic_smartphone",
-          "sizeDp": 26,
-          "tint": {
-            "token": "qaTileIcon"
-          },
-          "badge": {
-            "shape": "rounded",
-            "containerSizeDp": 52,
-            "cornerRadiusDp": 14,
-            "backgroundColor": {
-              "token": "qaTileBg"
-            },
-            "borderColor": {
-              "token": "qaTileStroke"
-            },
-            "borderWidthDp": 1
-          }
+        "type": "column",
+        "id": "welcome_layers",
+        "style": {
+          "widthMode": "fill"
         },
-        "teamCardIcon": {
-          "iconId": "ic_devices",
-          "sizeDp": 26,
-          "tint": {
-            "token": "primary"
+        "children": [
+          {
+            "type": "card",
+            "id": "welcome_card",
+            "variant": "hero",
+            "style": {
+              "widthMode": "fill",
+              "backgroundColor": {
+                "token": "inverseSurface"
+              },
+              "contentColor": {
+                "token": "inverseOnSurface"
+              },
+              "gradient": {
+                "type": "linear",
+                "angleDeg": 28,
+                "colors": [
+                  {
+                    "lightHex": "#0C2634",
+                    "darkHex": "#0C2634"
+                  },
+                  {
+                    "lightHex": "#06544E",
+                    "darkHex": "#06544E"
+                  }
+                ]
+              },
+              "borderWidthDp": 0,
+              "borderColor": {
+                "lightHex": "#10B981",
+                "darkHex": "#10B981",
+                "alpha": 0.24
+              },
+              "cornerRadiusDp": 24,
+              "paddingStartDp": 20,
+              "paddingTopDp": 18,
+              "paddingEndDp": 20,
+              "paddingBottomDp": 18,
+              "elevationDp": 6,
+              "marginStartDp": 18,
+              "marginEndDp": 18,
+              "marginBottomDp": 12
+            },
+            "spacingDp": 8,
+            "children": [
+              {
+                "type": "text",
+                "id": "welcome_title",
+                "text": "Welcome to PayHook",
+                "textToken": "headlineLg",
+                "color": {
+                  "token": "inverseOnSurface"
+                }
+              },
+              {
+                "type": "text",
+                "id": "welcome_subtitle",
+                "text": "How will you use this phone?",
+                "textToken": "bodyMd",
+                "color": {
+                  "token": "inverseOnSurface"
+                }
+              }
+            ]
           },
-          "badge": {
-            "shape": "squircle",
-            "containerSizeDp": 52,
-            "cornerRadiusDp": 14,
-            "backgroundColor": {
-              "token": "surfaceVariant"
-            }
+          {
+            "type": "onboarding_step_composite",
+            "id": "welcome_admin",
+            "stepType": "role",
+            "title": "Welcome to PayHook",
+            "subtitle": "How will you use this phone?",
+            "adminCardIcon": {
+              "iconId": "ic_smartphone",
+              "sizeDp": 26,
+              "tint": {
+                "token": "qaTileIcon"
+              },
+              "badge": {
+                "shape": "rounded",
+                "containerSizeDp": 52,
+                "cornerRadiusDp": 14,
+                "backgroundColor": {
+                  "token": "qaTileBg"
+                },
+                "borderColor": {
+                  "token": "qaTileStroke"
+                },
+                "borderWidthDp": 1
+              }
+            },
+            "teamCardIcon": {
+              "iconId": "ic_devices",
+              "sizeDp": 26,
+              "tint": {
+                "token": "primary"
+              },
+              "badge": {
+                "shape": "squircle",
+                "containerSizeDp": 52,
+                "cornerRadiusDp": 14,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "chevronIcon": {
+              "iconId": "ic_chevron_right",
+              "sizeDp": 22,
+              "tint": {
+                "token": "onSurfaceVariant"
+              }
+            },
+            "adminCardTitle": "Manage my store",
+            "teamCardTitle": "Join a store",
+            "adminCardDesc": "Admin · Set up payments and manage team devices.",
+            "teamCardDesc": "Team · Connect with an invitation from your admin.",
+            "choice": "admin"
+          },
+          {
+            "type": "onboarding_step_composite",
+            "id": "welcome_team",
+            "stepType": "role",
+            "title": "Welcome to PayHook",
+            "subtitle": "How will you use this phone?",
+            "adminCardIcon": {
+              "iconId": "ic_smartphone",
+              "sizeDp": 26,
+              "tint": {
+                "token": "qaTileIcon"
+              },
+              "badge": {
+                "shape": "rounded",
+                "containerSizeDp": 52,
+                "cornerRadiusDp": 14,
+                "backgroundColor": {
+                  "token": "qaTileBg"
+                },
+                "borderColor": {
+                  "token": "qaTileStroke"
+                },
+                "borderWidthDp": 1
+              }
+            },
+            "teamCardIcon": {
+              "iconId": "ic_devices",
+              "sizeDp": 26,
+              "tint": {
+                "token": "primary"
+              },
+              "badge": {
+                "shape": "squircle",
+                "containerSizeDp": 52,
+                "cornerRadiusDp": 14,
+                "backgroundColor": {
+                  "token": "surfaceVariant"
+                }
+              }
+            },
+            "chevronIcon": {
+              "iconId": "ic_chevron_right",
+              "sizeDp": 22,
+              "tint": {
+                "token": "onSurfaceVariant"
+              }
+            },
+            "adminCardTitle": "Manage my store",
+            "teamCardTitle": "Join a store",
+            "adminCardDesc": "Admin · Set up payments and manage team devices.",
+            "teamCardDesc": "Team · Connect with an invitation from your admin.",
+            "choice": "team"
           }
-        },
-        "chevronIcon": {
-          "iconId": "ic_chevron_right",
-          "sizeDp": 22,
-          "tint": {
-            "token": "onSurfaceVariant"
-          }
-        }
+        ]
       }
     },
     "onboarding_admin_auth": {
@@ -2737,7 +2794,7 @@
         "stepType": "permissions",
         "title": "Set up payment alerts",
         "subtitle": "Allow notification access to capture UPI alerts. SMS access is optional.",
-        "primaryButtonText": "Go to Dashboard",
+        "primaryButtonText": "Continue to Home",
         "secondaryButtonText": "Finish later",
         "footerNote": "PayHook reads alerts. Confirm settlement with your bank."
       }
@@ -2769,7 +2826,8 @@
           "tint": {
             "token": "onSurface"
           }
-        }
+        },
+        "title": "PayHook is locked"
       }
     },
     "sheet_transaction_detail": {
@@ -2789,6 +2847,12 @@
         },
         "children": [
           {
+            "type": "text",
+            "id": "tx_sheet_heading",
+            "text": "Transaction details",
+            "textToken": "titleLg"
+          },
+          {
             "type": "row",
             "id": "tx_sheet_hero_row",
             "spacingDp": 10,
@@ -2803,7 +2867,6 @@
                 "text": "{{tx.amountFormatted}}",
                 "textToken": "displayLgMobile",
                 "tabularNums": true,
-                "maxLines": 1,
                 "style": {
                   "weight": 1
                 }
@@ -2871,34 +2934,21 @@
                 "label": "UPI Ref (UTR)",
                 "value": "{{tx.utrDisplay}}",
                 "valueToken": "monoMd",
-                "trailingIcon": {
-                  "iconId": "ic_copy",
-                  "sizeDp": 18,
-                  "tint": {
-                    "token": "primary"
-                  }
-                },
                 "onTrailingClick": {
                   "type": "copy_text",
                   "bindingKey": "tx.utrRaw",
                   "toastMessage": "UTR copied"
+                },
+                "valueColor": {
+                  "token": "primary"
                 }
               }
             ]
           },
           {
-            "type": "text",
-            "id": "tx_sheet_disclaimer",
-            "text": "Captured from payment alerts — verify final credit in your bank or UPI app.",
-            "textToken": "labelSm",
-            "color": {
-              "token": "onSurfaceVariant"
-            }
-          },
-          {
             "type": "button",
             "id": "tx_sheet_close_btn",
-            "text": "Close",
+            "text": "Done",
             "variant": "tonal",
             "onClick": {
               "type": "dismiss_overlay"

@@ -45,11 +45,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -147,6 +147,7 @@ data class SduiDomainBindings(
     val biometricModality: BiometricModality = BiometricModality.NONE,
     val hasFaceHardware: Boolean = false,
     val onboardingState: OnboardingUiState = OnboardingUiState(),
+    val highlightedPaymentId: String? = null,
     val isActivitySearchOpen: Boolean = false,
     val onActivitySearchOpenChange: (Boolean) -> Unit = {},
     val onOpenTransactionsTab: () -> Unit = {},
@@ -235,6 +236,7 @@ private fun RecentPaymentsComposite(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
+                    .heightIn(min = 48.dp)
                     .clickable(onClick = bindings.onOpenTransactionsTab)
                     .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +259,7 @@ private fun RecentPaymentsComposite(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
-            border = BorderStroke(dims.cardStrokeWidthDp.dp, colors.outlineVariant),
+            elevation = CardDefaults.cardElevation(defaultElevation = dims.cardElevationDp.dp),
         ) {
             when {
                 state.isLoading && recent.isEmpty() -> {
@@ -285,6 +287,7 @@ private fun RecentPaymentsComposite(
                         recent.forEachIndexed { index, tx ->
                             RecentPaymentRow(
                                 tx = tx,
+                                highlighted = tx.stableId == bindings.highlightedPaymentId,
                                 node = node,
                                 onClick = { bindings.onTransactionClick(tx) },
                             )
@@ -353,11 +356,17 @@ private fun MonogramAvatar(sender: String) {
 
 @Composable
 private fun RecentPaymentRow(
+    highlighted: Boolean,
     tx: DisplayTransaction,
     node: SduiNode.RecentPaymentsCompositeNode,
     onClick: () -> Unit,
 ) {
     val colors = PayHookTheme.colors
+    val highlight by animateColorAsState(
+        if (highlighted) colors.primaryContainer else Color.Transparent,
+        animationSpec = tween(if (highlighted) 130 else 300),
+        label = "incoming_payment",
+    )
     val sender = tx.senderName?.takeIf { it.isNotBlank() } ?: "Customer"
     val baseMeta = stringResource(
         R.string.tx_subtitle_fmt,
@@ -376,6 +385,7 @@ private fun RecentPaymentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(highlight)
             .tactileClickable(pressScale = 0.985f, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -467,8 +477,8 @@ private fun TransactionFeedComposite(
         else -> stringResource(R.string.home_no_payments_today)
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        Column(
+    Column(modifier = if (node.part == "header") modifier.fillMaxWidth() else modifier.fillMaxSize()) {
+        if (node.part != "list") Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(colors.surface)
@@ -495,7 +505,7 @@ private fun TransactionFeedComposite(
                     IconButton(
                         onClick = bindings.onOpenFilterSheet,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(if (active) colors.primaryContainer else colors.surfaceVariant)
                             .border(0.75.dp, if (active) colors.primary else colors.outlineVariant, CircleShape),
@@ -521,7 +531,7 @@ private fun TransactionFeedComposite(
                             }
                         },
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(if (searchOpen) colors.primaryContainer else colors.surfaceVariant)
                             .border(0.75.dp, if (searchOpen) colors.primary else colors.outlineVariant, CircleShape),
@@ -580,7 +590,7 @@ private fun TransactionFeedComposite(
                 )
             }
         }
-
+        if (node.part == "header") return@Column
         val listState = rememberLazyListState()
         val currentHasMore by rememberUpdatedState(state.hasMoreTransactions)
         val currentIsLoadingMore by rememberUpdatedState(state.isLoadingMoreTransactions)
@@ -875,10 +885,10 @@ private fun QrCollectorComposite(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = dims.screenHorizontalPaddingDp.dp, vertical = 18.dp),
+            .padding(horizontal = dims.screenHorizontalPaddingDp.dp, vertical = if (node.part == "all") 18.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (node.part == "all" || node.part == "header") Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(text = env.resolveText(node.headerTitle), style = PayHookTheme.typography.headlineMd, color = colors.onSurface)
                 Text(
@@ -904,7 +914,7 @@ private fun QrCollectorComposite(
             }
         }
 
-        if (!state.isReadOnlySharedQr && !state.isMerchantConfigured) {
+        if ((node.part == "all" || node.part == "header") && !state.isReadOnlySharedQr && !state.isMerchantConfigured) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
@@ -940,11 +950,13 @@ private fun QrCollectorComposite(
             }
         }
 
-        Card(
+        val fixedAmount = state.formattedAmount
+        val qrReady = state.qrBitmap != null && state.isMerchantConfigured && state.upiUri != null
+        if (node.part == "all" || node.part == "qr") Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = if (node.part == "qr") colors.inverseSurface else colors.surfaceContainerLowest),
+            elevation = CardDefaults.cardElevation(defaultElevation = (node.style.elevationDp ?: 2f).dp),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(20.dp),
@@ -959,13 +971,12 @@ private fun QrCollectorComposite(
                 Text(
                     text = payeeText,
                     style = PayHookTheme.typography.titleLg,
-                    color = colors.onSurface,
+                    color = if (node.part == "qr") colors.inverseOnSurface else colors.onSurface,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                val fixedAmount = state.formattedAmount
                 if (!fixedAmount.isNullOrBlank() && state.isMerchantConfigured) {
                     Box(
                         modifier = Modifier
@@ -981,7 +992,7 @@ private fun QrCollectorComposite(
                     }
                 }
 
-                val qrReady = (state.qrBitmap != null) && state.isMerchantConfigured && (state.upiUri != null)
+
                 Column(
                     modifier = Modifier
                         .widthIn(max = (node.qrBoxSizeDp + 36f).dp)
@@ -1066,66 +1077,68 @@ private fun QrCollectorComposite(
                         }
                     }
                 }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = bindings.onOpenSetAmount,
-                        enabled = qrReady,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, colors.outlineVariant),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    ) {
-                        SduiIcon(
-                            iconRef = node.amountIcon ?: SduiIconRef(iconId = "ic_rupee", sizeDp = 16f),
-                            bundleIcons = env.bundle.icons,
-                            fallbackTint = colors.primary,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (!fixedAmount.isNullOrBlank() && state.isMerchantConfigured) {
-                                stringResource(R.string.collect_amount_btn_fmt, fixedAmount)
-                            } else {
-                                env.resolveText(node.setAmountLabel)
-                            },
-                            style = PayHookTheme.typography.labelMd,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Button(
-                        onClick = bindings.onShareQr,
-                        enabled = qrReady,
-                        shape = RoundedCornerShape(999.dp),
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                    ) {
-                        SduiIcon(
-                            iconRef = node.shareIcon ?: SduiIconRef(iconId = "ic_share", sizeDp = 16f),
-                            bundleIcons = env.bundle.icons,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = env.resolveText(node.shareQrLabel),
-                            style = PayHookTheme.typography.labelMd,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                Text(
-                    text = env.resolveText(node.disclaimerText),
-                    style = PayHookTheme.typography.labelSm,
-                    color = colors.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
             }
+        }
+        if (node.part == "all" || node.part == "actions") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Button(
+                    onClick = bindings.onOpenSetAmount,
+                    enabled = qrReady,
+                    shape = RoundedCornerShape(dims.buttonCornerRadiusDp.dp),
+                    border = BorderStroke(1.dp, colors.outlineVariant),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    SduiIcon(
+                        iconRef = node.amountIcon ?: SduiIconRef(iconId = "ic_rupee", sizeDp = 16f),
+                        bundleIcons = env.bundle.icons,
+                        fallbackTint = colors.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (!fixedAmount.isNullOrBlank() && state.isMerchantConfigured) {
+                            stringResource(R.string.collect_amount_btn_fmt, fixedAmount)
+                        } else {
+                            env.resolveText(node.setAmountLabel)
+                        },
+                        style = PayHookTheme.typography.labelMd,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                OutlinedButton(
+                    onClick = bindings.onShareQr,
+                    enabled = qrReady,
+                    shape = RoundedCornerShape(dims.buttonCornerRadiusDp.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                    SduiIcon(
+                        iconRef = node.shareIcon ?: SduiIconRef(iconId = "ic_share", sizeDp = 16f),
+                        bundleIcons = env.bundle.icons,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = env.resolveText(node.shareQrLabel),
+                        style = PayHookTheme.typography.labelMd,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Text(
+                text = env.resolveText(node.disclaimerText),
+                style = PayHookTheme.typography.labelSm,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DevicesComposite(
     node: SduiNode.DevicesCompositeNode,
@@ -1150,10 +1163,10 @@ private fun DevicesComposite(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = dims.screenHorizontalPaddingDp.dp, vertical = 14.dp),
+            .padding(horizontal = dims.screenHorizontalPaddingDp.dp, vertical = if (node.part == "all") 14.dp else 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (node.part == "all" || node.part == "header") Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = env.resolveText(node.headerTitle), style = PayHookTheme.typography.headlineMd, color = colors.onSurface)
                 Text(text = summaryText, style = PayHookTheme.typography.labelSm, color = colors.onSurfaceVariant)
@@ -1174,18 +1187,33 @@ private fun DevicesComposite(
             }
         }
 
-        Text(
+        if (node.part == "all" || node.part == "current") Text(
             text = if (state.isOwner) env.resolveText(node.authorizedDevicesTitle) else env.resolveText(node.thisDeviceSectionTitle),
             style = PayHookTheme.typography.titleMd,
             color = colors.onSurface,
         )
 
-        var thisDeviceMenuOpen by remember { mutableStateOf(false) }
-        Card(
+        var thisDeviceMenuOpen by remember(state.myDeviceId) { mutableStateOf(false) }
+        if (thisDeviceMenuOpen) {
+            ModalBottomSheet(
+                onDismissRequest = { thisDeviceMenuOpen = false },
+                containerColor = colors.surfaceContainerLowest,
+            ) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.btn_rename_device)) },
+                    onClick = {
+                        thisDeviceMenuOpen = false
+                        bindings.onRenameDevice(state.myDeviceId, state.myDeviceName)
+                    },
+                )
+            }
+        }
+        if (node.part == "all" || node.part == "current") Card(
+            onClick = { thisDeviceMenuOpen = true },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
-            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
-            border = BorderStroke(dims.cardStrokeWidthDp.dp, colors.outlineVariant),
+            colors = CardDefaults.cardColors(containerColor = colors.inverseSurface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1198,7 +1226,7 @@ private fun DevicesComposite(
                         Text(
                             text = state.myDeviceName.ifBlank { state.myDeviceModel },
                             style = PayHookTheme.typography.titleMd,
-                            color = colors.onSurface,
+                            color = colors.inverseOnSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1206,30 +1234,17 @@ private fun DevicesComposite(
                             Text(
                                 text = state.myDeviceId.ifBlank { state.myDeviceModel },
                                 style = PayHookTheme.typography.monoSm,
-                                color = colors.onSurfaceVariant,
+                                color = colors.inverseOnSurface.copy(alpha = 0.8f),
                                 maxLines = 1,
                             )
                         }
                     }
-                    Box {
-                        IconButton(onClick = { thisDeviceMenuOpen = true }) {
-                            SduiIcon(
-                                iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_more_vert", sizeDp = 20f),
-                                bundleIcons = env.bundle.icons,
-                                contentDescription = stringResource(R.string.device_options),
-                                fallbackTint = colors.onSurfaceVariant,
-                            )
-                        }
-                        DropdownMenu(expanded = thisDeviceMenuOpen, onDismissRequest = { thisDeviceMenuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.btn_rename_device)) },
-                                onClick = {
-                                    thisDeviceMenuOpen = false
-                                    bindings.onRenameDevice(state.myDeviceId, state.myDeviceName)
-                                },
-                            )
-                        }
-                    }
+                    SduiIcon(
+                        iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_chevron_right", sizeDp = 20f),
+                        bundleIcons = env.bundle.icons,
+                        contentDescription = stringResource(R.string.device_options),
+                        fallbackTint = colors.inverseOnSurface,
+                    )
                 }
                 if (node.showLastActive) {
                     val context = LocalContext.current
@@ -1237,17 +1252,17 @@ private fun DevicesComposite(
                     val lastActiveAt = thisDevice?.lastSeenAt?.takeIf { it > 0L }
                         ?: System.currentTimeMillis().takeIf { state.myDeviceId.isNotBlank() }
                         ?: 0L
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.outlineVariant)
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = colors.heroDivider)
                     Text(
                         text = DeviceDisplayRules.formatLastActive(lastActiveAt, context),
                         style = PayHookTheme.typography.labelSm,
-                        color = colors.onSurfaceVariant,
+                        color = colors.inverseOnSurface.copy(alpha = 0.8f),
                     )
                 }
             }
         }
 
-        if (state.isOwner) {
+        if (state.isOwner && (node.part == "all" || node.part == "team")) {
             when {
                 state.isLoading -> repeat(3) { SduiShimmerRow(variant = "device") }
                 otherDevices.isEmpty() -> {
@@ -1280,7 +1295,7 @@ private fun DevicesComposite(
         }
 
         // Owner / Cloud Account Card
-        Card(
+        if (node.part == "all" || node.part == "store") Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
             colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
@@ -1327,56 +1342,42 @@ private fun DevicesComposite(
                             colors = SwitchDefaults.colors(checkedThumbColor = colors.onPrimary, checkedTrackColor = colors.primary),
                         )
                     }
-
-                    if (state.isOwner) {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = colors.outlineVariant)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = bindings.onClearSharedFeed)
-                                .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            SduiIcon(
-                                iconRef = node.deleteIcon ?: SduiIconRef(iconId = "ic_delete", sizeDp = 20f),
-                                bundleIcons = env.bundle.icons,
-                                fallbackTint = colors.error,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(text = env.resolveText(node.clearFeedLabel), style = PayHookTheme.typography.bodyMd, color = colors.error)
-                                Text(text = env.resolveText(node.clearFeedDesc), style = PayHookTheme.typography.labelSm, color = colors.onSurfaceVariant)
-                            }
-                        }
-                    }
                 }
-
-                HorizontalDivider(modifier = Modifier.padding(top = 12.dp, bottom = 10.dp), color = colors.outlineVariant)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (!state.isOwner && state.isPairedUser) {
-                        FilledTonalButton(
-                            onClick = bindings.onDisconnectStore,
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = colors.statusFailedBg,
-                                contentColor = colors.statusFailedText,
-                            ),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier.padding(end = 8.dp),
-                        ) {
-                            Text(text = env.resolveText(node.disconnectStoreLabel), style = PayHookTheme.typography.labelMd)
-                        }
-                    }
-                    if (state.isOwner || !state.isPairedUser) {
-                        OutlinedButton(
-                            onClick = {
-                                if (state.isOwner) bindings.onSignOutOwner() else bindings.onOpenPairingDrawer(true)
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                        ) {
-                            Text(
-                                text = if (state.isOwner) env.resolveText(node.ownerActionSignOutLabel) else env.resolveText(node.ownerActionConnectLabel),
-                                style = PayHookTheme.typography.labelMd,
+                var manage by remember(state.isOwner, state.isPairedUser) { mutableStateOf(false) }
+                val manageLabel = env.resolveText(if (state.isOwner) node.manageStoreLabel else node.manageConnectionLabel)
+                TextButton(
+                    onClick = {
+                        if (state.isOwner || state.isPairedUser) manage = true else bindings.onOpenPairingDrawer(true)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (state.isOwner || state.isPairedUser) manageLabel else env.resolveText(node.ownerActionConnectLabel))
+                }
+                if (manage) {
+                    ModalBottomSheet(
+                        onDismissRequest = { manage = false },
+                        containerColor = colors.surfaceContainerLowest,
+                    ) {
+                        Text(manageLabel, Modifier.padding(16.dp), style = PayHookTheme.typography.titleLg)
+                        if (state.isOwner) {
+                            DropdownMenuItem(
+                                text = { Text(env.resolveText(node.ownerActionSignOutLabel)) },
+                                onClick = { manage = false; bindings.onSignOutOwner() },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(env.resolveText(node.clearFeedLabel), color = colors.error)
+                                        Text(env.resolveText(node.clearFeedDesc), style = PayHookTheme.typography.labelSm)
+                                    }
+                                },
+                                leadingIcon = { SduiIcon(node.deleteIcon, env.bundle.icons, fallbackTint = colors.error) },
+                                onClick = { manage = false; bindings.onClearSharedFeed() },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text(env.resolveText(node.disconnectStoreLabel), color = colors.error) },
+                                onClick = { manage = false; bindings.onDisconnectStore() },
                             )
                         }
                     }
@@ -1386,6 +1387,7 @@ private fun DevicesComposite(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ConnectedDeviceCard(
     dev: ConnectedDeviceItem,
@@ -1399,10 +1401,10 @@ private fun ConnectedDeviceCard(
     val dims = PayHookTheme.dimensions
     val context = LocalContext.current
     val isPending = dev.status == "PENDING"
-    var menuExpanded by remember { mutableStateOf(false) }
+    var menuExpanded by remember(dev.deviceId) { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(dims.cardCornerRadiusDp.dp)).tactileClickable { menuExpanded = true },
         shape = RoundedCornerShape(dims.cardCornerRadiusDp.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest),
         border = BorderStroke(dims.cardStrokeWidthDp.dp, colors.outlineVariant),
@@ -1442,7 +1444,7 @@ private fun ConnectedDeviceCard(
                     }
                 }
                 Text(
-                    text = DeviceDisplayRules.classifyDeviceType(dev.model, dev.status),
+                    text = listOf(dev.role.lowercase().replaceFirstChar { it.titlecase() }, DeviceDisplayRules.classifyDeviceType(dev.model, dev.status)).joinToString(" · "),
                     style = PayHookTheme.typography.labelSm,
                     color = colors.onSurfaceVariant,
                 )
@@ -1452,32 +1454,38 @@ private fun ConnectedDeviceCard(
                     color = colors.onSurfaceVariant,
                 )
             }
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    SduiIcon(
-                        iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_more_vert", sizeDp = 20f),
-                        bundleIcons = env.bundle.icons,
-                        fallbackTint = colors.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                    if (!isPending) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.device_change_access)) },
-                            onClick = { menuExpanded = false; onChangeRole() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.btn_rename_device)) },
-                        onClick = { menuExpanded = false; onRename() },
-                    )
-                    if (dev.role != "OWNER") {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.btn_remove_device), color = colors.error) },
-                            onClick = { menuExpanded = false; onRevoke() },
-                        )
-                    }
-                }
+            SduiIcon(
+                iconRef = node.moreIcon ?: SduiIconRef(iconId = "ic_chevron_right", sizeDp = 20f),
+                bundleIcons = env.bundle.icons,
+                fallbackTint = colors.onSurfaceVariant,
+            )
+        }
+    }
+    if (menuExpanded) {
+        ModalBottomSheet(
+            onDismissRequest = { menuExpanded = false },
+            containerColor = colors.surfaceContainerLowest,
+        ) {
+            Text(
+                text = dev.deviceName.ifBlank { dev.deviceId },
+                style = PayHookTheme.typography.titleLg,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+            )
+            if (!isPending) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.device_change_access)) },
+                    onClick = { menuExpanded = false; onChangeRole() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.btn_rename_device)) },
+                onClick = { menuExpanded = false; onRename() },
+            )
+            if (dev.role != "OWNER") {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.btn_remove_device), color = colors.error) },
+                    onClick = { menuExpanded = false; onRevoke() },
+                )
             }
         }
     }
@@ -1770,17 +1778,17 @@ private fun OnboardingStepComposite(
     Column(
         modifier = modifier.fillMaxWidth()
             .padding(horizontal = dims.screenHorizontalPaddingDp.dp)
-            .padding(top = if (choosing) 4.dp else 20.dp, bottom = 28.dp),
+            .padding(top = if (choosing) 4.dp else 20.dp, bottom = if (node.choice == null) 28.dp else 4.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (choosing) {
+        if (choosing && node.choice == null) {
             Image(
                 painter = painterResource(R.drawable.illustration_store),
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().height(144.dp),
             )
         }
-        Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (node.choice == null) Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val title = when {
                 !auth -> env.resolveText(node.title)
                 ob.joiningTeam -> stringResource(R.string.onboarding_team_account)
@@ -1801,7 +1809,7 @@ private fun OnboardingStepComposite(
 
         when (node.stepType.lowercase()) {
             "role" -> {
-                OnboardingRoleOptionCard(
+                if (node.choice == null || node.choice == "admin") OnboardingRoleOptionCard(
                     title = env.resolveText(node.adminCardTitle),
                     desc = env.resolveText(node.adminCardDesc),
                     admin = true,
@@ -1811,7 +1819,7 @@ private fun OnboardingStepComposite(
                     enabled = !ob.isAdminSubmitting,
                     onClick = bindings.onOnboardingSelectAdmin,
                 )
-                OnboardingRoleOptionCard(
+                if (node.choice == null || node.choice == "team") OnboardingRoleOptionCard(
                     title = env.resolveText(node.teamCardTitle),
                     desc = env.resolveText(node.teamCardDesc),
                     admin = false,
@@ -1821,7 +1829,7 @@ private fun OnboardingStepComposite(
                     enabled = !ob.isAdminSubmitting,
                     onClick = bindings.onOnboardingSelectTeam,
                 )
-                if (ob.isAdminSubmitting) {
+                if (ob.isAdminSubmitting && node.choice != "admin") {
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).size(24.dp), strokeWidth = 2.dp)
                 }
             }

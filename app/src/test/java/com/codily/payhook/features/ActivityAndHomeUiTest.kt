@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +21,7 @@ import com.codily.payhook.core.designsystem.ThemeHelper
 import com.codily.payhook.core.designsystem.theme.PayHookSduiTheme
 import com.codily.payhook.core.designsystem.theme.PayHookTheme
 import com.codily.payhook.data.sdui.BundledSduiLoader
+import com.codily.payhook.domain.model.ConnectedDeviceItem
 import com.codily.payhook.domain.model.DisplayTransaction
 import com.codily.payhook.domain.model.EcosystemSnapshot
 import com.codily.payhook.domain.model.SystemPermissionsSnapshot
@@ -39,6 +39,7 @@ import com.codily.payhook.features.devices.DevicesUiState
 import com.codily.payhook.features.home.HomeUiState
 import com.codily.payhook.features.qr.QrUiState
 import com.codily.payhook.features.sdui.SduiRenderEnvironment
+import com.codily.payhook.features.sdui.SduiScreenView
 import com.codily.payhook.features.sdui.widgets.RenderDomainCompositeNode
 import com.codily.payhook.features.sdui.widgets.SduiDomainBindings
 import com.codily.payhook.features.settings.SettingsViewModel
@@ -118,6 +119,40 @@ class ActivityAndHomeUiTest {
     private fun loadBundled(): com.codily.payhook.domain.sdui.SduiBundle {
         val ctx = ApplicationProvider.getApplicationContext<Application>()
         return BundledSduiLoader(ctx, Json { ignoreUnknownKeys = true }).loadOrFallback()
+    }
+
+    @Test
+    fun `studio layers render one header per tab and open the selected device sheet`() {
+        val bundle = loadBundled()
+        val screen = androidx.compose.runtime.mutableStateOf("tab_home")
+        val bindings = SduiDomainBindings(
+            homeState = HomeUiState(isLoading = false),
+            activityState = ActivityUiState(isLoading = false),
+            devicesState = DevicesUiState(
+                isOwner = true,
+                isLoading = false,
+                myDeviceId = "main",
+                devices = listOf(ConnectedDeviceItem("counter", "Counter 1", "Pixel", "VIEWER", "ONLINE")),
+            ),
+        )
+        val env = SduiRenderEnvironment(
+            bundle = bundle,
+            bindingContext = SduiBindingContext(role = "OWNER"),
+            onCompositeRender = { node, renderEnv, mod -> RenderDomainCompositeNode(node, renderEnv, bindings, mod) },
+        )
+        composeRule.setContent {
+            PayHookSduiTheme(themeConfig = bundle.theme, themeMode = ThemeHelper.MODE_LIGHT) {
+                SduiScreenView(bundle.screens.getValue(screen.value), env)
+            }
+        }
+        composeRule.onNodeWithText("Recent Transactions").performScrollTo().assertIsDisplayed()
+        for ((id, title) in listOf("tab_activity" to "Activity", "tab_collect" to "Collect", "tab_devices" to "Devices")) {
+            composeRule.runOnIdle { screen.value = id }
+            composeRule.onNodeWithText(title).assertIsDisplayed()
+        }
+        composeRule.onNodeWithText("Counter 1").performScrollTo().performClick()
+        val ctx = ApplicationProvider.getApplicationContext<Application>()
+        composeRule.onNodeWithText(ctx.getString(R.string.device_change_access)).assertIsDisplayed()
     }
 
     @Test
@@ -345,6 +380,7 @@ class ActivityAndHomeUiTest {
             capturedByEmail = "cashier@store.test",
         )
 
+        var copied: String? = null
         composeRule.setContent {
             PayHookSduiTheme(themeConfig = bundle.theme, themeMode = ThemeHelper.MODE_DARK) {
                 TransactionDetailBottomSheet(
@@ -352,7 +388,7 @@ class ActivityAndHomeUiTest {
                     canDelete = true,
                     bundle = bundle,
                     onDismiss = {},
-                    onCopyUtr = {},
+                    onCopyUtr = { copied = it },
                     onRequestDelete = {},
                 )
             }
@@ -362,7 +398,9 @@ class ActivityAndHomeUiTest {
         composeRule.onNodeWithText("Main Counter").assertIsDisplayed()
         composeRule.onNodeWithText("Receiving phone").assertIsDisplayed()
         composeRule.onNodeWithText("cashier@store.test", substring = true).assertDoesNotExist()
-        composeRule.onNodeWithText("535719002418").assertIsDisplayed()
+        composeRule.onNodeWithText("535719002418").performScrollTo().performClick()
+        assertEquals("535719002418", copied)
+        composeRule.onNodeWithText("Captured from payment alerts", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Detected via").assertDoesNotExist()
         composeRule.onNodeWithText("Cloud backup").assertDoesNotExist()
         composeRule.onNodeWithText("Captured").assertDoesNotExist()
@@ -479,16 +517,17 @@ class ActivityAndHomeUiTest {
             }
         }
 
-        // Index 0 is UPI payment listener; index 4 is Voice Soundbox alerts (off-screen below fold in 470dp Robolectric viewport)
-        composeRule.onAllNodes(isToggleable())[0].assertIsOn()
-        composeRule.onAllNodes(isToggleable())[0].performScrollTo().performClick()
+        composeRule.onNodeWithText("UPI payment listener").assertDoesNotExist()
+        composeRule.onNodeWithText("Payment capture").performScrollTo().performClick()
+        val listener = composeRule.onNodeWithText("UPI payment listener")
+        listener.assertIsOn().performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodes(isToggleable())[0].assertIsOff()
+        listener.assertIsOff()
 
-        composeRule.onAllNodes(isToggleable())[4].assertIsOff()
-        composeRule.onAllNodes(isToggleable())[4].performScrollTo().performClick()
+        val voice = composeRule.onNodeWithText("Voice alerts")
+        voice.assertIsOff().performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onAllNodes(isToggleable())[4].assertIsOn()
+        voice.assertIsOn()
 
         assertFalse(renderedDark)
         composeRule.onNodeWithText("Dark").performScrollTo().performClick()

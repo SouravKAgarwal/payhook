@@ -31,7 +31,12 @@ object SduiConditionEvaluator {
         visibleIf: SduiCondition?,
         ctx: SduiBindingContext,
     ): Boolean {
-        if (!roleVisibility.isNullOrEmpty() && roleVisibility.none { it.equals(ctx.role, ignoreCase = true) }) {
+        // Studio labels the store owner as Admin. Keep existing OWNER bundles valid.
+        if (!roleVisibility.isNullOrEmpty() && roleVisibility.none {
+                it.equals(ctx.role, ignoreCase = true) ||
+                    (ctx.role == "OWNER" && it.equals("ADMIN", ignoreCase = true))
+            }
+        ) {
             return false
         }
         return evaluate(visibleIf, ctx)

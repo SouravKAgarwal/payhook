@@ -111,6 +111,9 @@ class MainActivity : FragmentActivity() {
     }
 
     @Inject
+    lateinit var paymentAlerts: com.codily.payhook.data.capture.PaymentAlertNotifier
+
+    @Inject
     lateinit var authRepository: AuthRepository
 
     @Inject
@@ -344,6 +347,7 @@ class MainActivity : FragmentActivity() {
                 themeMode = settingsState.themeMode,
             ) {
                 PayHookAppShell(
+                    paymentArrivals = paymentAlerts.paymentArrivals,
                     bundle = sduiBundle,
                     selectedTabId = selectedTabId,
                     onSelectTab = { selectedTabId = it },

@@ -863,6 +863,8 @@ class SimultaneousPaymentsAndOutboxTest {
         }
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val coordinatorScope = CoroutineScope(SupervisorJob() + dispatcher)
+        val arrivals = mutableListOf<String>()
+        coordinatorScope.launch { viewerNotifier.paymentArrivals.collect { arrivals.add(it) } }
         val coordinator = DefaultEcosystemCoordinator(
             context = context,
             authRepository = FakeAuthRepository(ownerAuthenticated = false, ownerUid = "owner-1"),
@@ -936,6 +938,7 @@ class SimultaneousPaymentsAndOutboxTest {
         )
         assertEquals(4, Shadows.shadowOf(nm).allNotifications.size)
         assertEquals(9, coordinator.snapshot.value.mergedTransactions.size)
+        assertEquals(listOf("shared_tx_r1_1", "shared_tx_r2_1", "shared_tx_missed_2"), arrivals)
         coordinatorScope.cancel()
         viewerNotifier.shutdown()
     }

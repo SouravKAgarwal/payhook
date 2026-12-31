@@ -102,6 +102,7 @@ import com.codily.payhook.features.sdui.widgets.PermissionsChecklistComposite
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionDetailBottomSheet(
+    paymentBanner: @Composable () -> Unit = {},
     tx: DisplayTransaction,
     canDelete: Boolean,
     bundle: SduiBundle,
@@ -145,6 +146,7 @@ fun TransactionDetailBottomSheet(
         containerColor = colors.surfaceContainerLowest,
         shape = RoundedCornerShape(topStart = dims.sheetTopCornerRadiusDp.dp, topEnd = dims.sheetTopCornerRadiusDp.dp),
     ) {
+        paymentBanner()
         if (screen != null) {
             val env = SduiRenderEnvironment(
                 bundle = bundle,

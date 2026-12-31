@@ -15,6 +15,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +63,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -85,7 +90,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.codily.payhook.core.designsystem.theme.AnimatedCurrencyText
 import com.codily.payhook.core.designsystem.theme.PayHookTheme
 import com.codily.payhook.core.designsystem.theme.SduiIcon
 import com.codily.payhook.core.designsystem.theme.tactileClickable
@@ -122,7 +126,8 @@ fun RenderPrimitiveSduiNode(
                 horizontalAlignment = hAlign,
             ) {
                 for (child in node.children) {
-                    RenderSduiNode(child, env)
+                    val weight = child.style.weight?.takeIf { it > 0f }
+                    RenderSduiNode(child, env, modifier = if (weight == null) Modifier else Modifier.weight(weight))
                 }
             }
         }
@@ -246,7 +251,8 @@ fun RenderPrimitiveSduiNode(
         }
 
         is SduiNode.CollapsibleSectionNode -> {
-            var expanded by remember(node.id) { mutableStateOf(node.initiallyExpanded) }
+            var expanded by rememberSaveable(node.id) { mutableStateOf(node.initiallyExpanded) }
+            val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "section_arrow")
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,6 +261,7 @@ fun RenderPrimitiveSduiNode(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { expanded = !expanded }
                         .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -266,6 +273,7 @@ fun RenderPrimitiveSduiNode(
                         modifier = Modifier.weight(1f),
                     )
                     SduiIcon(
+                        modifier = Modifier.rotate(rotation),
                         iconRef = node.expandIcon ?: SduiIconRef(iconId = "ic_chevron_right", sizeDp = 20f),
                         bundleIcons = env.bundle.icons,
                         fallbackTint = colors.onSurfaceVariant,
@@ -315,25 +323,14 @@ fun RenderPrimitiveSduiNode(
             val textColor = colors.resolve(node.color, colors.onSurface)
             val resolvedText = env.resolveText(node.text)
             val mod = Modifier.applySduiStyle(node.style, colors, enabled, extraModifier = modifier)
-            if (node.tabularNums && (node.id == "home_hero_amount" || node.id == "tx_sheet_amount")) {
-                AnimatedCurrencyText(
-                    text = resolvedText,
-                    style = resolvedStyle,
-                    color = textColor,
-                    maxLines = node.maxLines ?: Int.MAX_VALUE,
-                    textAlign = resolvedStyle.textAlign,
-                    modifier = mod,
-                )
-            } else {
-                Text(
-                    text = resolvedText,
-                    style = resolvedStyle,
-                    color = textColor,
-                    maxLines = node.maxLines ?: Int.MAX_VALUE,
-                    overflow = if (node.maxLines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
-                    modifier = mod,
-                )
-            }
+            Text(
+                text = resolvedText,
+                style = resolvedStyle,
+                color = textColor,
+                maxLines = node.maxLines ?: Int.MAX_VALUE,
+                overflow = if (node.maxLines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
+                modifier = mod,
+            )
         }
 
         is SduiNode.VectorIconNode -> {
@@ -414,6 +411,10 @@ fun RenderPrimitiveSduiNode(
         }
 
         is SduiNode.KeyValueRowNode -> {
+            val value = env.resolveText(node.value)
+            val valueAction = node.onTrailingClick?.takeIf {
+                node.trailingIcon == null && value.isNotBlank() && value != "—"
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -433,11 +434,16 @@ fun RenderPrimitiveSduiNode(
                     modifier = Modifier.widthIn(min = 96.dp, max = 140.dp),
                 )
                 Text(
-                    text = env.resolveText(node.value),
+                    text = value,
+                    textDecoration = if (valueAction != null) TextDecoration.Underline else null,
                     style = PayHookTheme.typography.byToken(node.valueToken),
                     color = colors.resolve(node.valueColor, colors.onSurface),
                     textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(
+                        if (valueAction == null) Modifier else Modifier
+                            .clickable(enabled = enabled) { env.onAction(valueAction) }
+                            .padding(vertical = 14.dp),
+                    ),
                 )
                 node.trailingIcon?.let { trailIcon ->
                     val resolvedVal = env.resolveText(node.value)
@@ -989,7 +995,9 @@ fun RenderInteractiveSduiNode(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = enabled) { env.onAction(SduiAction.TogglePref(node.prefKey)) }
+                    .toggleable(value = checked, enabled = enabled, role = Role.Switch) {
+                        env.onAction(SduiAction.TogglePref(node.prefKey))
+                    }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1016,7 +1024,7 @@ fun RenderInteractiveSduiNode(
                 }
                 Switch(
                     checked = checked,
-                    onCheckedChange = { env.onAction(SduiAction.TogglePref(node.prefKey)) },
+                    onCheckedChange = null,
                     enabled = enabled,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = colors.onPrimary,

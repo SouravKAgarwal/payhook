@@ -44,6 +44,16 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.emptyFlow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +129,7 @@ sealed interface PayHookOverlayModal {
 
 @Composable
 fun PayHookAppShell(
+    paymentArrivals: Flow<String> = emptyFlow(),
     bundle: SduiBundle,
     selectedTabId: String,
     onSelectTab: (String) -> Unit,
@@ -349,7 +360,23 @@ fun PayHookAppShell(
         }
     }
 
+    var arrivalId by remember(isLocked) { mutableStateOf<String?>(null) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(paymentArrivals, lifecycle, isLocked) {
+        if (!isLocked) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            paymentArrivals.collectLatest { id ->
+                arrivalId = id
+                try {
+                    delay(4000)
+                } finally {
+                    arrivalId = null
+                }
+            }
+        }
+    }
+    val arrival = arrivalId?.let { id -> homeState.mergedTransactions.firstOrNull { it.stableId == id } }
     val domainBindings = SduiDomainBindings(
+        highlightedPaymentId = arrivalId,
         homeState = homeState,
         activityState = activityState,
         searchQuery = activitySearchQuery,
@@ -386,6 +413,27 @@ fun PayHookAppShell(
         onUnlockClick = onUnlockClick,
     )
 
+    val paymentBanner: @Composable () -> Unit = {
+        if (arrival != null && !isLocked && settingsState.paymentAlertsEnabled) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(12.dp).tactileClickable {
+                    arrivalId = null
+                    domainBindings.onTransactionClick(arrival)
+                },
+                shape = RoundedCornerShape(18.dp),
+                color = colors.primaryContainer,
+                shadowElevation = 6.dp,
+            ) {
+                Text(
+                    text = "₹${Formatters.formatAmountMinor(arrival.amountMinor)} · ${arrival.senderName ?: "Customer"}",
+                    color = colors.onPrimaryContainer,
+                    style = PayHookTheme.typography.titleMd,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
+    }
+
     val env = SduiRenderEnvironment(
         bundle = bundle,
         bindingContext = bindingCtx,
@@ -415,7 +463,7 @@ fun PayHookAppShell(
                 }
 
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (bundle.navigation.topBar.visible) {
+                    if (bundle.navigation.topBar.visible && (!bundle.navigation.topBar.homeOnly || activeTab?.id == MainActivity.TAB_HOME)) {
                         SduiTopHeader(
                             bundle = bundle,
                             bindingCtx = bindingCtx,
@@ -424,7 +472,7 @@ fun PayHookAppShell(
                         )
                     }
 
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         val tabIndexByScreen = visibleTabs.withIndex().associate { it.value.screenId to it.index }
                         AnimatedContent(
                             targetState = activeTab?.screenId ?: SduiScreenId.TAB_HOME,
@@ -461,6 +509,9 @@ fun PayHookAppShell(
             }
         }
 
+        if (activeModal == null && activeTab?.id != MainActivity.TAB_HOME) {
+            AnimatedVisibility(visible = arrival != null && !isLocked) { paymentBanner() }
+        }
         AnimatedVisibility(
             visible = isLocked,
             enter = fadeIn(tween(200)) + scaleIn(initialScale = 1.03f, animationSpec = tween(220)),
@@ -480,6 +531,7 @@ fun PayHookAppShell(
     when (activeModal) {
         is PayHookOverlayModal.TransactionDetail -> {
             TransactionDetailBottomSheet(
+                paymentBanner = paymentBanner,
                 tx = activeModal.tx,
                 canDelete = activeModal.canDelete,
                 bundle = bundle,
@@ -726,16 +778,23 @@ private fun SduiBottomNavigationBar(
         .copy(alpha = if (colors.isDark) 0.55f else 0.72f)
     val showPill = navCfg.indicatorStyle != "none"
 
-    Surface(color = bg, modifier = Modifier.fillMaxWidth()) {
+    val lift = if (tabs.any { it.raised }) 18.dp else 0.dp
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = bg,
+            modifier = Modifier.matchParentSize().padding(top = lift),
+            shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+            shadowElevation = 8.dp,
+        ) {}
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (navCfg.showDivider) {
-                HorizontalDivider(thickness = 0.75.dp, color = colors.outlineVariant)
+                HorizontalDivider(modifier = Modifier.padding(top = lift), thickness = 0.75.dp, color = colors.outlineVariant)
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = dims.contentMaxWidthDp.dp)
-                    .height(64.dp)
+                    .heightIn(min = 72.dp)
                     .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -763,29 +822,31 @@ private fun SduiBottomNavigationBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .padding(top = if (tab.raised || navCfg.showDivider) 0.dp else lift)
                             .semantics {
                                 selected = isSelected
                                 role = Role.Tab
                             }
                             .tactileClickable(pressScale = 0.95f) { onSelectTab(tab.id) }
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = if (tab.raised) 3.dp else 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(pillWidth)
-                                .height(30.dp)
+                                .width(if (tab.raised) 52.dp else pillWidth)
+                                .height(if (tab.raised) 52.dp else 30.dp)
+                                .then(if (tab.raised) Modifier.shadow(6.dp, CircleShape) else Modifier)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(pillColor),
+                                .background(if (tab.raised) colors.primary else pillColor)
+                                .then(if (tab.raised && isSelected) Modifier.border(3.dp, colors.primaryContainer, CircleShape) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             SduiIcon(
                                 iconRef = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
                                 bundleIcons = bundle.icons,
                                 defaultSizeDp = 20f,
-                                fallbackTint = itemColor,
+                                fallbackTint = if (tab.raised) colors.onPrimary else itemColor,
                             )
                         }
                         if (showLabel) {
@@ -830,7 +891,7 @@ private fun SduiNavigationRail(
                             iconRef = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             bundleIcons = bundle.icons,
                             defaultSizeDp = 22f,
-                            fallbackTint = if (selected) activeColor else inactiveColor,
+                            fallbackTint = if (selected || tab.raised) activeColor else inactiveColor,
                         )
                     },
                     label = {

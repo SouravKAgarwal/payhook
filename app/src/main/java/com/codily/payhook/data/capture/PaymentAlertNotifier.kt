@@ -27,6 +27,8 @@ import com.codily.payhook.domain.model.SharedTransactionItem
 import com.codily.payhook.domain.model.TransactionRecord
 import com.codily.payhook.domain.preferences.PreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.math.RoundingMode
@@ -284,8 +286,13 @@ class PaymentAlertNotifier @Inject constructor(
         dispatchRemoteBatch(newlyArrived)
     }
 
+    // No replay: returning to the app must not announce an old payment.
+    private val arrivals = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    val paymentArrivals = arrivals.asSharedFlow()
+
     private fun dispatchRemoteBatch(items: List<SharedTransactionItem>) {
         if (items.isEmpty()) return
+        arrivals.tryEmit("shared_${items.maxBy { it.createdAt }.key}")
         val speakIndividually = items.size <= BURST_INDIVIDUAL_SPEECH_LIMIT
         if (!speakIndividually && preferencesRepository.isSoundboxEnabled()) {
             val totalAmount = items.sumOf { it.amount }
@@ -329,6 +336,7 @@ class PaymentAlertNotifier @Inject constructor(
             if (!addedId || !addedKey) return
         }
 
+        arrivals.tryEmit("local_${record.id}")
         val sender = record.senderName?.takeIf { it.isNotBlank() } ?: "Customer"
         val device = record.deviceName?.takeIf { it.isNotBlank() } ?: preferencesRepository.getDeviceName()
 

@@ -249,7 +249,7 @@ class KeepAliveServiceTest {
         try {
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Use standalone (this phone only)").assertDoesNotExist()
-            composeRule.onNodeWithText("Team").performScrollTo().performClick()
+            composeRule.onNodeWithText("Join a store").performScrollTo().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithText("Team account").assertExists()
             composeRule.onNodeWithText("Sign in").assertIsSelected()
@@ -257,7 +257,7 @@ class KeepAliveServiceTest {
             composeRule.onNodeWithText("Create account").assertIsSelected()
             composeRule.onNodeWithText(app.getString(R.string.onboarding_team_register)).assertExists()
             composeRule.onNodeWithText("Connect to store").assertDoesNotExist()
-            composeRule.onNodeWithText("Go to Dashboard").assertDoesNotExist()
+            composeRule.onNodeWithText("Continue to Home").assertDoesNotExist()
 
             assertEquals(emptyList<Intent>(), drainKeepAliveStarts(shadowApp))
         } finally {

@@ -312,6 +312,7 @@ data class SduiTopBarConfig(
     ),
     val title: String = "PayHook",
     val titleStyle: String = "headerBrand",
+    val homeOnly: Boolean = false,
     val showQrShortcut: Boolean = true,
     val qrShortcutIcon: SduiIconRef = SduiIconRef(
         iconId = "ic_qr_code",
@@ -337,6 +338,7 @@ data class SduiNavTabItem(
     val unselectedIcon: SduiIconRef,
     val visibleIf: SduiCondition? = null,
     val roleVisibility: List<String>? = null,
+    val raised: Boolean = false,
     val showBadgeDot: Boolean = false,
 )
 
@@ -958,6 +960,7 @@ sealed interface SduiNode {
     @Serializable @SerialName("transaction_feed_composite")
     data class TransactionFeedCompositeNode(
         override val id: String,
+        val part: String = "all",
         override val style: SduiModifierStyle = SduiModifierStyle(),
         override val visibleIf: SduiCondition? = null,
         override val enabledIf: SduiCondition? = null,
@@ -984,6 +987,7 @@ sealed interface SduiNode {
     @Serializable @SerialName("qr_collector_composite")
     data class QrCollectorCompositeNode(
         override val id: String,
+        val part: String = "all",
         override val style: SduiModifierStyle = SduiModifierStyle(),
         override val visibleIf: SduiCondition? = null,
         override val enabledIf: SduiCondition? = null,
@@ -1012,6 +1016,7 @@ sealed interface SduiNode {
     @Serializable @SerialName("devices_composite")
     data class DevicesCompositeNode(
         override val id: String,
+        val part: String = "all",
         override val style: SduiModifierStyle = SduiModifierStyle(),
         override val visibleIf: SduiCondition? = null,
         override val enabledIf: SduiCondition? = null,
@@ -1024,6 +1029,8 @@ sealed interface SduiNode {
         val emptyDevicesText: String = "No other devices connected yet. Tap Pair to add a store counter.",
         val ownerSignedOutTitle: String = "Admin cloud sync",
         val ownerSignedOutDesc: String = "Sign in as Admin to sync payments across counter phones.",
+        val manageStoreLabel: String = "Manage store",
+        val manageConnectionLabel: String = "Manage connection",
         val ownerActionConnectLabel: String = "Sign in",
         val ownerActionSignOutLabel: String = "Sign out",
         val disconnectStoreLabel: String = "Disconnect",
@@ -1081,6 +1088,7 @@ sealed interface SduiNode {
         override val visibleIf: SduiCondition? = null,
         override val enabledIf: SduiCondition? = null,
         override val roleVisibility: List<String>? = null,
+        val choice: String? = null,
         val stepType: String,
         val title: String,
         val subtitle: String,
