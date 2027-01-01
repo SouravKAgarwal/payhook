@@ -141,7 +141,7 @@ export function SduiPreviewRenderer({
   hoveredNodeId?: string | null;
   showLayoutBounds?: boolean;
   interactionMode?: CanvasInteractionMode;
-  onSelectNode: (id: string) => void;
+  onSelectNode: (id: string, layerPath?: string) => void;
   onHoverNode?: (id: string | null) => void;
   onSimulateAction?: (action: SduiAction) => void;
   inheritedContentColor?: string;
@@ -587,7 +587,7 @@ export function SduiPreviewRenderer({
                 color: variant === "update" ? palette.onSecondaryContainer : palette.onSurface,
               }}
             >
-              {t(node.actionLabel)}
+              <span data-layer="actionLabel">{t(node.actionLabel)}</span>
             </span>
           )}
         </div>
@@ -606,7 +606,7 @@ export function SduiPreviewRenderer({
               className="mt-1 rounded-full px-4 py-2"
               style={{ ...typeStyle("labelLg"), backgroundColor: palette.primary, color: palette.onPrimary }}
             >
-              {t(node.actionLabel)}
+              <span data-layer="actionLabel">{t(node.actionLabel)}</span>
             </span>
           )}
         </div>
@@ -718,7 +718,7 @@ export function SduiPreviewRenderer({
           }}
         >
           {node.leadingIcon && <SduiIconPreview iconRef={node.leadingIcon} iconsMap={bundle.icons} palette={palette} mode={mode} fallbackSizePx={18} fallbackTintHex={fg} />}
-          <span>{t(node.text)}</span>
+          <span data-layer="text">{t(node.text)}</span>
           {node.trailingIcon && <SduiIconPreview iconRef={node.trailingIcon} iconsMap={bundle.icons} palette={palette} mode={mode} fallbackSizePx={18} fallbackTintHex={fg} />}
         </div>
       );
@@ -755,7 +755,7 @@ export function SduiPreviewRenderer({
               <div key={tile.id} className="flex flex-col items-center gap-2 py-1 text-center">
                 <SduiIconPreview iconRef={tile.icon} iconsMap={bundle.icons} palette={palette} mode={mode} fallbackSizePx={24} fallbackTintHex={palette.qaTileIcon} />
                 <span className="truncate w-full" style={{ ...typeStyle("labelMd"), color: palette.onSurface }}>
-                  {t(tile.label)}
+                  <span data-layer={`tiles.${node.tiles.indexOf(tile)}.label`}>{t(tile.label)}</span>
                 </span>
               </div>
             ))}
@@ -867,7 +867,7 @@ export function SduiPreviewRenderer({
             ...innerStyle,
           }}
         >
-          {node.options.map((opt) => {
+          {node.options.map((opt, idx) => {
             const active = opt.value.toLowerCase() === (selected ?? "").toLowerCase();
             const segFg = active ? palette.onPrimaryContainer : palette.onSurfaceVariant;
             return (
@@ -890,7 +890,7 @@ export function SduiPreviewRenderer({
                   />
                 )}
                 <span className="truncate w-full" style={{ ...typeStyle("labelMd"), color: segFg }}>
-                  {t(opt.label)}
+                  <span data-layer={`options.${idx}.label`}>{t(opt.label)}</span>
                 </span>
               </div>
             );
@@ -917,7 +917,7 @@ export function SduiPreviewRenderer({
                 color: idx === 0 ? palette.onPrimaryContainer : palette.onSurface,
               }}
             >
-              {t(opt.label)}
+              <span data-layer={`${node.type === "preset_chips" ? "presets" : "staticOptions"}.${idx}.label`}>{t(opt.label)}</span>
             </span>
           ))}
         </div>
@@ -974,7 +974,8 @@ export function SduiPreviewRenderer({
         if (interactionMode === "interact" && nodePrimaryAction && onSimulateAction) {
           onSimulateAction(nodePrimaryAction);
         } else {
-          onSelectNode(node.id);
+          const target = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-layer]") : null;
+          onSelectNode(node.id, interactionMode === "select" ? target?.dataset.layer : undefined);
         }
       }}
       className={`group/canvasnode relative ${boundsRingClass}`}

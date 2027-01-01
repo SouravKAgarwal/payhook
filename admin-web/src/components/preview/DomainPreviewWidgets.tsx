@@ -121,7 +121,7 @@ export function renderDomainCompositePreview({
               {t(node.title, "Recent payments")}
             </span>
             <span className="flex items-center gap-0.5 px-2 py-1 text-[12px] font-semibold" style={{ color: palette.primary }}>
-              {t(node.seeAllText, "See all")}
+              <span data-layer="seeAllText">{t(node.seeAllText, "See all")}</span>
               {node.seeAllIcon && (
                 <SduiIconPreview iconRef={node.seeAllIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />
               )}
@@ -323,7 +323,7 @@ export function renderDomainCompositePreview({
                 style={{ backgroundColor: palette.secondaryContainer, color: palette.onSecondaryContainer }}
               >
                 {node.editIcon && <SduiIconPreview iconRef={node.editIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} />}
-                {t(node.editButtonLabel, "Edit")}
+                <span data-layer="editButtonLabel">{t(node.editButtonLabel, "Edit")}</span>
               </span>
             )}
           </div>
@@ -336,16 +336,16 @@ export function renderDomainCompositePreview({
               <div className="text-[16px] font-semibold" style={{ color: palette.onSurface }}>{t(node.setupTitle)}</div>
               <div className="text-[12px]" style={{ color: palette.onSurfaceVariant }}>{t(node.setupDesc)}</div>
               <div className="rounded-full py-2.5 text-center text-[13px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.onPrimary }}>
-                {t(node.manualSetupLabel, "Enter UPI ID manually")}
+                <span data-layer="manualSetupLabel">{t(node.manualSetupLabel, "Enter UPI ID manually")}</span>
               </div>
               <div className="flex justify-center gap-2.5 pt-0.5">
                 <div className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium" style={{ borderColor: palette.outlineVariant, color: palette.primary }}>
                   {node.scanIcon && <SduiIconPreview iconRef={node.scanIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />}
-                  {t(node.scanQrLabel, "Scan QR")}
+                  <span data-layer="scanQrLabel">{t(node.scanQrLabel, "Scan QR")}</span>
                 </div>
                 <div className="flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium" style={{ borderColor: palette.outlineVariant, color: palette.primary }}>
                   {node.uploadIcon && <SduiIconPreview iconRef={node.uploadIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />}
-                  {t(node.uploadQrLabel, "Upload QR")}
+                  <span data-layer="uploadQrLabel">{t(node.uploadQrLabel, "Upload QR")}</span>
                 </div>
               </div>
             </div>
@@ -425,14 +425,14 @@ export function renderDomainCompositePreview({
                 style={{ backgroundColor: palette.primary, color: palette.onPrimary }}
               >
                 {node.amountIcon && <SduiIconPreview iconRef={node.amountIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.onPrimary} />}
-                {t(node.setAmountLabel, "Set amount")}
+                <span data-layer="setAmountLabel">{t(node.setAmountLabel, "Set amount")}</span>
               </div>
               <div
                 className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-2xl border px-4 py-2 text-[12px] font-semibold"
                 style={{ borderColor: palette.outlineVariant, color: palette.primary }}
               >
                 {node.shareIcon && <SduiIconPreview iconRef={node.shareIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={16} fallbackTintHex={palette.primary} />}
-                {t(node.shareQrLabel, "Share QR")}
+                <span data-layer="shareQrLabel">{t(node.shareQrLabel, "Share QR")}</span>
               </div>
             </div>
 
@@ -462,7 +462,7 @@ export function renderDomainCompositePreview({
             {simulator.role === "ADMIN" && (
               <span className="flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.onPrimary }}>
                 {node.pairIcon && <SduiIconPreview iconRef={node.pairIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={18} fallbackTintHex={palette.onPrimary} />}
-                {t(node.pairButtonLabel, "Pair")}
+                <span data-layer="pairButtonLabel">{t(node.pairButtonLabel, "Pair")}</span>
               </span>
             )}
           </div>
@@ -522,7 +522,7 @@ export function renderDomainCompositePreview({
             <div className="rounded-2xl p-4" style={{ backgroundColor: palette.surfaceContainerLowest, color: palette.onSurface }}>
               <strong>{simulator.role === "ADMIN" ? "Store account" : "Connected store"}</strong>
               {(simulator.role === "ADMIN" || simulator.role === "RELAY") && (
-                <div className="mt-2 text-sm">{t(node.autoPublishLabel, "Share payment alerts")}</div>
+                <div className="mt-2 text-sm"><span data-layer="autoPublishLabel">{t(node.autoPublishLabel, "Share payment alerts")}</span></div>
               )}
               <div className="mt-3 text-center text-sm" style={{ color: palette.primary }}>
                 {simulator.role === "ADMIN" ? t(node.manageStoreLabel, "Manage store") : t(node.manageConnectionLabel, "Manage connection")}
@@ -621,7 +621,7 @@ export function renderDomainCompositePreview({
             </div>
             <div className="flex min-h-[42px] items-center justify-center gap-1.5 rounded-full border py-2 text-[14px] font-semibold" style={{ borderColor: palette.outlineVariant, color: palette.onSurface }}>
               {node.pinIcon && <SduiIconPreview iconRef={node.pinIcon} iconsMap={iconsMap} palette={palette} mode={mode} fallbackSizePx={18} fallbackTintHex={palette.onSurface} />}
-              {t(node.unlockPinButtonText, "Use Device PIN")}
+              <span data-layer="unlockPinButtonText">{t(node.unlockPinButtonText, "Use Device PIN")}</span>
             </div>
             <div className="pt-1 text-[11px]" style={{ color: palette.onSurfaceVariant }}>
               {t(node.footerDefaultNote, "Required whenever App Lock is enabled in Settings")}
@@ -711,11 +711,11 @@ export function renderDomainCompositePreview({
                 </div>
               ))}
               <div className="rounded-2xl py-4 text-center text-[14px] font-semibold" style={{ backgroundColor: palette.primary, color: palette.onPrimary }}>
-                {t(node.primaryButtonText, "Continue")}
+                <span data-layer="primaryButtonText">{t(node.primaryButtonText, "Continue")}</span>
               </div>
               {node.stepType !== "team_pair" && node.secondaryButtonText && (
                 <div className="text-center text-[13px] font-medium" style={{ color: palette.onSurfaceVariant }}>
-                  {t(node.secondaryButtonText)}
+                  <span data-layer="secondaryButtonText">{t(node.secondaryButtonText)}</span>
                 </div>
               )}
             </div>

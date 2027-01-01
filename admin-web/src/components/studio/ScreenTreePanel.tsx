@@ -30,6 +30,7 @@ import {
   Type,
 } from "lucide-react";
 import { isNodeVisible } from "@/lib/sdui/conditionEvaluator";
+import { layerValue, type ComponentLayer } from "@/lib/sdui/componentLayers";
 import {
   createDefaultNode,
   isContainerNode,
@@ -92,6 +93,7 @@ export function ScreenTreePanel() {
   const bundle = useStudioStore((s) => s.bundle);
   const selectedScreenId = useStudioStore((s) => s.selectedScreenId);
   const selectedNodeId = useStudioStore((s) => s.selectedNodeId);
+  const selectedLayerPath = useStudioStore((s) => s.selectedLayerPath);
   const hoveredNodeId = useStudioStore((s) => s.hoveredNodeId);
   const simulator = useStudioStore((s) => s.simulator);
 
@@ -159,8 +161,35 @@ export function ScreenTreePanel() {
     return resolved || null;
   };
 
+  const renderLayer = (node: SduiNode, layer: ComponentLayer, depth: number): React.ReactNode => {
+    const key = node.id + "/" + layer.path;
+    const children = "children" in layer ? layer.children : [];
+    const text = layer.type === "text" ? layer : children.find(child => child.type === "text");
+    const preview = text && resolveTemplate(String(layerValue(node, text.path)), bundle.strings, simulator);
+    const active = selectedNodeId === node.id && selectedLayerPath === layer.path;
+    return (
+      <div key={key}>
+        <div className={`flex items-center rounded-lg text-xs ${active ? "bg-emerald-500/18 text-emerald-200" : "text-zinc-400 hover:bg-white/5"}`}
+          style={{ paddingLeft: 8 + depth * 12 }}>
+          {children.length > 0 ? (
+            <button type="button" aria-label={layer.label} aria-expanded={!collapsed[key]}
+              onClick={() => setCollapsed(c => ({ ...c, [key]: !c[key] }))}>
+              {collapsed[key] ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
+            </button>
+          ) : <span className="w-3" />}
+          <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 px-1.5 py-1.5 text-left"
+            onClick={() => selectNode(node.id, layer.path)} title={preview || layer.label}>
+            {nodeTypeIcon(layer.type === "icon" ? "vector_icon" : layer.type === "text" ? "text" : layer.type === "group" ? "box" : "button")}
+            <span className="truncate">{layer.label}{preview && <span className="ml-2 text-zinc-500">{preview}</span>}</span>
+          </button>
+        </div>
+        {!collapsed[key] && children.map(child => renderLayer(node, child, depth + 1))}
+      </div>
+    );
+  };
+
   const renderTreeNode = (node: SduiNode, depth: number, index: number, siblingCount: number) => {
-    const isSelected = node.id === selectedNodeId;
+    const isSelected = node.id === selectedNodeId && !selectedLayerPath;
     const isHovered = node.id === hoveredNodeId && !isSelected;
     const container = isContainerNode(node);
     const isCollapsed = Boolean(collapsed[node.id]);
@@ -191,7 +220,7 @@ export function ScreenTreePanel() {
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
-            {container ? (
+            {container || node.componentLayers?.length ? (
               <button
                 type="button"
                 onClick={(e) => {
@@ -301,6 +330,7 @@ export function ScreenTreePanel() {
           )}
         </div>
 
+        {!isCollapsed && node.componentLayers?.map(layer => renderLayer(node, layer, depth + 1))}
         {container &&
           !isCollapsed &&
           node.children.map((child, idx) => renderTreeNode(child, depth + 1, idx, node.children.length))}

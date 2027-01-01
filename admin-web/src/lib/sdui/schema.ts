@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { withLayers, type ComponentLayer } from "./componentLayers";
 
 export const CURRENT_SCHEMA_VERSION = 1;
 
@@ -634,6 +635,7 @@ export const SduiPermissionItemSpecSchema = z.object({
 });
 
 export interface SduiNodeBase {
+  componentLayers?: ComponentLayer[];
   id: string;
   style?: SduiModifierStyle;
   visibleIf?: SduiCondition | null;
@@ -1186,7 +1188,7 @@ export const SduiNodeSchema: z.ZodType<SduiNode> = z.lazy(() =>
       chevronIcon: SduiIconRefSchema.nullable().optional(),
       qrScannerIcon: SduiIconRefSchema.nullable().optional(),
     }),
-  ]),
+  ]).transform(withLayers),
 );
 
 export interface SduiTopBarConfig {

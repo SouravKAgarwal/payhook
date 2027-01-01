@@ -11,11 +11,15 @@ import { StringValueField } from "@/components/common/StringValueControl";
 import { StudioSection, StudioSegmented, StudioSelect, StudioSwitch } from "@/components/ui/StudioPrimitives";
 import { isContainerNode, ROLES, TYPOGRAPHY_TOKENS, type SduiModifierStyle, type SduiNode } from "@/lib/sdui/schema";
 import { findNodeById, useStudioStore } from "@/lib/state/useStudioStore";
+import { editLayer, layerValue, type ComponentLayer } from "@/lib/sdui/componentLayers";
+import type { SduiAction, SduiIconRef } from "@/lib/sdui/schema";
 
 export function PropertyInspector() {
   const bundle = useStudioStore((s) => s.bundle);
   const selectedScreenId = useStudioStore((s) => s.selectedScreenId);
   const selectedNodeId = useStudioStore((s) => s.selectedNodeId);
+  const selectedLayerPath = useStudioStore((s) => s.selectedLayerPath);
+  const selectNode = useStudioStore((s) => s.selectNode);
   const previewThemeMode = useStudioStore((s) => s.previewThemeMode);
   const simulator = useStudioStore((s) => s.simulator);
 
@@ -41,6 +45,37 @@ export function PropertyInspector() {
       </div>
     );
   }
+
+  const renderField = (layer: ComponentLayer): React.ReactNode => {
+    if ("children" in layer) return <StudioSection key={layer.path} title={layer.label} defaultOpen>
+      {layer.children.map(renderField)}
+    </StudioSection>;
+    const value = layerValue(node, layer.path);
+    const onChange = (next: unknown) => updateNode(node.id, current => editLayer(current, layer, next));
+    if (layer.type === "icon") return <IconRefEditor key={layer.path} label={layer.label}
+      value={value as SduiIconRef} iconsMap={bundle.icons} palette={palette} mode={previewThemeMode}
+      allowNull={false} onChange={onChange} />;
+    if (layer.type === "action") return <ActionEditor key={layer.path} label={layer.label}
+      value={value as SduiAction} onChange={next => next && onChange(next)} />;
+    return <StringValueField key={layer.path} label={layer.label} value={String(value)} allowBindings onChange={onChange} />;
+  };
+  const findLayer = (layers: ComponentLayer[]): ComponentLayer | undefined => {
+    for (const layer of layers) {
+      if (layer.path === selectedLayerPath) return layer;
+      if ("children" in layer) {
+        const child = findLayer(layer.children);
+        if (child) return child;
+      }
+    }
+  };
+  const selectedLayer = selectedLayerPath && findLayer(node.componentLayers ?? []);
+  if (selectedLayer) return (
+    <div className="h-full space-y-4 overflow-auto bg-[#111114] p-3 text-xs" key={node.id + selectedLayer.path}>
+      <button type="button" className="text-emerald-300" onClick={() => selectNode(node.id)}>← {node.id}</button>
+      <div className="font-semibold text-zinc-200">{selectedLayer.path}</div>
+      {renderField(selectedLayer)}
+    </div>
+  );
 
   const isRoot = screen.root.id === node.id;
   const isContainer = isContainerNode(node);

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { withLayers } from "../sdui/componentLayers";
 import type { SduiBundleHistoryEntry } from "../firebase/sduiStore";
 import { createSimulatorState, type SimulatorPresetId, type SimulatorState } from "../sdui/bindingsCatalog";
 import { cloneBundle, DEFAULT_BUNDLE } from "../sdui/defaultBundle";
@@ -35,6 +36,7 @@ export interface StudioStoreState {
   historyEntries: SduiBundleHistoryEntry[];
   selectedScreenId: SduiScreenId;
   selectedNodeId: string | null;
+  selectedLayerPath: string | null;
   hoveredNodeId: string | null;
   activeSidebarTab: StudioSidebarTab;
   previewThemeMode: "light" | "dark";
@@ -61,7 +63,7 @@ export interface StudioStoreState {
   ) => void;
   setSyncStatus: (status: StudioSyncStatus, message?: string | null) => void;
   selectScreen: (screenId: SduiScreenId) => void;
-  selectNode: (nodeId: string | null) => void;
+  selectNode: (nodeId: string | null, layerPath?: string | null) => void;
   setHoveredNode: (nodeId: string | null) => void;
   setSidebarTab: (tab: StudioSidebarTab) => void;
   setPreviewThemeMode: (mode: "light" | "dark") => void;
@@ -233,6 +235,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     publishedBundle: cloneBundle(DEFAULT_BUNDLE),
     historyEntries: [],
     selectedScreenId: "tab_home",
+    selectedLayerPath: null,
     selectedNodeId: null,
     hoveredNodeId: null,
     activeSidebarTab: "tree",
@@ -259,6 +262,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         bundle: active,
         publishedBundle: published ? cloneBundle(published) : null,
         historyEntries: history,
+        selectedLayerPath: null,
         selectedNodeId: null,
         hoveredNodeId: null,
         past: [],
@@ -273,12 +277,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
     selectScreen: (selectedScreenId) => {
       set({
         selectedScreenId,
+        selectedLayerPath: null,
         selectedNodeId: null,
         hoveredNodeId: null,
       });
     },
 
-    selectNode: (selectedNodeId) => set({ selectedNodeId }),
+    selectNode: (selectedNodeId, selectedLayerPath = null) => set({ selectedNodeId, selectedLayerPath }),
     setHoveredNode: (hoveredNodeId) => set({ hoveredNodeId }),
     setSidebarTab: (activeSidebarTab) => set({ activeSidebarTab, leftSidebarCollapsed: false }),
     setPreviewThemeMode: (previewThemeMode) => set({ previewThemeMode }),
@@ -382,7 +387,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         const screenId = get().selectedScreenId;
         const screen = draft.screens[screenId];
         if (!screen) return draft;
-        screen.root = mapTree(screen.root, nodeId, updater);
+        screen.root = mapTree(screen.root, nodeId, node => withLayers(updater(node)));
         return draft;
       }),
 
@@ -394,7 +399,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       while (existingIds.has(finalId)) {
         finalId = `${node.id}_${count++}`;
       }
-      const nextNode = { ...node, id: finalId };
+      const nextNode = withLayers({ ...node, id: finalId });
       commit((draft) => {
         const screen = draft.screens[screenId];
         screen.root = mapTree(screen.root, parentId, (parent) => {
@@ -409,7 +414,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         });
         return draft;
       });
-      set({ selectedNodeId: nextNode.id });
+      get().selectNode(nextNode.id);
     },
 
     deleteNode: (nodeId) => {

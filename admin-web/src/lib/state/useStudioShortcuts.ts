@@ -30,6 +30,10 @@ export function useStudioShortcuts() {
           return;
         }
         if (!isTyping && s.selectedNodeId) {
+          if (s.selectedLayerPath) {
+            s.selectNode(s.selectedNodeId);
+            return;
+          }
           const root = s.bundle.screens[s.selectedScreenId]?.root;
           if (root && root.id !== s.selectedNodeId) {
             const parentId = findParentId(root, s.selectedNodeId);
@@ -52,6 +56,10 @@ export function useStudioShortcuts() {
         return;
       }
 
+      if (s.selectedLayerPath && (e.key === "Delete" || e.key === "Backspace" || (mod && e.key.toLowerCase() === "d"))) {
+        e.preventDefault();
+        return;
+      }
       if (mod && e.key.toLowerCase() === "d" && s.selectedNodeId) {
         e.preventDefault();
         s.duplicateNode(s.selectedNodeId);
