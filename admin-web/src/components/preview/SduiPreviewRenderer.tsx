@@ -930,6 +930,15 @@ export function SduiPreviewRenderer({
         <div className="w-full" style={innerStyle}>
           {renderDomainCompositePreview({
             node,
+            nativeLayer: key => {
+              const spec = bundle.nativeLayers?.[key];
+              if (!spec) return {};
+              return { text: spec.text, style: {
+                ...buildOuterStyle({ id: key, type: "spacer", style: spec.style }, false),
+                ...buildInnerStyle(spec.style, bundle, mode),
+                fontSize: spec.fontSizeSp, fontWeight: spec.fontWeight,
+              }};
+            },
             palette,
             mode,
             iconsMap: bundle.icons,

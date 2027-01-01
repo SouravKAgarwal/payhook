@@ -67,6 +67,9 @@ export function PublishDiffModal({
       items.push(`String overrides updated (${Object.keys(bundle.strings).length} entries)`);
     }
 
+    if (JSON.stringify(bundle.nativeLayers) !== JSON.stringify(publishedBundle.nativeLayers)) {
+      items.push("Android control and row templates updated");
+    }
     const changedScreens = SCREEN_META.filter(
       (m) => JSON.stringify(bundle.screens[m.id]) !== JSON.stringify(publishedBundle.screens[m.id]),
     ).map((m) => m.label);

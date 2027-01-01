@@ -24,7 +24,8 @@ const SAMPLE_PAYMENTS: PreviewPayment[] = [
   { id: "p5", sender: "Sara Roy", amount: "+₹690.00", time: "Yesterday · 4:18 PM", utr: "535611904322", device: "Main Counter" },
 ];
 
-function PreviewMonogramAvatar({ name, mode }: { name: string; mode: "light" | "dark" }) {
+type RowLayer = (field: string, value?: string) => React.ReactNode;
+function PreviewMonogramAvatar({ name, mode, render }: { name: string; mode: "light" | "dark"; render: RowLayer }) {
   const initials = name
     .trim()
     .split(/\s+/)
@@ -48,7 +49,7 @@ function PreviewMonogramAvatar({ name, mode }: { name: string; mode: "light" | "
         color: accent,
       }}
     >
-      {initials}
+      {render("monogram_avatar-initials", initials)}
     </div>
   );
 }
@@ -89,6 +90,7 @@ function PaymentSkeletons({ palette, count, recent = false, radius }: {
 
 export function renderDomainCompositePreview({
   node,
+  nativeLayer,
   palette,
   mode,
   iconsMap,
@@ -99,6 +101,7 @@ export function renderDomainCompositePreview({
   screenHorizontalPadding = 16,
 }: {
   node: SduiNode;
+  nativeLayer?: (key: string) => { text?: string; style?: React.CSSProperties };
   palette: SduiColorPalette;
   mode: "light" | "dark";
   iconsMap: Record<string, SduiVectorIcon>;
@@ -110,6 +113,14 @@ export function renderDomainCompositePreview({
 }): React.ReactNode {
   const t = (raw: string | null | undefined, fallback = "") =>
     raw ? resolveTemplate(raw, bundleStrings, simulator) : fallback;
+  const rowPrefix = node.id + ":" + (node.type === "recent_payments_composite" ? "recent_payment_row-" : "list_activity_transaction_card-");
+  const rowText: RowLayer = (field, value = "") => {
+    const key = rowPrefix + field;
+    const spec = nativeLayer?.(key);
+    return <span data-layer={"native/" + key} style={spec?.style}>
+      {spec?.text?.replaceAll("{value}", () => value) ?? value}
+    </span>;
+  };
 
   switch (node.type) {
     case "recent_payments_composite": {
@@ -146,24 +157,23 @@ export function renderDomainCompositePreview({
               <div>
                 {items.map((tx, idx) => (
                   <div key={tx.id}>
-                    <div className="flex items-center gap-3 px-4 py-3.5">
-                      <PreviewMonogramAvatar name={tx.sender} mode={mode} />
+                    <div className="flex items-center gap-3 px-4 py-3.5" data-layer={"native/" + rowPrefix + "row"} style={nativeLayer?.(rowPrefix + "row").style}>
+                      <PreviewMonogramAvatar name={tx.sender} mode={mode} render={rowText} />
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="truncate text-[14px] font-semibold" style={{ color: palette.onSurface }}>
-                          {tx.sender}
+                          {rowText("sender", tx.sender)}
                         </div>
                         <div className="truncate text-[11px]" style={{ color: palette.onSurfaceVariant }}>
-                          {tx.time}
-                          {node.showDeviceBadge ? ` · ${tx.device}` : ""}
+                          {rowText("meta", tx.time + (node.showDeviceBadge ? ` · ${tx.device}` : ""))}
                         </div>
                         {node.showUtrBadge && (
                           <div className="studio-mono text-[11px]" style={{ color: palette.onSurfaceVariant }}>
-                            UTR {tx.utr}
+                            {rowText("upi_ref_number", "UTR " + tx.utr)}
                           </div>
                         )}
                       </div>
                       <span className="studio-mono shrink-0 text-[15px] font-semibold" style={{ color: palette.creditAmount }}>
-                        {tx.amount}
+                        {rowText("amount_text", tx.amount)}
                       </span>
                     </div>
                     {idx < items.length - 1 && (
@@ -272,28 +282,30 @@ export function renderDomainCompositePreview({
                 {items.map((tx) => (
                   <div
                     key={tx.id}
+                    data-layer={"native/" + rowPrefix + "card"}
                     className="flex items-center gap-3 p-3.5"
                     style={{
                       backgroundColor: palette.surfaceContainerLowest,
                       borderRadius: `${cardRadius}px`,
                       border: `${cardStrokeWidth}px solid ${palette.outlineVariant}`,
+                      ...nativeLayer?.(rowPrefix + "card").style,
+                      ...nativeLayer?.(rowPrefix + "row").style,
                     }}
                   >
-                    <PreviewMonogramAvatar name={tx.sender} mode={mode} />
+                    <PreviewMonogramAvatar name={tx.sender} mode={mode} render={rowText} />
                     <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="truncate text-[16px] font-semibold" style={{ color: palette.onSurface }}>{tx.sender}</div>
+                      <div className="truncate text-[16px] font-semibold" style={{ color: palette.onSurface }}>{rowText("sender", tx.sender)}</div>
                       <div className="truncate text-[11px]" style={{ color: palette.onSurfaceVariant }}>
-                        {tx.time}
-                        {node.showDeviceInRow ? ` · ${tx.device}` : ""}
+                        {rowText("full_sub", tx.time + (node.showDeviceInRow ? ` · ${tx.device}` : ""))}
                       </div>
                       {node.showUtrInRow && (
                         <div className="studio-mono truncate text-[11px]" style={{ color: palette.onSurfaceVariant }}>
-                          UTR {tx.utr}
+                          {rowText("tx_utr_fmt", "UTR " + tx.utr)}
                         </div>
                       )}
                     </div>
                     <div className="text-right">
-                      <div className="studio-mono text-[16px] font-semibold" style={{ color: palette.creditAmount }}>{tx.amount}</div>
+                      <div className="studio-mono text-[16px] font-semibold" style={{ color: palette.creditAmount }}>{rowText("amount_text", tx.amount)}</div>
                     </div>
                   </div>
                 ))}

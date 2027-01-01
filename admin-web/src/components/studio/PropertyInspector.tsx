@@ -12,7 +12,8 @@ import { StudioSection, StudioSegmented, StudioSelect, StudioSwitch } from "@/co
 import { isContainerNode, ROLES, TYPOGRAPHY_TOKENS, type SduiModifierStyle, type SduiNode } from "@/lib/sdui/schema";
 import { findNodeById, useStudioStore } from "@/lib/state/useStudioStore";
 import { editLayer, layerValue, type ComponentLayer } from "@/lib/sdui/componentLayers";
-import type { SduiAction, SduiIconRef } from "@/lib/sdui/schema";
+import type { NativeLayer, SduiAction, SduiIconRef } from "@/lib/sdui/schema";
+import { findControl, nativeTree } from "@/lib/sdui/nativeTree";
 
 export function PropertyInspector() {
   const bundle = useStudioStore((s) => s.bundle);
@@ -24,6 +25,7 @@ export function PropertyInspector() {
   const simulator = useStudioStore((s) => s.simulator);
 
   const updateNode = useStudioStore((s) => s.updateNode);
+  const updateNativeLayer = useStudioStore((s) => s.updateNativeLayer);
   const wrapNode = useStudioStore((s) => s.wrapNode);
   const unwrapContainer = useStudioStore((s) => s.unwrapContainer);
   const duplicateNode = useStudioStore((s) => s.duplicateNode);
@@ -44,6 +46,50 @@ export function PropertyInspector() {
         Select any component in the layer tree or preview canvas to edit properties, styling, and visibility rules.
       </div>
     );
+  }
+
+  const control = selectedLayerPath?.startsWith("native/") && findControl(
+    nativeTree(node, node.id === screen.root.id ? selectedScreenId : undefined), selectedLayerPath.slice(7));
+  if (control) {
+    const spec = bundle.nativeLayers?.[control.key] ?? {};
+    const style = spec.style ?? {};
+    const patch = (change: NativeLayer) => updateNativeLayer(control.key, { ...spec, ...change });
+    const layout = (change: SduiModifierStyle) => patch({ style: { ...style, ...change } });
+    return <div key={control.key} className="h-full space-y-3 overflow-auto bg-[#111114] p-3 text-xs text-zinc-300">
+      <button type="button" className="text-emerald-300" onClick={() => selectNode(node.id)}>← {node.id}</button>
+      <h3 className="text-sm font-semibold text-white">{control.title}</h3>
+      <p className="text-zinc-400">Android · {control.type} · Applies to every instance of this template</p>
+      {control.type === "Text" && <>
+        <label className="block">Text template
+          <textarea value={spec.text ?? control.hint} placeholder="{value}"
+            onChange={e => patch({ text: e.target.value })}
+            className="mt-1 min-h-16 w-full rounded-lg border border-white/10 bg-zinc-950 p-2"/>
+        </label>
+        <p className="text-zinc-400">Use {"{value}"} for the original text or live value.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField label="Size (sp)" min={8} max={96} value={spec.fontSizeSp} onChange={v => patch({ fontSizeSp: v ?? undefined })}/>
+          <NumberField label="Weight" min={1} max={1000} step={100} value={spec.fontWeight} onChange={v => patch({ fontWeight: v ?? undefined })}/>
+        </div>
+        <ColorRefPicker label="Text color" value={style.contentColor} palette={palette} onChange={contentColor => layout({ contentColor })}/>
+      </>}
+      {control.type === "SduiIcon" && <IconRefEditor iconsMap={bundle.icons} label="Icon" palette={palette} mode={previewThemeMode}
+        value={spec.icon} onChange={icon => patch({ icon: icon ?? undefined })}/>}
+      <StudioSection title="Size and spacing" defaultOpen>
+        <div className="grid grid-cols-2 gap-2">
+          <NumberField label="Width (dp)" min={1} value={style.widthDp} onChange={widthDp => layout({ widthDp, widthMode: widthDp ? "fixed" : "wrap" })}/>
+          <NumberField label="Height (dp)" min={1} value={style.heightDp} onChange={heightDp => layout({ heightDp, heightMode: heightDp ? "fixed" : "wrap" })}/>
+        </div>
+        <BoxModelEditor style={style} onPatch={layout}/>
+      </StudioSection>
+      <StudioSection title="Appearance" defaultOpen>
+        <ColorRefPicker label="Background" palette={palette} value={style.backgroundColor} onChange={backgroundColor => layout({ backgroundColor })}/>
+        <ColorRefPicker label="Border" palette={palette} value={style.borderColor} onChange={borderColor => layout({ borderColor })}/>
+        <NumberField label="Border width (dp)" min={0} value={style.borderWidthDp} onChange={borderWidthDp => layout({ borderWidthDp })}/>
+        <NumberField label="Radius (dp)" min={0} value={style.cornerRadiusDp} onChange={cornerRadiusDp => layout({ cornerRadiusDp })}/>
+        <NumberField label="Opacity" min={0} max={1} step={0.05} value={style.alpha} onChange={v => layout({ alpha: v ?? 1 })}/>
+      </StudioSection>
+      <button type="button" onClick={() => updateNativeLayer(control.key, null)} className="rounded-lg bg-white/5 p-2 text-emerald-300">Reset to Android defaults</button>
+    </div>;
   }
 
   const renderField = (layer: ComponentLayer): React.ReactNode => {

@@ -6,6 +6,7 @@ import { cloneBundle, DEFAULT_BUNDLE } from "../sdui/defaultBundle";
 import {
   isContainerNode,
   type AppRole,
+  type NativeLayer,
   type ColorTokenName,
   type SduiBundle,
   type SduiDimensionTokens,
@@ -37,6 +38,7 @@ export interface StudioStoreState {
   selectedScreenId: SduiScreenId;
   selectedNodeId: string | null;
   selectedLayerPath: string | null;
+  updateNativeLayer: (key: string, layer: NativeLayer | null) => void;
   hoveredNodeId: string | null;
   activeSidebarTab: StudioSidebarTab;
   previewThemeMode: "light" | "dark";
@@ -174,18 +176,23 @@ function removeFromTree(node: SduiNode, targetId: string): SduiNode {
   };
 }
 
-function reidClone(node: SduiNode, seenIds: Set<string>): SduiNode {
+function reidClone(node: SduiNode, seenIds: Set<string>, layers: SduiBundle["nativeLayers"]): SduiNode {
   let candidate = `${node.id}_copy`;
   let i = 2;
   while (seenIds.has(candidate)) {
     candidate = `${node.id}_copy${i++}`;
   }
   seenIds.add(candidate);
+  if (layers) {
+    for (const [key, value] of Object.entries(layers)) {
+      if (key.startsWith(node.id + ":")) layers[candidate + key.slice(node.id.length)] = structuredClone(value);
+    }
+  }
   if (isContainerNode(node)) {
     return {
       ...node,
       id: candidate,
-      children: node.children.map((child) => reidClone(child, seenIds)),
+      children: node.children.map((child) => reidClone(child, seenIds, layers)),
     };
   }
   return { ...node, id: candidate };
@@ -382,6 +389,15 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
         return draft;
       }),
 
+    updateNativeLayer: (key, layer) => commit(draft => {
+      const layers = draft.nativeLayers ?? {};
+      if (layer) layers[key] = layer;
+      else delete layers[key];
+      if (Object.keys(layers).length) draft.nativeLayers = layers;
+      else delete draft.nativeLayers;
+      return draft;
+    }),
+
     updateNode: (nodeId, updater) =>
       commit((draft) => {
         const screenId = get().selectedScreenId;
@@ -423,6 +439,13 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
       if (!screen || screen.root.id === nodeId) return;
       const parentId = findParentId(screen.root, nodeId);
       commit((draft) => {
+        const target = findNodeById(screen.root, nodeId);
+        if (target && draft.nativeLayers) {
+          const removed = collectNodeIds(target);
+          for (const key of Object.keys(draft.nativeLayers)) {
+            if (key.includes(":") && removed.has(key.split(":")[0])) delete draft.nativeLayers[key];
+          }
+        }
         draft.screens[screenId].root = removeFromTree(draft.screens[screenId].root, nodeId);
         return draft;
       });
@@ -442,7 +465,7 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
           if (!isContainerNode(parent)) return parent;
           const idx = parent.children.findIndex((c) => c.id === nodeId);
           if (idx < 0) return parent;
-          const copy = reidClone(parent.children[idx], seen);
+          const copy = reidClone(parent.children[idx], seen, draft.nativeLayers);
           duplicatedId = copy.id;
           const nextChildren = [...parent.children];
           nextChildren.splice(idx + 1, 0, copy);
@@ -564,6 +587,12 @@ export const useStudioStore = create<StudioStoreState>((set, get) => {
 
       commit((draft) => {
         draft.screens[screenId].root = mapTree(draft.screens[screenId].root, oldId, (n) => ({ ...n, id: clean }));
+        for (const [key, value] of Object.entries(draft.nativeLayers ?? {})) {
+          if (draft.nativeLayers && key.startsWith(oldId + ":")) {
+            draft.nativeLayers[clean + key.slice(oldId.length)] = value;
+            delete draft.nativeLayers[key];
+          }
+        }
         return draft;
       });
       if (get().selectedNodeId === oldId) set({ selectedNodeId: clean });

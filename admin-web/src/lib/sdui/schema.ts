@@ -1293,7 +1293,18 @@ export const SduiScreenSchemaSchema: z.ZodType<SduiScreenSchema> = z.object({
   root: SduiNodeSchema,
 });
 
+const NativeLayerSchema = z.object({
+  style: SduiModifierStyleSchema.optional(),
+  text: z.string().max(1000).optional(),
+  fontSizeSp: z.number().min(8).max(96).optional(),
+  fontWeight: z.number().int().min(1).max(1000).optional(),
+  icon: SduiIconRefSchema.optional(),
+});
+
+export type NativeLayer = z.infer<typeof NativeLayerSchema>;
+
 export interface SduiBundle {
+  nativeLayers?: Record<string, NativeLayer>;
   schemaVersion: number;
   bundleVersion: number;
   minAppVersionCode: number;
@@ -1320,8 +1331,15 @@ export const SduiBundleSchema: z.ZodType<SduiBundle> = z
     strings: z.record(z.string(), z.string()),
     navigation: SduiNavigationConfigSchema,
     screens: z.record(z.string(), SduiScreenSchemaSchema),
+    nativeLayers: z.record(z.string().regex(/^[a-zA-Z0-9_:-]+$/), NativeLayerSchema).optional(),
   })
   .superRefine((bundle, ctx) => {
+    for (const [key, spec] of Object.entries(bundle.nativeLayers ?? {})) {
+      if (/:(recent_payment_row|list_activity_transaction_card)-/.test(key) &&
+          spec.text != null && !spec.text.includes("{value}") && !key.endsWith("-tx_status_unmatched")) {
+        ctx.addIssue({ code: "custom", path: ["nativeLayers", key, "text"], message: "Keep {value} in live payment fields." });
+      }
+    }
     const required: SduiScreenId[] = [
       "tab_home",
       "tab_activity",

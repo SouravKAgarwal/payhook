@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { isNodeVisible } from "@/lib/sdui/conditionEvaluator";
 import { layerValue, type ComponentLayer } from "@/lib/sdui/componentLayers";
+import { findControl, nativeTree, type Control } from "@/lib/sdui/nativeTree";
 import {
   createDefaultNode,
   isContainerNode,
@@ -109,7 +110,8 @@ export function ScreenTreePanel() {
   const pushToast = useStudioStore((s) => s.pushToast);
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [paletteOpen, setPaletteOpen] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const [paletteQuery, setPaletteQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<(typeof PALETTE_CATEGORIES)[number]>("Display");
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -188,13 +190,45 @@ export function ScreenTreePanel() {
     );
   };
 
+  const renderControl = (node: SduiNode, control: Control, depth: number): React.ReactNode => {
+    const path = "native/" + control.key;
+    const group = control.type === "Template";
+    const active = node.id === selectedNodeId && path === selectedLayerPath;
+    const hasChildren = control.children.length > 0;
+    const containsSelection = group && node.id === selectedNodeId && selectedLayerPath?.startsWith("native/") &&
+      findControl(control.children, selectedLayerPath.slice(7));
+    const open = query || !(collapsed[path] ?? (group && !containsSelection));
+    const toggle = () => setCollapsed(c => ({ ...c, [path]: Boolean(open) }));
+    const value = bundle.nativeLayers?.[control.key];
+    const title = control.title;
+    const hint = value?.text ?? control.hint;
+    const nested = open ? control.children.map(child => renderControl(node, child, depth + 1)).filter(Boolean) : [];
+    if (query && !nested?.length && ![title, hint, control.type].join(" ").toLowerCase().includes(query.toLowerCase())) return null;
+    return <div key={path}>
+      <div style={{ paddingLeft: Math.min(depth, 7) * 10 + 6 }}
+        className={`flex items-center gap-1 rounded-md py-1 text-xs hover:bg-white/5 ${active ? "bg-emerald-500/20 text-emerald-200" : group ? "text-sky-300" : "text-zinc-300"}`}>
+        {hasChildren ? <button type="button" aria-label={title} aria-expanded={Boolean(open)} onClick={toggle}>
+          {open ? <ChevronDown size={13}/> : <ChevronRight size={13}/>}
+        </button> : <span className="w-3" />}
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+          title={title + " · " + control.type} onClick={group ? toggle : () => selectNode(node.id, path)}>
+          {control.type === "Text" ? <Type size={13}/> : control.type === "SduiIcon" ? <Shapes size={13}/> : <Box size={13}/>}
+          <span className="truncate">{title}{hint && hint !== "{value}" && <span className="ml-2 text-zinc-500">{hint}</span>}</span>
+          {value && <span className="text-emerald-400">•</span>}
+        </button>
+      </div>
+      {nested}
+    </div>;
+  };
+
   const renderTreeNode = (node: SduiNode, depth: number, index: number, siblingCount: number) => {
     const isSelected = node.id === selectedNodeId && !selectedLayerPath;
     const isHovered = node.id === hoveredNodeId && !isSelected;
     const container = isContainerNode(node);
-    const isCollapsed = Boolean(collapsed[node.id]);
+    const isCollapsed = !query && Boolean(collapsed[node.id]);
     const isVisibleInSim = isNodeVisible(node.roleVisibility, node.visibleIf, simulator);
     const isRoot = node.id === screen.root.id;
+    const controls = nativeTree(node, isRoot ? selectedScreenId : undefined);
     const textPreview = getNodeLabelPreview(node);
 
     return (
@@ -220,7 +254,7 @@ export function ScreenTreePanel() {
           }`}
         >
           <div className="flex min-w-0 items-center gap-1.5">
-            {container || node.componentLayers?.length ? (
+            {container || node.componentLayers?.length || controls.length ? (
               <button
                 type="button"
                 onClick={(e) => {
@@ -330,7 +364,8 @@ export function ScreenTreePanel() {
           )}
         </div>
 
-        {!isCollapsed && node.componentLayers?.map(layer => renderLayer(node, layer, depth + 1))}
+        {!isCollapsed && controls.map(control => renderControl(node, control, depth + 1))}
+        {!query && !isCollapsed && node.componentLayers?.map(layer => renderLayer(node, layer, depth + 1))}
         {container &&
           !isCollapsed &&
           node.children.map((child, idx) => renderTreeNode(child, depth + 1, idx, node.children.length))}
@@ -368,6 +403,8 @@ export function ScreenTreePanel() {
         />
       </div>
 
+      <input type="search" aria-label="Find Android controls" placeholder="Find Android controls…" value={query}
+        onChange={e => setQuery(e.target.value)} className="mx-2 mt-2 rounded-lg bg-zinc-950 p-2 text-xs text-zinc-100"/>
       {/* Hierarchy Tree */}
       <div className="flex-1 space-y-0.5 overflow-y-auto p-2">{renderTreeNode(screen.root, 0, 0, 1)}</div>
 
